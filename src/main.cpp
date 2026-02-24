@@ -17,6 +17,7 @@
 #include "GameState/VehicleSelectionState.h"
 #include "Renderer/Renderer.h"
 #include "Util/Logger.h"
+#include "UI/UIAssets.h"
 
 using namespace std::filesystem;
 using namespace OpenNFS;
@@ -47,47 +48,51 @@ class OpenNFSEngine {
 
         std::shared_ptr<GLFWwindow> const window{Renderer::InitOpenGL("OpenNFS v" + ONFS_VERSION)};
 
-        // Create game context shared between all states
-        GameContext context{
-            .window = window,
-            .logger = logger,
-            .installedNFS = installedNFS,
-            .loadedAssets = {get_enum(Config::get().carTag), Config::get().car, get_enum(Config::get().trackTag), Config::get().track}};
+        {
+            auto const uiAssets = UIAssets::Acquire();
+            // Create game context shared between all states
+            GameContext context{
+                .window = window,
+                .logger = logger,
+                .installedNFS = installedNFS,
+                .loadedAssets = {get_enum(Config::get().carTag), Config::get().car, get_enum(Config::get().trackTag), Config::get().track}};
 
-        CHECK_F(context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
+            CHECK_F(context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
 
-        // Create and register game states
-        GameStateManager stateManager;
-        stateManager.RegisterState(GameState::MainMenu, std::make_unique<MainMenuState>(context));
-        stateManager.RegisterState(GameState::Race, std::make_unique<RaceState>(context));
-        stateManager.RegisterState(GameState::RaceLoad, std::make_unique<RaceLoadState>(context));
-        stateManager.RegisterState(GameState::TrackSelection, std::make_unique<TrackSelectionState>(context));
-        stateManager.RegisterState(GameState::VehicleSelection, std::make_unique<VehicleSelectionState>(context));
+            // Create and register game states
+            GameStateManager stateManager;
+            stateManager.RegisterState(GameState::MainMenu, std::make_unique<MainMenuState>(context));
+            stateManager.RegisterState(GameState::Race, std::make_unique<RaceState>(context));
+            stateManager.RegisterState(GameState::RaceLoad, std::make_unique<RaceLoadState>(context));
+            stateManager.RegisterState(GameState::TrackSelection, std::make_unique<TrackSelectionState>(context));
+            stateManager.RegisterState(GameState::VehicleSelection, std::make_unique<VehicleSelectionState>(context));
 
-        // Start with main menu (if explicitly opted in with arg)
-        stateManager.TransitionTo(Config::get().ui ? GameState::MainMenu : GameState::Race);
+            // Start with main menu (if explicitly opted in with arg)
+            stateManager.TransitionTo(Config::get().ui ? GameState::MainMenu : GameState::Race);
 
-        // Main game loop
-        double lastTime = glfwGetTime();
+            // Main game loop
+            double lastTime = glfwGetTime();
 
-        while (!stateManager.ShouldExit() && !glfwWindowShouldClose(window.get())) {
-            // Calculate delta time
-            double const currentTime = glfwGetTime();
-            auto const deltaTime = static_cast<float>(currentTime - lastTime);
-            lastTime = currentTime;
+            while (!stateManager.ShouldExit() && !glfwWindowShouldClose(window.get())) {
+                // Calculate delta time
+                double const currentTime = glfwGetTime();
+                auto const deltaTime = static_cast<float>(currentTime - lastTime);
+                lastTime = currentTime;
 
-            Renderer::NewFrame();
+                Renderer::NewFrame();
 
-            // Update current state
-            stateManager.Update(deltaTime);
+                // Update current state
+                stateManager.Update(deltaTime);
 
-            Renderer::EndFrame();
+                Renderer::EndFrame();
 
-            // Swap buffers
-            glfwSwapBuffers(window.get());
-            glfwPollEvents();
-        }
-        LOG(INFO) << "Exiting OpenNFS";
+                // Swap buffers
+                glfwSwapBuffers(window.get());
+                glfwPollEvents();
+            }
+            LOG(INFO) << "Exiting OpenNFS";
+
+        } // Destroy states and shared UI assets while the GL context is current.
 
         Renderer::Shutdown();
     }

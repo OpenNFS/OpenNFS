@@ -4,8 +4,10 @@ namespace OpenNFS {
     CarCamera::CarCamera(InputManager const &inputManager) : BaseCamera(CameraMode::FOLLOW_CAR, inputManager) {
     }
 
-    void CarCamera::EnableCarouselMode(float const initialAngularVelocity) {
+    void CarCamera::EnableCarouselMode(float const initialAngularVelocity, float const initialDistance, float const initialAngle) {
         m_carouselMode = true;
+        m_angleAroundCar = initialAngle;
+        m_distanceFromCar = std::clamp(initialDistance, kCarouselMinZoom, kCarouselMaxZoom);
         m_angularVelocity = m_initialAngularVelocity = initialAngularVelocity;
     }
 

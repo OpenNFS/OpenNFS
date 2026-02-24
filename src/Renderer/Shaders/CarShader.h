@@ -13,6 +13,7 @@ namespace OpenNFS {
       public:
         explicit CarShader();
 
+        void setShowroom(bool enabled) const;
         void loadCarColour(glm::vec4 colour, glm::vec4 colour_secondary = {0.0, 0.0, 0.0, 0.0}) const;
         void loadCarTexture(GLuint textureID) const;
         void loadLights(std::vector<LibOpenNFS::BaseLight const *> const &lights) const;
@@ -53,6 +54,7 @@ namespace OpenNFS {
         GLint lightSpaceMatricesLocation[CSM_NUM_CASCADES];
         GLint cascadePlaneDistancesLocation;
         GLint shadowMapArrayLocation;
+        GLint showroomLocation;
 
         GLuint envMapTextureID = 0;
     };

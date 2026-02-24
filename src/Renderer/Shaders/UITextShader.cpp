@@ -1,4 +1,5 @@
 #include "UITextShader.h"
+#include <algorithm>
 
 namespace OpenNFS {
     std::string const vertexSrc = "../shaders/UITextShader.vert";
@@ -27,7 +28,7 @@ namespace OpenNFS {
 
     void UITextShader::loadLayer(GLint const layer, bool const isButtonText) const {
         float const layerZ = layer == 0 ? -0.999f : static_cast<float>(layer - 100) / 100;
-        loadFloat(layerLocation, layerZ - 0.01);
+        loadFloat(layerLocation, std::max(-0.999f, layerZ - (isButtonText ? 0.01f : 0.0f)));
     }
 
     void UITextShader::loadColour(glm::vec4 const colour) const {

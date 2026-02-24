@@ -17,6 +17,7 @@ namespace OpenNFS {
         projectionMatrixLocation = getUniformLocation("projectionMatrix");
         layerLocation            = getUniformLocation("layer");
         colourLocation           = getUniformLocation("colour");
+        fillLocation = getUniformLocation("fill");
     }
 
     void UIShapeShader::loadProjectionMatrix(glm::mat4 const &projection) const {
@@ -33,4 +34,5 @@ namespace OpenNFS {
 
     void UIShapeShader::customCleanup() {
     }
+    void UIShapeShader::loadFill(int fill) const { glUniform1i(fillLocation, fill); }
 } // namespace OpenNFS

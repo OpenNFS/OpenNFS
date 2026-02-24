@@ -11,7 +11,7 @@ namespace OpenNFS {
         explicit CarRenderer() = default;
         ~CarRenderer();
         void Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
-                    GLuint shadowMapArrayID) const;
+                    GLuint shadowMapArrayID, bool showroom = false) const;
 
       private:
         // Create and compile our GLSL programs from the shaders

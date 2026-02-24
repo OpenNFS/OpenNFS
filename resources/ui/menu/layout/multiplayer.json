@@ -1,0 +1,49 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "id": "title",
+      "position": {
+        "x": 60,
+        "y": -300
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": "Multiplayer"
+    },
+    {
+      "type": "textfield",
+      "id": "note",
+      "position": {
+        "x": 60,
+        "y": -400
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "Multiplayer is not available yet."
+    },
+    {
+      "type": "button",
+      "id": "back",
+      "position": {
+        "x": 60,
+        "y": -540
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Back to play",
+      "onClick": "onBack",
+      "tabOrder": 0
+    }
+  ]
+}

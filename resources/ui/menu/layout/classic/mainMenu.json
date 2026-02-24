@@ -1,0 +1,119 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "style": "title",
+      "id": "title",
+      "text": "NEED FOR SPEED III",
+      "position": {
+        "x": 230,
+        "y": 427
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "subtitle",
+      "text": "HOT PURSUIT",
+      "position": {
+        "x": 232,
+        "y": 399
+      }
+    },
+    {
+      "type": "image",
+      "id": "introLogo",
+      "resource": "nfsLogo",
+      "position": {
+        "x": 275,
+        "y": 105
+      },
+      "width": 300,
+      "height": 257,
+      "layer": 90
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "quick",
+      "text": "Quick Race",
+      "onClick": "onQuickRace",
+      "position": {
+        "x": 13,
+        "y": 330
+      },
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "onePlayer",
+      "text": "One Player",
+      "onClick": "onOnePlayer",
+      "position": {
+        "x": 5,
+        "y": 287
+      },
+      "tabOrder": 1
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "multiplayer",
+      "text": "Multiplayer",
+      "onClick": "onMultiplayer",
+      "position": {
+        "x": 3,
+        "y": 244
+      },
+      "tabOrder": 2
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "collection",
+      "text": "Collection",
+      "onClick": "onCollection",
+      "position": {
+        "x": 7,
+        "y": 201
+      },
+      "tabOrder": 3
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "settings",
+      "text": "Settings",
+      "onClick": "onSettings",
+      "position": {
+        "x": 18,
+        "y": 158
+      },
+      "tabOrder": 4
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "quit",
+      "text": "Quit",
+      "onClick": "onQuit",
+      "position": {
+        "x": 35,
+        "y": 115
+      },
+      "tabOrder": 5
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "caption",
+      "text": "Choose your car. Choose your road.",
+      "position": {
+        "x": 250,
+        "y": 68
+      }
+    }
+  ]
+}

@@ -12,7 +12,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace OpenNFS {
-    UIRenderer::UIRenderer() {
+    UIRenderer::UIRenderer(std::map<std::string, UIFontAtlas> const &atlases) : m_fontAtlases(atlases) {
         // Configure VAO/VBO for menu texture quads
         glGenVertexArrays(1, &m_menuQuadVAO);
         glGenBuffers(1, &m_menuQuadVBO);
@@ -39,32 +39,6 @@ namespace OpenNFS {
         glBindVertexArray(0);
     }
 
-    bool UIRenderer::GenerateAtlases(std::map<std::string, UIFont> const &fontMap) {
-        FT_Library ft;
-        if (FT_Init_FreeType(&ft)) {
-            LOG(WARNING) << "Failed to initialize FreeType library";
-            return false;
-        }
-
-        // Load fonts into renderer
-        for (auto const &[name, font] : fontMap) {
-            UIFontAtlas newAtlas;
-            bool const success = newAtlas.Initialise(ft, font.path, font.size);
-
-            if (success) {
-                m_fontAtlases[name] = std::move(newAtlas);
-                LOG(INFO) << "Loaded font atlas: " << name << " from " << font.path << " (size: " << font.size << ")";
-                continue;
-            }
-
-            LOG(WARNING) << "Failed to load font atlas: " << name << " from " << font.path;
-            return false;
-        }
-        FT_Done_FreeType(ft);
-
-        return true;
-    }
-
     UIRenderer::~UIRenderer() {
         m_fontShader.cleanup();
         m_uiShader.cleanup();
@@ -89,25 +63,49 @@ namespace OpenNFS {
     }
 
     void UIRenderer::RenderButton(UIButton const *button) const {
-        RenderResource(button->resource, static_cast<GLint>(button->layer), button->location.x, button->location.y, button->scale);
+        auto const &resource = (button->hovered || button->focused) && button->hoverResource && button->enabled
+                                   ? *button->hoverResource : button->resource;
+        UIShape const background(ShapeType::Rectangle, button->backgroundColour, button->size.x, button->size.y,
+                                 button->scale, button->layer, button->location);
+        if (button->backgroundColour.a > 0 && (button->focused || button->hovered || button->selected) && button->enabled) {
+            glm::vec4 const border = button->selected ? glm::vec4(0.95f) : glm::vec4(0.85f, 0.92f, 0.33f, 1);
+            UIShape const outline(ShapeType::Rectangle, border, button->size.x + 4, button->size.y + 4,
+                                  button->scale, button->layer, button->location - glm::vec2(2 * button->scale));
+            RenderShape(&outline);
+        }
+        if (button->backgroundColour.a > 0) RenderShape(&background);
+        if (resource.textureID) RenderResource(resource, static_cast<GLint>(button->layer), button->location.x, button->location.y,
+                       button->size.x, button->size.y, button->scale);
         RenderText(button->text, button->fontName, static_cast<GLint>(button->layer), button->location.x + button->textOffset.x,
-                   button->location.y + button->textOffset.y, button->scale, button->textColour, true);
+                   button->location.y + button->textOffset.y, button->scale * button->textScale, button->textColour, true);
     }
 
     void UIRenderer::RenderDropdown(UIDropdown const *dropdown) const {
-        if (!dropdown->isVisible)
-            return;
-        if (dropdown->isOpened) {
-            for (size_t i = 0; i < dropdown->entries.size(); i++)
-            {
-                RenderResource(dropdown->entryResource, static_cast<GLint>(dropdown->layer), dropdown->location.x + (dropdown->resource.width * dropdown->scale), dropdown->location.y - (dropdown->entryResource.height * dropdown->scale * (float) i), dropdown->scale);
-                RenderText(dropdown->entries[i], dropdown->fontName, static_cast<GLint>(dropdown->layer), dropdown->location.x + dropdown->textOffset.x + (dropdown->resource.width * dropdown->scale),
-                        dropdown->location.y + dropdown->textOffset.y - (dropdown->entryResource.height * dropdown->scale) * i, dropdown->scale, dropdown->entryTextColour[i], true);
-            }
+        if (!dropdown->isVisible) return;
+        if (dropdown->resource.textureID) RenderResource(dropdown->resource, dropdown->layer, dropdown->location.x, dropdown->location.y,
+                       dropdown->size.x, dropdown->size.y, dropdown->scale);
+        auto const colour = dropdown->enabled ? dropdown->textColour : glm::vec4(0.35f, 0.38f, 0.48f, 1);
+        auto const label = dropdown->selectedEntry >= 0 && dropdown->selectedEntry < static_cast<int>(dropdown->entries.size())
+                               ? dropdown->entries[dropdown->selectedEntry] : dropdown->text;
+        RenderText(label, dropdown->fontName, dropdown->layer, dropdown->location.x + dropdown->textOffset.x,
+                   dropdown->location.y + dropdown->textOffset.y, dropdown->scale * dropdown->textScale, colour, true);
+        RenderText(">", dropdown->fontName, dropdown->layer,
+                   dropdown->location.x + (dropdown->size.x - 22) * dropdown->scale,
+                   dropdown->location.y + dropdown->textOffset.y, dropdown->scale * dropdown->textScale, colour, true);
+    }
+
+    void UIRenderer::RenderDropdownPopup(UIDropdown const *dropdown) const {
+        if (!dropdown->isOpened || !dropdown->enabled || !dropdown->isVisible) return;
+        UIShape const panel(ShapeType::Rectangle, dropdown->popupColour, dropdown->entryWidth,
+                            dropdown->entryHeight * dropdown->visibleRows, dropdown->scale, 0, dropdown->popupLocation);
+        RenderShape(&panel);
+        for (int row = 0; row < dropdown->visibleRows; ++row) {
+            int const index = dropdown->firstVisible + row;
+            auto const position = dropdown->EntryLocation(index);
+            auto const colour = index == dropdown->highlighted ? dropdown->textHoverColour : dropdown->originalTextColour;
+            RenderText(dropdown->entries[index], dropdown->fontName, 0, position.x + dropdown->textOffset.x,
+                       position.y + dropdown->textOffset.y, dropdown->scale * dropdown->textScale, colour, true);
         }
-        RenderResource(dropdown->resource, static_cast<GLint>(dropdown->layer), dropdown->location.x, dropdown->location.y, dropdown->scale);
-        RenderText(dropdown->selectedEntry == -1 ? dropdown->text : dropdown->entries[dropdown->selectedEntry], dropdown->fontName, static_cast<GLint>(dropdown->layer), dropdown->location.x + dropdown->textOffset.x,
-                   dropdown->location.y + dropdown->textOffset.y, dropdown->scale, dropdown->textColour, true);
     }
 
     void UIRenderer::RenderTextField(UITextField const *textField) const {
@@ -116,7 +114,23 @@ namespace OpenNFS {
     }
 
     void UIRenderer::RenderImage(UIImage const *image) const {
-        RenderResource(image->resource, static_cast<GLint>(image->layer), image->location.x, image->location.y, image->scale);
+        if (!image->resource.textureID) return;
+        float const width = image->size.x > 0 ? image->size.x : image->resource.width;
+        float const height = image->size.y > 0 ? image->size.y : image->resource.height;
+        glm::vec4 uv(0, 0, 1, 1);
+        if (image->cover && width > 0 && height > 0) {
+            float const sourceAspect = float(image->resource.width) / image->resource.height;
+            float const targetAspect = width / height;
+            if (sourceAspect > targetAspect) {
+                float const crop = targetAspect / sourceAspect;
+                uv.x = (1 - crop) / 2; uv.z = 1 - uv.x;
+            } else {
+                float const crop = sourceAspect / targetAspect;
+                uv.y = (1 - crop) / 2; uv.w = 1 - uv.y;
+            }
+        }
+        RenderResource(image->resource, static_cast<GLint>(image->layer), image->location.x, image->location.y,
+                       width, height, image->scale, uv);
     }
 
     void UIRenderer::RenderShape(UIShape const *shape) const {
@@ -132,12 +146,12 @@ namespace OpenNFS {
         switch (shape->shapeType) {
         case ShapeType::Rectangle:
             vertices = {
-                x,     y + h, 0.f, 0.f,
+                x,     y + h, 0.f, 1.f,
                 x,     y,     0.f, 0.f,
-                x + w, y,     0.f, 0.f,
-                x,     y + h, 0.f, 0.f,
-                x + w, y,     0.f, 0.f,
-                x + w, y + h, 0.f, 0.f,
+                x + w, y,     1.f, 0.f,
+                x,     y + h, 0.f, 1.f,
+                x + w, y,     1.f, 0.f,
+                x + w, y + h, 1.f, 1.f,
             };
             break;
 
@@ -176,6 +190,7 @@ namespace OpenNFS {
         m_uiShapeShader.use();
         m_uiShapeShader.loadLayer(static_cast<GLint>(shape->layer));
         m_uiShapeShader.loadColour(shape->colour);
+        m_uiShapeShader.loadFill(shape->fill);
         m_uiShapeShader.loadProjectionMatrix(m_projectionMatrix);
 
         glBindVertexArray(m_shapeVAO);
@@ -189,7 +204,7 @@ namespace OpenNFS {
     }
 
     void UIRenderer::RenderText(std::string const &text, std::string const &fontName, GLint const layer, GLfloat x, GLfloat const y,
-                                GLfloat const scale, glm::vec4 const colour, bool isButtonText) const {
+                                GLfloat scale, glm::vec4 const colour, bool isButtonText) const {
         CHECK_F(layer >= 0 && layer <= 200, "Layer: %d is outside of range 0-200", layer);
 
         // Get the font atlas
@@ -199,6 +214,7 @@ namespace OpenNFS {
             return;
         }
         UIFontAtlas const &atlas = it->second;
+        scale *= atlas.GetScale();
 
         // Activate the corresponding render state
         m_fontShader.use();
@@ -288,7 +304,7 @@ namespace OpenNFS {
     }
 
     void UIRenderer::RenderResource(UIResource const &resource, GLint const layer, GLfloat const x, GLfloat const y, GLfloat const width,
-                                    GLfloat const height, GLfloat const scale) const {
+                                    GLfloat const height, GLfloat const scale, glm::vec4 const uv) const {
         CHECK_F(layer >= 0 && layer <= 200, "Layer: %d is outside of range 0-200", layer);
 
         GLfloat const xpos{x};
@@ -297,8 +313,8 @@ namespace OpenNFS {
         GLfloat const w{width * scale};
         GLfloat const h{height * scale};
         // Update VBO
-        GLfloat const vertices[6][4]{{xpos, ypos + h, 0.0, 0.0}, {xpos, ypos, 0.0, 1.0},     {xpos + w, ypos, 1.0, 1.0},
-                                     {xpos, ypos + h, 0.0, 0.0}, {xpos + w, ypos, 1.0, 1.0}, {xpos + w, ypos + h, 1.0, 0.0}};
+        GLfloat const vertices[6][4]{{xpos, ypos + h, uv.x, uv.y}, {xpos, ypos, uv.x, uv.w}, {xpos + w, ypos, uv.z, uv.w},
+                                     {xpos, ypos + h, uv.x, uv.y}, {xpos + w, ypos, uv.z, uv.w}, {xpos + w, ypos + h, uv.z, uv.y}};
 
         // Activate the corresponding render state
         m_uiShader.use();

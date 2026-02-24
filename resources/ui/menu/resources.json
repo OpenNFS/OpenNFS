@@ -29,8 +29,114 @@
       "path": "../resources/ui/menu/images/missingResource.png"
     },
     {
-      "name": "leftMenuCurve",
-      "path": "../resources/ui/menu/images/leftMenuCurve.png"
+      "name": "nfsBackground",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "bgn1"
+    },
+    {
+      "name": "nfsIntro",
+      "archive": "../resources/NFS_3/fedata/art/int_back.qfs",
+      "texture": "back"
+    },
+    {
+      "name": "nfsButton",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "cbut"
+    },
+    {
+      "name": "nfsButtonHover",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "cbuh"
+    },
+    {
+      "name": "nfsLogo",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "nfsl"
+    },
+    {
+      "name": "nfsPrevious",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "vlnc"
+    },
+    {
+      "name": "nfsPreviousHover",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "vlhc"
+    },
+    {
+      "name": "nfsNext",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "vrnc"
+    },
+    {
+      "name": "nfsNextHover",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "vrhc"
+    },
+    {
+      "name": "track_homt",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "homt"
+    },
+    {
+      "name": "track_redr",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "redr"
+    },
+    {
+      "name": "track_atln",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "atln"
+    },
+    {
+      "name": "track_rokp",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "rokp"
+    },
+    {
+      "name": "track_cwod",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "cwod"
+    },
+    {
+      "name": "track_losc",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "losc"
+    },
+    {
+      "name": "track_aqua",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "aqua"
+    },
+    {
+      "name": "track_sumt",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "sumt"
+    },
+    {
+      "name": "track_ecit",
+      "archive": "../resources/NFS_3/fedata/art/mmnu.qfs",
+      "texture": "ecit"
+    },
+    {
+      "name": "modernRoad",
+      "path": "../resources/ui/menu/images/modern/road.png"
+    },
+    {
+      "name": "modernDivider",
+      "path": "../resources/ui/menu/images/modern/divider.png"
+    },
+    {
+      "name": "modernGoldArc",
+      "path": "../resources/ui/menu/images/modern/goldArc.png"
+    },
+    {
+      "name": "modernPanel",
+      "path": "../resources/ui/menu/images/modern/leftPanel.png"
+    },
+    {
+      "name": "modernRace",
+      "path": "../resources/ui/menu/images/modern/raceButton.png"
     }
   ]
 }

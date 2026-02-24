@@ -1,0 +1,47 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "style": "title",
+      "id": "title",
+      "text": "MULTIPLAYER",
+      "position": {
+        "x": 230,
+        "y": 427
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "message",
+      "text": "Multiplayer is not available yet.",
+      "position": {
+        "x": 232,
+        "y": 300
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "message2",
+      "text": "Choose One Player to set up a race.",
+      "position": {
+        "x": 232,
+        "y": 267
+      }
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "back",
+      "text": "Main Menu",
+      "onClick": "onBack",
+      "position": {
+        "x": 35,
+        "y": 104
+      },
+      "tabOrder": 0
+    }
+  ]
+}

@@ -1,125 +1,418 @@
 {
+  "extends": "theme.json",
   "elements": [
     {
-      "type": "image",
-      "resource": "onfsLogo",
-      "scale": 0.3,
-      "layer": 9,
+      "type": "textfield",
+      "id": "title",
       "position": {
-        "x": "150",
-        "y": "1300"
-      }
+        "x": 60,
+        "y": -220
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "CHOOSE CAR"
     },
     {
-      "type": "image",
-      "resource": "leftMenuCurve",
-      "scale": 1.1,
-      "layer": 10,
+      "type": "textfield",
+      "id": "manufacturer",
       "position": {
-        "x": "0",
-        "y": "0"
-      }
+        "x": 60,
+        "y": -300
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": ""
     },
     {
-      "id": "NFSSelectionDropdown",
-      "type": "dropdown",
+      "type": "textfield",
+      "id": "carName",
+      "position": {
+        "x": 60,
+        "y": -360
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
       "text": "",
-      "resource": "dropdownButton",
-      "entryResource": "dropdownEntry",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 1,
-      "position": {
-        "x": "50",
-        "y": "1050"
-      },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
-      },
-      "font": "Roboto",
-      "onClick": "onNFSSelectionChange"
+      "scale": 0.78
     },
     {
-      "id": "vehicleSelectionDropdown",
-      "type": "dropdown",
-      "text": "<Select a Car>",
-      "resource": "dropdownButton",
-      "entryResource": "dropdownEntry",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 1,
+      "type": "shape",
+      "id": "rule",
       "position": {
-        "x": "30",
-        "y": "900"
+        "x": 60,
+        "y": -410
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onVehicleSelectionChange"
+      "width": 34,
+      "height": 2,
+      "colour": "#B9BCBF",
+      "layer": 90
     },
     {
-      "id": "vehicleColourSelectionDropdown",
-      "type": "dropdown",
-      "resource": "dropdownButton",
-      "entryResource": "dropdownEntry",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 1,
+      "type": "textfield",
+      "id": "paintLabel",
       "position": {
-        "x": "30",
-        "y": "750"
+        "x": 60,
+        "y": -462
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onVehicleColourSelectionChange",
+      "style": "small",
+      "text": "Colour"
+    },
+    {
+      "type": "dropdown",
+      "id": "colour",
+      "position": {
+        "x": 48,
+        "y": -520
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Factory colour",
+      "onClick": "onColour",
+      "tabOrder": 1
+    },
+    {
+      "type": "textfield",
+      "id": "versionLabel",
+      "position": {
+        "x": 60,
+        "y": -600
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": "Game"
+    },
+    {
+      "type": "dropdown",
+      "id": "version",
+      "position": {
+        "x": 48,
+        "y": -660
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "NFS_3",
+      "onClick": "onVersion",
+      "tabOrder": 2
+    },
+    {
+      "type": "button",
+      "id": "go",
+      "position": {
+        "x": 60,
+        "y": -750
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "primary",
+      "text": "Select car  >",
+      "onClick": "onGo",
+      "tabOrder": 3
+    },
+    {
+      "type": "button",
+      "id": "previous",
+      "position": {
+        "x": 60,
+        "y": -837
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "< Previous car",
+      "onClick": "onPreviousCar",
+      "tabOrder": 4,
+      "width": 220
+    },
+    {
+      "type": "textfield",
+      "id": "counter",
+      "position": {
+        "x": 310,
+        "y": -822
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "button",
+      "id": "next",
+      "position": {
+        "x": 440,
+        "y": -837
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Next car >",
+      "onClick": "onNextCar",
+      "tabOrder": 5,
+      "width": 220
+    },
+    {
+      "type": "shape",
+      "id": "showroomViewport",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "right": 0,
+      "top": 0,
+      "layer": 100,
       "visible": false
     },
     {
-      "type": "button",
-      "text": "Go!",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 2,
+      "type": "textfield",
+      "id": "previewHelp",
       "position": {
-        "x": "50",
-        "y": "600"
+        "x": 700,
+        "y": -810
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onGo"
+      "style": "small",
+      "text": "Drag to rotate / Scroll to zoom"
     },
     {
       "type": "button",
-      "text": "Go Back",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 5,
+      "id": "swatch0",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch0",
       "position": {
-        "x": "120",
-        "y": "300"
+        "x": 60,
+        "y": -555
       },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
       "textOffset": {
-        "x": "40",
-        "y": "15"
+        "x": 5,
+        "y": 6
       },
-      "font": "Roboto",
-      "onClick": "onBack"
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 10
+    },
+    {
+      "type": "button",
+      "id": "swatch1",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch1",
+      "position": {
+        "x": 94,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 11
+    },
+    {
+      "type": "button",
+      "id": "swatch2",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch2",
+      "position": {
+        "x": 128,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 12
+    },
+    {
+      "type": "button",
+      "id": "swatch3",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch3",
+      "position": {
+        "x": 162,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 13
+    },
+    {
+      "type": "button",
+      "id": "swatch4",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch4",
+      "position": {
+        "x": 196,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 14
+    },
+    {
+      "type": "button",
+      "id": "swatch5",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch5",
+      "position": {
+        "x": 230,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 15
+    },
+    {
+      "type": "button",
+      "id": "swatch6",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch6",
+      "position": {
+        "x": 264,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 16
+    },
+    {
+      "type": "button",
+      "id": "swatch7",
+      "style": "button",
+      "resource": "none",
+      "text": "",
+      "onClick": "onSwatch7",
+      "position": {
+        "x": 298,
+        "y": -555
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 24,
+      "height": 24,
+      "textScale": 0.6,
+      "textOffset": {
+        "x": 5,
+        "y": 6
+      },
+      "backgroundColour": "#FFFFFF",
+      "tabOrder": 17
     }
   ]
 }

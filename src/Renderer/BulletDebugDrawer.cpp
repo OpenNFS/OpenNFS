@@ -46,10 +46,10 @@ namespace OpenNFS {
         // Update content of VBO memory
         glBindVertexArray(m_lineVAO);
         glBindBuffer(GL_ARRAY_BUFFER, m_lineVertexBuffers[LineVBO::VERTEX]);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, m_debugLines.size() * sizeof(BulletLine), &m_debugLines[0]);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, m_debugLines.size() * sizeof(BulletLine), m_debugLines.data());
 
         glBindBuffer(GL_ARRAY_BUFFER, m_lineVertexBuffers[LineVBO::COLOUR]);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, m_debugLineColours.size() * sizeof(glm::vec3), &m_debugLineColours[0]);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, m_debugLineColours.size() * sizeof(glm::vec3), m_debugLineColours.data());
         glBindBuffer(GL_ARRAY_BUFFER, 0);
 
         // Render line

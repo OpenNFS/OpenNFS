@@ -71,6 +71,8 @@ namespace OpenNFS {
         auto *inputManager = static_cast<InputManager *>(glfwGetWindowUserPointer(window));
         if (inputManager) {
             inputManager->scrollY = yoffset;
+            inputManager->scrollDelta = yoffset;
+            ++inputManager->scrollEvent;
         }
     }
 } // namespace OpenNFS

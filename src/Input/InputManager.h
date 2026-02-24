@@ -38,6 +38,8 @@ namespace OpenNFS {
         bool mouseRight{};
         bool camSpeedUp{};
         double scrollY{};
+        double scrollDelta{};
+        uint64_t scrollEvent{}; // Discrete events for menus; scrollY remains damped for cameras.
         double mouseDeltaX{};
         double mouseDeltaY{};
 

@@ -11,7 +11,15 @@ namespace OpenNFS {
                  std::string const &_fontName = "default");
         void Update(glm::vec2 const &cursorPosition, bool click) override;
 
-        UIResource const &resource;
+        bool Contains(glm::vec2 const &point) const;
+        UIResource resource;
+        glm::vec4 backgroundColour{0.0f};
+        UIResource const *hoverResource{nullptr};
+        glm::vec2 size;
+        float textScale{1.0f};
+        bool focused{false};
+        bool hovered{false};
+        bool selected{false};
         std::string text;
         glm::vec4 textColour;
         glm::vec4 originalTextColour;

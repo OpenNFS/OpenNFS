@@ -1,4 +1,5 @@
 #include "UIFontAtlas.h"
+#include "UIBitmapFont.h"
 
 #include "g3log/g3log.hpp"
 
@@ -18,6 +19,7 @@ namespace OpenNFS {
     UIFontAtlas::UIFontAtlas(UIFontAtlas &&other) noexcept
         : m_fontQuadVAO(other.m_fontQuadVAO), m_fontQuadVBO(other.m_fontQuadVBO), m_fontAtlasTexture(other.m_fontAtlasTexture),
           m_atlasWidth(other.m_atlasWidth), m_atlasHeight(other.m_atlasHeight), m_characters(other.m_characters) {
+        m_scale = other.m_scale;
         // Transfer ownership - set other's handles to 0 so destructor won't delete them
         other.m_fontQuadVAO = 0;
         other.m_fontQuadVBO = 0;
@@ -37,6 +39,7 @@ namespace OpenNFS {
                 glDeleteBuffers(1, &m_fontQuadVBO);
             }
 
+            m_scale = other.m_scale;
             // Transfer ownership
             m_fontQuadVAO = other.m_fontQuadVAO;
             m_fontQuadVBO = other.m_fontQuadVBO;
@@ -54,6 +57,7 @@ namespace OpenNFS {
     }
 
     bool UIFontAtlas::Initialise(FT_Library const &ft, std::string const &fontPath, int const size) {
+        if (fontPath.ends_with(".ffn")) return InitialiseBitmap(fontPath, size);
         FT_Face face;
         CHECK_F(!FT_New_Face(ft, fontPath.c_str(), 0, &face), "FREETYPE: Failed to load font");
 
@@ -139,7 +143,38 @@ namespace OpenNFS {
         LOG(INFO) << "Font atlas created: " << m_atlasWidth << "x" << m_atlasHeight << " (" << (m_atlasWidth * m_atlasHeight / 1024)
                   << " kb)";
 
-        // Configure VAO/VBO for font texture quads
+        CreateQuad();
+        return true;
+    }
+
+    bool UIFontAtlas::InitialiseBitmap(std::string const &path, int size) {
+        try {
+            auto const font = UIBitmapFont::Load(path);
+            m_atlasWidth = font.width;
+            m_atlasHeight = font.height;
+            m_scale = size / font.baseline;
+            glGenTextures(1, &m_fontAtlasTexture);
+            glBindTexture(GL_TEXTURE_2D, m_fontAtlasTexture);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, font.width, font.height, 0, GL_RED, GL_UNSIGNED_BYTE, font.coverage.data());
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glBindTexture(GL_TEXTURE_2D, 0);
+            for (auto const &glyph : font.glyphs) {
+                m_characters[glyph.code] = {float(glyph.advance), 0, float(glyph.width), float(glyph.height),
+                    float(glyph.left), font.baseline - glyph.top, float(glyph.x) / font.width, float(glyph.y) / font.height};
+            }
+            CreateQuad();
+            return true;
+        } catch (std::exception const &e) {
+            LOG(WARNING) << e.what();
+            return false;
+        }
+    }
+
+    void UIFontAtlas::CreateQuad() {
         glGenVertexArrays(1, &m_fontQuadVAO);
         glGenBuffers(1, &m_fontQuadVBO);
         glBindVertexArray(m_fontQuadVAO);
@@ -147,8 +182,8 @@ namespace OpenNFS {
         glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * 6 * 4, nullptr, GL_DYNAMIC_DRAW);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), nullptr);
-
-        return true;
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
     }
 
     GLuint UIFontAtlas::GetTextureID() const {

@@ -10,6 +10,10 @@ namespace OpenNFS {
         loadEnvMapTextureData();
     }
 
+    void CarShader::setShowroom(bool enabled) const {
+        loadUint(showroomLocation, enabled);
+    }
+
     void CarShader::loadCarColour(glm::vec4 const colour, glm::vec4 const colour_secondary) const {
         loadVec4(colourLocation, colour);
         loadVec4(colourSecondaryLocation, colour_secondary);
@@ -121,6 +125,7 @@ namespace OpenNFS {
         }
         cascadePlaneDistancesLocation = getUniformLocation("cascadePlaneDistances");
         shadowMapArrayLocation = getUniformLocation("shadowMapArray");
+        showroomLocation = getUniformLocation("showroom");
     }
 
     void CarShader::customCleanup() {

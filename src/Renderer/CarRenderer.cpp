@@ -2,8 +2,9 @@
 
 namespace OpenNFS {
     void CarRenderer::Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
-                             GLuint const shadowMapArrayID) const {
+                             GLuint const shadowMapArrayID, bool const showroom) const {
         m_carShader.use();
+        m_carShader.setShowroom(showroom);
 
         // This shader state doesn't change during a car renderpass
         m_carShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
@@ -13,8 +14,10 @@ namespace OpenNFS {
         m_carShader.loadEnvironmentMapTexture();
 
         // Load CSM data for shadows
-        m_carShader.loadCascadeData(dynamic_cast<GlobalLight const *>(trackLights.front())->cascadeData);
-        m_carShader.loadShadowMapTextureArray(shadowMapArrayID);
+        if (!showroom) {
+            m_carShader.loadCascadeData(dynamic_cast<GlobalLight const *>(trackLights.front())->cascadeData);
+            m_carShader.loadShadowMapTextureArray(shadowMapArrayID);
+        }
 
         // Check if we're texturing the car from multiple textures, if we are, let the shader know with a uniform and bind texture array
         m_carShader.setMultiTextured(car->renderInfo.isMultitexturedModel);

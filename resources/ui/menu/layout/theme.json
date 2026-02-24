@@ -1,0 +1,191 @@
+{
+  "canvas": {
+    "width": 1600,
+    "height": 900,
+    "minWidth": 1280,
+    "mode": "expand"
+  },
+  "styles": {
+    "button": {
+      "resource": "none",
+      "font": "Modern",
+      "colour": "#E9E9E6",
+      "hoverColour": "#D8EA53",
+      "layer": 10,
+      "width": 310,
+      "height": 48,
+      "textScale": 0.82,
+      "textOffset": {
+        "x": 0,
+        "y": 15
+      }
+    },
+    "primary": {
+      "resource": "none",
+      "font": "Modern",
+      "colour": "#16181B",
+      "hoverColour": "#505720",
+      "backgroundColour": "#EEEFEA",
+      "layer": 10,
+      "width": 240,
+      "height": 54,
+      "textScale": 0.82,
+      "textOffset": {
+        "x": 20,
+        "y": 18
+      }
+    },
+    "label": {
+      "font": "Modern",
+      "colour": "#E9E9E6",
+      "layer": 10,
+      "scale": 0.85
+    },
+    "title": {
+      "font": "ModernTitle",
+      "colour": "#F2F2EE",
+      "layer": 10
+    },
+    "eyebrow": {
+      "font": "ModernSmall",
+      "colour": "#BBBFC4",
+      "layer": 10
+    },
+    "small": {
+      "font": "ModernSmall",
+      "colour": "#A8ADB4",
+      "layer": 10
+    },
+    "dropdown": {
+      "resource": "none",
+      "entryResource": "none",
+      "font": "Modern",
+      "colour": "#E9E9E6",
+      "hoverColour": "#FFFF00",
+      "layer": 10,
+      "width": 310,
+      "height": 48,
+      "textScale": 0.82,
+      "textOffset": {
+        "x": 12,
+        "y": 15
+      },
+      "entryWidth": 340,
+      "entryHeight": 48,
+      "maxVisibleRows": 8,
+      "popupColour": "#000080"
+    }
+  },
+  "elements": [
+    {
+      "type": "shape",
+      "id": "base",
+      "colour": "#131417",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "right": 0,
+      "top": 0,
+      "layer": 200
+    },
+    {
+      "type": "textfield",
+      "id": "brand",
+      "position": {
+        "x": 60,
+        "y": -64
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "OpenNFS"
+    },
+    {
+      "type": "button",
+      "id": "navPlay",
+      "position": {
+        "x": 225,
+        "y": -78
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "PLAY",
+      "onClick": "onPlay",
+      "tabOrder": 90,
+      "width": 90,
+      "textScale": 0.65
+    },
+    {
+      "type": "button",
+      "id": "navGarage",
+      "position": {
+        "x": 350,
+        "y": -78
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "GARAGE",
+      "onClick": "onCollection",
+      "tabOrder": 91,
+      "width": 100,
+      "textScale": 0.65
+    },
+    {
+      "type": "button",
+      "id": "navSettings",
+      "position": {
+        "x": 500,
+        "y": -78
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "SETTINGS",
+      "onClick": "onSettings",
+      "tabOrder": 92,
+      "width": 110,
+      "textScale": 0.65
+    },
+    {
+      "type": "shape",
+      "id": "activeTab",
+      "position": {
+        "x": 225,
+        "y": -85
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 48,
+      "height": 2,
+      "colour": "#D8EA53",
+      "layer": 10
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "help",
+      "text": "ENTER  Select     ESC  Back",
+      "position": {
+        "x": -330,
+        "y": 40
+      },
+      "anchor": {
+        "x": 1,
+        "y": 0
+      }
+    }
+  ]
+}

@@ -1,69 +1,90 @@
 #include "UIDropdown.h"
+#include <algorithm>
 
 namespace OpenNFS {
-    UIDropdown::UIDropdown(UIResource const &_resource, UIResource const &_entryResource, std::string const &_text, glm::vec4 const &_textColour, glm::vec4 const &_hoverColour,
-                       float const _scale, uint32_t const _layer, glm::vec2 const &_location, glm::vec2 const &_textOffset, std::vector<std::string> _entries, std::string _id,
-                       std::string const &_fontName, bool const visible)
-        : UIElement(UIElementType::Dropdown, _scale, _layer, _location, _id), resource(_resource), entryResource(_entryResource), text(_text), textColour(_textColour),
-          originalTextColour(_textColour), textHoverColour(_hoverColour), textOffset(_textOffset), fontName(_fontName), entries(_entries), isVisible(visible) {
-            for(size_t i = 0; i < entries.size(); i++)
-                entryTextColour.push_back(textColour);
-            if (text.empty() && entries.size() > 0)
-                text = entries[0];
+    UIDropdown::UIDropdown(UIResource const &button, UIResource const &entry, std::string const &label,
+                           glm::vec4 const &colour, glm::vec4 const &hoverColour, float scale, uint32_t layer,
+                           glm::vec2 const &location, glm::vec2 const &offset, std::vector<std::string> options,
+                           std::string id, std::string const &font, bool visible)
+        : UIElement(UIElementType::Dropdown, scale, layer, location, id), size(button.width, button.height),
+          entryWidth(entry.width), entryHeight(entry.height), resource(button), entryResource(entry), text(label),
+          textColour(colour), originalTextColour(colour), textHoverColour(hoverColour), textOffset(offset), fontName(font),
+          isVisible(visible) {
+        SetOptions(std::move(options), -1);
     }
 
-    void UIDropdown::Update(glm::vec2 const &cursorPosition, bool const click) {
-        bool hoverOnAnyPart = false;
+    void UIDropdown::SetOptions(std::vector<std::string> options, int selected) {
+        entries = std::move(options);
+        selectedEntry = selected >= 0 && selected < static_cast<int>(entries.size()) ? selected : -1;
+        highlighted = selectedEntry;
+        firstVisible = 0;
+        isOpened = false;
+    }
+
+    bool UIDropdown::Contains(glm::vec2 point) const {
+        return visible && isVisible && enabled && point.x >= location.x && point.x < location.x + size.x * scale &&
+               point.y >= location.y && point.y < location.y + size.y * scale;
+    }
+
+    void UIDropdown::ConfigurePopup(float screenWidth, float screenHeight) {
+        float const rowHeight = std::max(1.0f, entryHeight * scale);
+        visibleRows = std::min({static_cast<int>(entries.size()), std::max(1, maxVisibleRows),
+                               std::max(1, static_cast<int>(screenHeight / rowHeight))});
+        float const width = entryWidth * scale;
+        float const height = visibleRows * rowHeight;
+        // NFS3-style cascade to the right; keep it within the framebuffer at either edge.
+        popupLocation.x = std::clamp(location.x + size.x * scale, 0.0f, std::max(0.0f, screenWidth - width));
+        popupLocation.y = std::clamp(location.y + size.y * scale - height, 0.0f, std::max(0.0f, screenHeight - height));
+        firstVisible = std::clamp(firstVisible, 0, std::max(0, static_cast<int>(entries.size()) - visibleRows));
+    }
+
+    glm::vec2 UIDropdown::EntryLocation(int index) const {
+        return popupLocation + glm::vec2(0, (visibleRows - 1 - (index - firstVisible)) * entryHeight * scale);
+    }
+
+    int UIDropdown::EntryAt(glm::vec2 point) const {
+        if (!isOpened || point.x < popupLocation.x || point.x >= popupLocation.x + entryWidth * scale ||
+            point.y < popupLocation.y || point.y >= popupLocation.y + visibleRows * entryHeight * scale) return -1;
+        return firstVisible + visibleRows - 1 - static_cast<int>((point.y - popupLocation.y) / (entryHeight * scale));
+    }
+
+    void UIDropdown::Open() {
+        if (!visible || !enabled || !isVisible || entries.empty()) return;
+        isOpened = true;
+        highlighted = std::max(0, selectedEntry);
+        MoveHighlight(0);
+    }
+
+    void UIDropdown::MoveHighlight(int direction) {
+        if (entries.empty()) return;
+        highlighted = std::clamp(highlighted + direction, 0, static_cast<int>(entries.size()) - 1);
+        int const rows = std::max(1, visibleRows);
+        firstVisible = std::clamp(firstVisible, std::max(0, highlighted - rows + 1), highlighted);
+    }
+
+    void UIDropdown::Commit() {
+        if (!isOpened || highlighted < 0 || highlighted >= static_cast<int>(entries.size())) return;
+        bool const changed = selectedEntry != highlighted;
+        selectedEntry = highlighted;
+        isOpened = false;
+        // Only a committed change invokes the selection callback.
+        if (changed) Activate();
+    }
+
+    void UIDropdown::Update(glm::vec2 const &cursor, bool click) {
+        if (!isVisible || !visible || !enabled || entries.empty()) { isOpened = false; hovered = false; return; }
+        bool const moved = cursor != lastCursor;
+        lastCursor = cursor;
+        hovered = Contains(cursor);
         if (isOpened) {
-            float entryLocationX = location.x + (resource.width * scale);
-            for(size_t i = 0; i < entries.size(); i++) {
-                float entryLocationY = location.y - (entryResource.height * scale * (float) i);
-                if(cursorPosition.x >= entryLocationX && cursorPosition.x <= entryLocationX + (entryResource.width * scale) && cursorPosition.y >= entryLocationY &&
-                    cursorPosition.y <= entryLocationY + (entryResource.height * scale)) {
-                        if (click) {
-                            selectedEntry = i;
-                            onClickFunction();
-                        } else {
-                            entryTextColour[i] = textHoverColour;
-                            onHoverFunction();
-                            hoverOnAnyPart = true;
-                        }
-                    }
-                    else {
-                        entryTextColour[i] = originalTextColour;
-                    }
-            }
-        }
-        bool hover = cursorPosition.x >= location.x && cursorPosition.x <= location.x + (resource.width * scale) && cursorPosition.y >= location.y &&
-            cursorPosition.y <= location.y + (resource.height * scale);
-        
-        if (hover) {
-            if (click)
-                isOpened = true;
-            textColour = textHoverColour;
-            hoverOnAnyPart = true;
-        } else {
-            textColour = originalTextColour;
-        }
-
-        // If the mouse is in the square of the button and the last option, keep the dropdown open
-        // If the mouse is outside this area, close it
-        bool hoverBetweenButtonAndLastOption = cursorPosition.x >= location.x && cursorPosition.x <= location.x + (resource.width * scale) + (entryResource.width * scale) &&
-            cursorPosition.y >= location.y - (entryResource.height * (float) (entries.size() - 1) * scale) && cursorPosition.y <= location.y;
-        if (hoverBetweenButtonAndLastOption) {
-            // Close if we click under the dropdown menu button, but not on an entry in it
-            if (click)
-                isOpened = false;
-        } else if (!hoverOnAnyPart)
-            isOpened = false;
+            int const entry = EntryAt(cursor);
+            if (entry >= 0) {
+                if (moved || click) highlighted = entry;
+                if (click) Commit();
+            } else if (click) isOpened = false;
+        } else if (hovered && click) Open();
+        textColour = hovered || focused || isOpened ? textHoverColour : originalTextColour;
     }
 
-    void UIDropdown::AddEntry(std::string entry) {
-        if (text.empty()) {
-            text = entry;
-            selectedEntry = entries.size();
-        }
-        entries.push_back(entry);
-        entryTextColour.push_back(textColour);
-    }
+    void UIDropdown::AddEntry(std::string entry) { entries.push_back(std::move(entry)); }
 } // namespace OpenNFS

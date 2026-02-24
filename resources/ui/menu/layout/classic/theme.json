@@ -1,0 +1,90 @@
+{
+  "canvas": {
+    "width": 640,
+    "height": 480
+  },
+  "styles": {
+    "button": {
+      "resource": "nfsButton",
+      "hoverResource": "nfsButtonHover",
+      "colour": "#729BE5",
+      "hoverColour": "#FFF16A",
+      "font": "Menu",
+      "layer": 10,
+      "textOffset": {
+        "x": 10,
+        "y": 10
+      },
+      "width": 163,
+      "height": 27
+    },
+    "label": {
+      "font": "Menu",
+      "colour": "#C0CDE8",
+      "layer": 10
+    },
+    "title": {
+      "font": "MenuTitle",
+      "colour": "#F7DE6B",
+      "layer": 10
+    },
+    "small": {
+      "font": "Menu",
+      "colour": "#879BC4",
+      "scale": 0.7,
+      "layer": 10
+    },
+    "dropdown": {
+      "resource": "nfsButton",
+      "colour": "#729BE5",
+      "hoverColour": "#FFFF00",
+      "font": "Menu",
+      "layer": 10,
+      "textOffset": {
+        "x": 10,
+        "y": 10
+      },
+      "width": 163,
+      "height": 27,
+      "entryResource": "dropdownEntry",
+      "maxVisibleRows": 8,
+      "entryWidth": 190,
+      "entryHeight": 27,
+      "popupColour": "#000080"
+    }
+  },
+  "elements": [
+    {
+      "type": "image",
+      "id": "background",
+      "resource": "nfsBackground",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "width": 640,
+      "height": 480,
+      "layer": 200
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "brand",
+      "text": "OpenNFS  {ONFS_VERSION}",
+      "position": {
+        "x": 12,
+        "y": 452
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "help",
+      "text": "UP / DOWN  Select     ENTER  Confirm     ESC  Back",
+      "position": {
+        "x": 230,
+        "y": 20
+      }
+    }
+  ]
+}

@@ -16,7 +16,23 @@ namespace OpenNFS {
 
         void AddEntry(std::string entry);
 
-        int GetSelectedEntryIndex() {return selectedEntry;};
+        int GetSelectedEntryIndex() const { return selectedEntry; }
+        void SetOptions(std::vector<std::string> options, int selected);
+        void Open();
+        void MoveHighlight(int direction);
+        void Commit();
+        void ConfigurePopup(float screenWidth, float screenHeight);
+        bool Contains(glm::vec2 point) const;
+        int EntryAt(glm::vec2 point) const;
+        glm::vec2 EntryLocation(int index) const;
+
+        glm::vec2 size;
+        glm::vec4 popupColour{0.0f, 0.0f, 0.5f, 1.0f};
+        glm::vec2 popupLocation{}; // bottom-left of the visible list
+        float entryWidth{}, entryHeight{}, textScale{1};
+        int maxVisibleRows{8}, visibleRows{}, firstVisible{}, highlighted{-1};
+        bool focused{}, hovered{};
+        glm::vec2 lastCursor{-1, -1};
 
         UIResource const &resource;
         UIResource const &entryResource;
@@ -28,7 +44,6 @@ namespace OpenNFS {
         std::string fontName;
         bool isOpened = false;
         std::vector<std::string> entries;
-        std::vector<glm::vec4> entryTextColour;
         int selectedEntry = -1;
         bool isVisible = true;
     };

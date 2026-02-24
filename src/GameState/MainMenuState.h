@@ -10,12 +10,26 @@
 #include "GameState.h"
 
 namespace OpenNFS {
+    class Car;
+    class VehicleSelection;
+    class TrackPreviewCache;
     // Context shared between all states
     struct GameContext {
         std::shared_ptr<GLFWwindow> window;
         std::shared_ptr<Logger> logger;
         std::vector<NfsAssetList> installedNFS;
         AssetData loadedAssets;
+        std::string menuPage{"mainMenu"};
+        bool showroomOnly{false};
+        bool classicMenu{false};
+        bool hotPursuit{false};
+        std::shared_ptr<Car> menuCar;
+        std::string menuCarKey;
+        std::shared_ptr<TrackPreviewCache> trackPreviews;
+        std::shared_ptr<Car> LoadMenuCar();
+        std::string MenuLayoutPath(std::string const &page) const {
+            return "../resources/ui/menu/layout/" + std::string(classicMenu ? "classic/" : "") + page + ".json";
+        }
     };
 
     class MainMenuState : public IState {
@@ -35,5 +49,11 @@ namespace OpenNFS {
         InputManager m_inputManager;
         std::unique_ptr<UIManager> m_uiManager;
         GameState m_nextState{GameState::MainMenu};
+        std::string m_pendingPage;
+        std::shared_ptr<VehicleSelection> m_showroom;
+        float m_sirenTime{0};
+        UILayoutLoader::CallbackRegistry m_callbacks;
+        void ShowPage(std::string const &page);
+        void RefreshSummary();
     };
 } // namespace OpenNFS

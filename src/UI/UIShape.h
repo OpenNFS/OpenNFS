@@ -13,6 +13,8 @@ namespace OpenNFS {
 
         ShapeType shapeType;
         glm::vec4 colour;
+        // 0: solid, 1: horizontal fade, 2: glow, 3/4: vertical fades.
+        int fill{0};
         float width;
         float height;
     };

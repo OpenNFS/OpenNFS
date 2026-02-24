@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <filesystem>
 #include <regex>
 #include <sstream>
 
@@ -103,7 +104,7 @@ namespace OpenNFS {
 
     glm::vec4 UILayoutLoader::ParseColour(std::string const &hexColour) {
         std::string hex = hexColour;
-        if (hex[0] == '#') {
+        if (!hex.empty() && hex[0] == '#') {
             hex = hex.substr(1);
         }
 
@@ -135,15 +136,53 @@ namespace OpenNFS {
         float scaleFactorY = static_cast<float>(Config::get().resY) / static_cast<float>(DEFAULT_Y_RESOLUTION);
 
         try {
-            json const layoutJson = json::parse(file);
+            json layoutJson = json::parse(file);
+            // A shared document supplies the canvas, styles and background elements.
+            if (layoutJson.contains("extends")) {
+                auto basePath = std::filesystem::path(jsonPath).parent_path() / layoutJson["extends"].get<std::string>();
+                std::ifstream baseFile(basePath);
+                json base = json::parse(baseFile);
+                auto elements = base.value("elements", json::array());
+                for (auto const &entry : layoutJson.value("elements", json::array())) {
+                    auto existing = std::find_if(elements.begin(), elements.end(), [&](auto const &item) {
+                        return entry.contains("id") && item.value("id", "") == entry["id"].get<std::string>();
+                    });
+                    if (existing == elements.end()) elements.push_back(entry);
+                    else existing->update(entry);
+                }
+                base.update(layoutJson);
+                base["elements"] = std::move(elements);
+                layoutJson = std::move(base);
+            }
+            glm::vec2 offset(0.0f);
+            float canvasWidth = DEFAULT_X_RESOLUTION, canvasHeight = DEFAULT_Y_RESOLUTION;
+            bool const hasCanvas = layoutJson.contains("canvas");
+            if (hasCanvas) {
+                float const width = layoutJson["canvas"].at("width");
+                float const height = layoutJson["canvas"].at("height");
+                if (width <= 0 || height <= 0) throw std::runtime_error("Invalid UI canvas size");
+                bool const expand = layoutJson["canvas"].value("mode", "fit") == "expand";
+                float const minWidth = layoutJson["canvas"].value("minWidth", width);
+                if (minWidth <= 0) throw std::runtime_error("Invalid UI minimum width");
+                float const fit = std::min(Config::get().resX / (expand ? minWidth : width), Config::get().resY / height);
+                scaleFactorX = scaleFactorY = fit;
+                canvasWidth = expand ? Config::get().resX / fit : width;
+                canvasHeight = expand ? Config::get().resY / fit : height;
+                offset = {(Config::get().resX - canvasWidth * fit) / 2, (Config::get().resY - canvasHeight * fit) / 2};
+            }
 
             if (!layoutJson.contains("elements") || !layoutJson["elements"].is_array()) {
                 LOG(WARNING) << "Invalid layout JSON: missing 'elements' array";
                 return elements;
             }
 
-            for (auto const &elemJson : layoutJson["elements"]) {
+            for (auto elemJson : layoutJson["elements"]) {
                 try {
+                    if (elemJson.contains("style")) {
+                        json styled = layoutJson.at("styles").at(elemJson["style"].get<std::string>());
+                        styled.update(elemJson);
+                        elemJson = std::move(styled);
+                    }
                     std::string const type = elemJson.value("type", "");
                     float scale = elemJson.value("scale", 1.0f);
                     auto const layer = elemJson.value("layer", 0u);
@@ -165,6 +204,17 @@ namespace OpenNFS {
                         }
                     }
 
+                    if (elemJson.contains("anchor")) {
+                        position.x += elemJson["anchor"].value("x", 0.0f) * canvasWidth;
+                        position.y += elemJson["anchor"].value("y", 0.0f) * canvasHeight;
+                    }
+                    auto dimension = [&](char const *key, char const *edge, float fallback, float extent, float origin) {
+                        return elemJson.contains(edge) ? std::max(0.0f, extent - origin - elemJson[edge].get<float>())
+                                                      : elemJson.value(key, fallback);
+                    };
+                    float const width = dimension("width", "right", 0.0f, canvasWidth, position.x);
+                    float const height = dimension("height", "top", 0.0f, canvasHeight, position.y);
+
                     glm::vec2 textOffset(0.0f, 0.0f);
                     if (elemJson.contains("textOffset")) {
                         auto const &ofsJson = elemJson["textOffset"];
@@ -184,6 +234,7 @@ namespace OpenNFS {
                     scale *= std::min(scaleFactorX, scaleFactorY);
                     position.x *= scaleFactorX;
                     position.y *= scaleFactorY;
+                    position += offset;
                     textOffset.x *= scaleFactorX;
                     textOffset.y *= scaleFactorY;
 
@@ -210,6 +261,7 @@ namespace OpenNFS {
                     } else if (type == "button") {
                         std::string const resourceName = elemJson.value("resource", "missingResource");
                         auto const it = m_resourceMap.find(resourceName);
+                        if (it == m_resourceMap.end()) throw std::runtime_error("Missing button resource: " + resourceName);
                         std::string const textTemplate = elemJson.value("text", "<No Text>");
                         std::string const text = ProcessTextTemplate(textTemplate);
                         std::string const colourStr = elemJson.value("colour", "#FFFFFF");
@@ -224,6 +276,7 @@ namespace OpenNFS {
                         auto const it = m_resourceMap.find(resourceName);
                         std::string const entryResourceName = elemJson.value("entryResource", "missingResource");
                         auto const eit = m_resourceMap.find(entryResourceName);
+                        if (it == m_resourceMap.end() || eit == m_resourceMap.end()) throw std::runtime_error("Missing dropdown resource");
                         std::string const textTemplate = elemJson.value("text", "");
                         std::string const text = ProcessTextTemplate(textTemplate);
                         std::string const colourStr = elemJson.value("colour", "#FFFFFF");
@@ -250,15 +303,49 @@ namespace OpenNFS {
                         std::string const colourStr = elemJson.value("colour", "#FFFFFF");
                         glm::vec4 const colour      = ParseColour(colourStr);
 
-                        float width  = elemJson.value("width", 100.0f);
-                        float height = elemJson.value("height", 100.0f);
-                        width *= scaleFactorX;
-                        height *= scaleFactorY;
+                        float shapeWidth = elemJson.contains("width") || elemJson.contains("right") ? width : 100.0f;
+                        float shapeHeight = elemJson.contains("height") || elemJson.contains("top") ? height : 100.0f;
+                        // Dimensions are in design pixels; scale is applied once by the renderer.
+                        if (!hasCanvas) {
+                            shapeWidth *= scaleFactorX / std::min(scaleFactorX, scaleFactorY);
+                            shapeHeight *= scaleFactorY / std::min(scaleFactorX, scaleFactorY);
+                        }
 
-                        element = std::make_unique<UIShape>(shapeType, colour, width, height, scale, layer, position, id);
+                        element = std::make_unique<UIShape>(shapeType, colour, shapeWidth, shapeHeight, scale, layer, position, id);
                     } else {
                         LOG(WARNING) << "Unknown UI element type: " << type;
                         continue;
+                    }
+
+                    element->visible = elemJson.value("visible", true);
+                    element->enabled = elemJson.value("enabled", true);
+                    element->tabOrder = elemJson.value("tabOrder", -1);
+                    if (auto *shape = dynamic_cast<UIShape *>(element.get())) {
+                        auto const fill = elemJson.value("fill", "solid");
+                        shape->fill = fill == "fade" ? 1 : fill == "glow" ? 2 : fill == "fadeUp" ? 3 : fill == "fadeDown" ? 4 : 0;
+                    }
+                    if (auto *button = dynamic_cast<UIButton *>(element.get())) {
+                        button->size = {width > 0 ? width : float(button->resource.width),
+                                        height > 0 ? height : float(button->resource.height)};
+                        button->textScale = elemJson.value("textScale", 1.0f);
+                        button->backgroundColour = ParseColour(elemJson.value("backgroundColour", "#00000000"));
+                        if (elemJson.contains("hoverResource")) button->hoverResource = &m_resourceMap.at(elemJson["hoverResource"]);
+                    }
+                    if (auto *dropdown = dynamic_cast<UIDropdown *>(element.get())) {
+                        dropdown->size = {width > 0 ? width : float(dropdown->resource.width),
+                                          height > 0 ? height : float(dropdown->resource.height)};
+                        dropdown->entryWidth = elemJson.value("entryWidth", dropdown->size.x);
+                        dropdown->entryHeight = elemJson.value("entryHeight", dropdown->size.y);
+                        dropdown->textScale = elemJson.value("textScale", 1.0f);
+                        dropdown->maxVisibleRows = elemJson.value("maxVisibleRows", 8);
+                        dropdown->popupColour = ParseColour(elemJson.value("popupColour", "#000080"));
+                        if (dropdown->entryWidth <= 0 || dropdown->entryHeight <= 0)
+                            throw std::runtime_error("Invalid dropdown row dimensions");
+                    }
+                    if (auto *image = dynamic_cast<UIImage *>(element.get())) {
+                        image->cover = elemJson.value("fit", "stretch") == "cover";
+                        image->size = {width > 0 ? width : float(image->resource.width),
+                                       height > 0 ? height : float(image->resource.height)};
                     }
 
                     // Set up OnClick/OnHover callbacks if specified
@@ -289,12 +376,12 @@ namespace OpenNFS {
             }
 
             LOG(INFO) << "Loaded " << elements.size() << " UI elements from " << jsonPath;
-        } catch (json::exception const &e) {
+        } catch (std::exception const &e) {
             LOG(WARNING) << "JSON parsing error in " << jsonPath << ": " << e.what();
         }
 
         // Sort the elements by layer number, so that alpha renders correctly
-        std::ranges::sort(elements, [](auto const &el1, auto const &el2) { return el1->layer > el2->layer; });
+        std::stable_sort(elements.begin(), elements.end(), [](auto const &el1, auto const &el2) { return el1->layer > el2->layer; });
 
         return elements;
     }

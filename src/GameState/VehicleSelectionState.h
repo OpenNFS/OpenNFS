@@ -1,41 +1,34 @@
 #pragma once
 
-#include <memory>
-
-#include "../Race/VehicleSelection.h"
-#include "GameState.h"
 #include "MainMenuState.h"
-
-#include "../UI/UIDropdown.h"
+#include "../Race/VehicleSelection.h"
 #include "../Menu/CarMenuData.h"
 
 namespace OpenNFS {
     class VehicleSelectionState : public IState {
       public:
         explicit VehicleSelectionState(GameContext &context);
-
         void OnEnter() override;
         void OnUpdate(float deltaTime) override;
         void OnExit() override;
         GameState GetNextState() const override;
 
+      private:
+        void SwitchVersion();
+        void SelectCar(int direction);
         void LoadCar();
         void ChangeColour();
-        void OnGo();
-        void SwitchNFSVersion();
-
-      private:
+        void SelectColour(int index);
+        void RefreshLabels();
         GameContext &m_context;
+        InputManager m_inputManager;
+        std::unique_ptr<UIManager> m_uiManager;
         std::unique_ptr<VehicleSelection> m_vehicleSelection;
         std::shared_ptr<Car> m_currentCar;
-        InputManager m_inputManager;
-        std::shared_ptr<UIManager> m_uiManager;
-        GameState m_nextState{GameState::VehicleSelection};
+        std::vector<NfsAssetList> m_versions;
         std::vector<std::shared_ptr<CarMenuData>> m_cars;
-        bool carSelected = false;
-
-        std::shared_ptr<UIDropdown> m_NFSSelectionDropdown = nullptr;
-        std::shared_ptr<UIDropdown> m_carSelectionDropdown = nullptr;
-        std::shared_ptr<UIDropdown> m_colourSelectionDropdown = nullptr;
+        size_t m_version{0}, m_selection{0};
+        bool m_loadPending{false};
+        GameState m_nextState{GameState::VehicleSelection};
     };
 } // namespace OpenNFS

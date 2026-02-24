@@ -1,36 +1,26 @@
 #pragma once
 
-#include <memory>
-
-#include "GameState.h"
 #include "MainMenuState.h"
-
-#include "../UI/UIDropdown.h"
 
 namespace OpenNFS {
     class TrackSelectionState : public IState {
       public:
         explicit TrackSelectionState(GameContext &context);
-
         void OnEnter() override;
         void OnUpdate(float deltaTime) override;
         void OnExit() override;
         GameState GetNextState() const override;
 
-        void LoadTrack();
-        void OnGo();
-        void SwitchNFSVersion();
-
       private:
+        void SwitchVersion();
+        void SelectTrack(int direction);
+        void RefreshLabels();
         GameContext &m_context;
         InputManager m_inputManager;
-        std::shared_ptr<UIManager> m_uiManager;
-        GameState m_nextState{GameState::TrackSelection};
+        std::unique_ptr<UIManager> m_uiManager;
+        std::vector<NfsAssetList> m_versions;
         std::vector<std::string> m_tracks;
-        std::vector<std::string> m_trackNames;
-        bool trackSelected = false;
-
-        std::shared_ptr<UIDropdown> m_trackSelectionDropdown = nullptr;
-        std::shared_ptr<UIDropdown> m_NFSSelectionDropdown = nullptr;
+        size_t m_version{0}, m_selection{0};
+        GameState m_nextState{GameState::TrackSelection};
     };
 } // namespace OpenNFS

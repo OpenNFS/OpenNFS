@@ -1,7 +1,5 @@
 #pragma once
 
-#include "../Util/ImageLoader.h"
-
 #include <GL/glew.h>
 #include <map>
 #include <string>

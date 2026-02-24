@@ -1,0 +1,172 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "id": "title",
+      "position": {
+        "x": 60,
+        "y": -250
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": "Settings"
+    },
+    {
+      "type": "textfield",
+      "id": "heading",
+      "position": {
+        "x": 60,
+        "y": -340
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "MENU"
+    },
+    {
+      "type": "dropdown",
+      "id": "theme",
+      "position": {
+        "x": 48,
+        "y": -410
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Style: Modern",
+      "onClick": "onTheme",
+      "tabOrder": 0
+    },
+    {
+      "type": "dropdown",
+      "id": "opponents",
+      "position": {
+        "x": 48,
+        "y": -480
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Opponents: 0",
+      "onClick": "onOpponents",
+      "tabOrder": 1
+    },
+    {
+      "type": "button",
+      "id": "back",
+      "position": {
+        "x": 60,
+        "y": -700
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Back to play",
+      "onClick": "onBack",
+      "tabOrder": 2
+    },
+    {
+      "type": "textfield",
+      "id": "controls",
+      "position": {
+        "x": 650,
+        "y": -340
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "DRIVING CONTROLS"
+    },
+    {
+      "type": "textfield",
+      "id": "control0",
+      "position": {
+        "x": 650,
+        "y": -400
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "W / S    Accelerate / Brake"
+    },
+    {
+      "type": "textfield",
+      "id": "control1",
+      "position": {
+        "x": 650,
+        "y": -448
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "A / D    Steer"
+    },
+    {
+      "type": "textfield",
+      "id": "control2",
+      "position": {
+        "x": 650,
+        "y": -496
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "SPACE    Handbrake"
+    },
+    {
+      "type": "textfield",
+      "id": "control3",
+      "position": {
+        "x": 650,
+        "y": -544
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "[ / ]    Shift down / up"
+    },
+    {
+      "type": "textfield",
+      "id": "control4",
+      "position": {
+        "x": 650,
+        "y": -592
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "label",
+      "text": "L    Headlights"
+    },
+    {
+      "id": "activeTab",
+      "position": {
+        "x": 500,
+        "y": -85
+      }
+    }
+  ]
+}

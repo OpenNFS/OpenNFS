@@ -1,104 +1,268 @@
 {
+  "extends": "theme.json",
   "elements": [
     {
       "type": "image",
-      "resource": "onfsLogo",
-      "scale": 0.3,
-      "layer": 9,
+      "id": "trackPreview",
       "position": {
-        "x": "150",
-        "y": "1300"
-      }
+        "x": 0,
+        "y": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "resource": "none",
+      "right": 0,
+      "top": 0,
+      "layer": 190,
+      "fit": "cover"
+    },
+    {
+      "type": "shape",
+      "id": "readability",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "right": 0,
+      "top": 0,
+      "colour": "#11141AF0",
+      "fill": "fade",
+      "layer": 80
+    },
+    {
+      "type": "textfield",
+      "id": "title",
+      "position": {
+        "x": 60,
+        "y": -220
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "CHOOSE TRACK"
+    },
+    {
+      "type": "textfield",
+      "id": "trackName",
+      "position": {
+        "x": 60,
+        "y": -300
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": ""
+    },
+    {
+      "type": "shape",
+      "id": "rule",
+      "position": {
+        "x": 60,
+        "y": -340
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 34,
+      "height": 2,
+      "colour": "#B9BCBF",
+      "layer": 90
+    },
+    {
+      "type": "textfield",
+      "id": "versionLabel",
+      "position": {
+        "x": 60,
+        "y": -420
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": "Game"
+    },
+    {
+      "type": "dropdown",
+      "id": "version",
+      "position": {
+        "x": 48,
+        "y": -480
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "NFS_3",
+      "onClick": "onVersion",
+      "tabOrder": 0
+    },
+    {
+      "type": "textfield",
+      "id": "previewHint",
+      "position": {
+        "x": 60,
+        "y": -545
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "button",
+      "id": "go",
+      "position": {
+        "x": 60,
+        "y": -640
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "primary",
+      "text": "Select track  >",
+      "onClick": "onGo",
+      "tabOrder": 1
+    },
+    {
+      "type": "button",
+      "id": "previous",
+      "position": {
+        "x": 60,
+        "y": -837
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "< Previous track",
+      "onClick": "onPreviousTrack",
+      "tabOrder": 2,
+      "width": 220
+    },
+    {
+      "type": "textfield",
+      "id": "counter",
+      "position": {
+        "x": 310,
+        "y": -822
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "button",
+      "id": "next",
+      "position": {
+        "x": 440,
+        "y": -837
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Next track >",
+      "onClick": "onNextTrack",
+      "tabOrder": 3,
+      "width": 220
     },
     {
       "type": "image",
-      "resource": "leftMenuCurve",
-      "scale": 1.1,
-      "layer": 10,
+      "id": "routePreview",
       "position": {
-        "x": "0",
-        "y": "0"
-      }
+        "x": -330,
+        "y": 110
+      },
+      "anchor": {
+        "x": 1,
+        "y": 0
+      },
+      "resource": "none",
+      "width": 220,
+      "height": 220,
+      "layer": 20
     },
     {
-      "id": "NFSSelectionDropdown",
-      "type": "dropdown",
-      "text": "",
-      "resource": "dropdownButton",
-      "entryResource": "dropdownEntry",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 1,
+      "type": "textfield",
+      "id": "routeLabel",
       "position": {
-        "x": "50",
-        "y": "1050"
+        "x": -330,
+        "y": 360
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 1,
+        "y": 0
       },
-      "font": "Roboto",
-      "onClick": "onNFSSelectionChange"
+      "style": "small",
+      "text": "ROUTE PREVIEW"
     },
     {
-      "id": "trackSelectionDropdown",
-      "text": "<Select a Track>",
-      "type": "dropdown",
-      "resource": "dropdownButton",
-      "entryResource": "dropdownEntry",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 1,
+      "type": "shape",
+      "id": "footerShade",
       "position": {
-        "x": "30",
-        "y": "900"
+        "x": 0,
+        "y": 0
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
-      },
-      "font": "Roboto",
-      "onClick": "onTrackSelectionChange"
+      "right": 0,
+      "height": 170,
+      "colour": "#0B0D15CE",
+      "fill": "fadeUp",
+      "layer": 70
     },
     {
-      "type": "button",
-      "text": "Go!",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 2,
+      "type": "shape",
+      "id": "headerShade",
       "position": {
-        "x": "30",
-        "y": "750"
+        "x": 0,
+        "y": -140
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onGo"
+      "right": 0,
+      "height": 140,
+      "colour": "#0B0D15B0",
+      "fill": "fadeDown",
+      "layer": 70
     },
     {
-      "type": "button",
-      "text": "Go Back",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 5,
+      "type": "shape",
+      "id": "routeShade",
       "position": {
-        "x": "120",
-        "y": "300"
+        "x": -440,
+        "y": 30
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 1,
+        "y": 0
       },
-      "font": "Roboto",
-      "onClick": "onBack"
+      "width": 420,
+      "height": 430,
+      "colour": "#000000EE",
+      "fill": "glow",
+      "layer": 60
     }
   ]
 }

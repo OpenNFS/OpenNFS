@@ -96,7 +96,7 @@ namespace OpenNFS {
         std::string carTag{};
         std::string trackTag{};
         uint32_t nRacers{DEFAULT_NUM_RACERS};
-        bool ui;
+        bool ui{true};
         bool hsPhysics{};
         /* ------- Render Params ------- */
         bool vulkanRender{};

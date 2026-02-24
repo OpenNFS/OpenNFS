@@ -9,7 +9,7 @@ namespace OpenNFS {
       public:
         explicit CarCamera(InputManager const &inputManager);
         void FollowCar(std::shared_ptr<Car> const &targetCar, float deltaTime = 0.016f);
-        void EnableCarouselMode(float initialAngularVelocity = 20.f);
+        void EnableCarouselMode(float initialAngularVelocity = 20.f, float initialDistance = 10.f, float initialAngle = 0.f);
         void DisableCarouselMode();
 
       private:

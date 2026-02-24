@@ -1,141 +1,239 @@
 {
+  "extends": "theme.json",
   "elements": [
     {
-      "type": "image",
-      "resource": "onfsLogo",
-      "scale": 0.3,
-      "layer": 9,
+      "type": "textfield",
+      "id": "eyebrow",
       "position": {
-        "x": "150",
-        "y": "1300"
-      }
+        "x": 60,
+        "y": -220
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "SINGLE PLAYER"
     },
     {
-      "type": "image",
-      "resource": "leftMenuCurve",
-      "scale": 1.1,
-      "layer": 10,
+      "type": "textfield",
+      "id": "title",
       "position": {
-        "x": "0",
-        "y": "0"
-      }
+        "x": 60,
+        "y": -300
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": "Quick race"
     },
     {
-      "type": "button",
-      "text": "Select Vehicle",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 1,
+      "type": "shape",
+      "id": "rule",
       "position": {
-        "x": "50",
-        "y": "1050"
+        "x": 60,
+        "y": -340
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onVehicleSelect"
+      "width": 34,
+      "height": 2,
+      "colour": "#B9BCBF",
+      "layer": 90
     },
     {
-      "type": "button",
-      "text": "One Player",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 2,
+      "type": "dropdown",
+      "id": "raceMode",
       "position": {
-        "x": "30",
-        "y": "900"
+        "x": 48,
+        "y": -414
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onStartRace"
-    },
-    {
-      "type": "button",
-      "text": "Multiplayer",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 5,
-      "position": {
-        "x": "30",
-        "y": "750"
-      },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
-      },
-      "font": "Roboto",
-      "onClick": "onStartRace"
+      "style": "dropdown",
+      "text": "Single Race",
+      "onClick": "onRaceMode",
+      "tabOrder": 0
     },
     {
       "type": "button",
-      "text": "Collection",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 5,
+      "id": "car",
       "position": {
-        "x": "50",
-        "y": "600"
+        "x": 60,
+        "y": -478
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onStartRace"
+      "style": "button",
+      "text": "Choose car",
+      "onClick": "onVehicleSelect",
+      "tabOrder": 1
     },
     {
       "type": "button",
-      "text": "Settings",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 5,
+      "id": "track",
       "position": {
-        "x": "80",
-        "y": "450"
+        "x": 60,
+        "y": -540
       },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
+      "anchor": {
+        "x": 0,
+        "y": 1
       },
-      "font": "Roboto",
-      "onClick": "onStartRace"
+      "style": "button",
+      "text": "Choose track",
+      "onClick": "onTrackSelect",
+      "tabOrder": 2
+    },
+    {
+      "type": "dropdown",
+      "id": "opponents",
+      "position": {
+        "x": 48,
+        "y": -602
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Opponents: 0",
+      "onClick": "onOpponents",
+      "tabOrder": 3
+    },
+    {
+      "type": "shape",
+      "id": "sirenRed",
+      "position": {
+        "x": 5,
+        "y": -756
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 300,
+      "height": 160,
+      "colour": "#FF193A00",
+      "layer": 30,
+      "fill": "glow"
+    },
+    {
+      "type": "shape",
+      "id": "sirenBlue",
+      "position": {
+        "x": 135,
+        "y": -756
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 300,
+      "height": 160,
+      "colour": "#2165FF00",
+      "layer": 30,
+      "fill": "glow"
     },
     {
       "type": "button",
+      "id": "race",
+      "position": {
+        "x": 60,
+        "y": -700
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "primary",
+      "text": "Start race  >",
+      "onClick": "onStartRace",
+      "tabOrder": 4
+    },
+    {
+      "type": "textfield",
+      "id": "modeHint",
+      "position": {
+        "x": 60,
+        "y": -736
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "textfield",
+      "id": "carName",
+      "position": {
+        "x": 60,
+        "y": -798
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "textfield",
+      "id": "trackName",
+      "position": {
+        "x": 60,
+        "y": -828
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "shape",
+      "id": "showroomViewport",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "right": 0,
+      "top": 0,
+      "layer": 100,
+      "visible": false
+    },
+    {
+      "type": "button",
+      "id": "quit",
+      "position": {
+        "x": -110,
+        "y": -78
+      },
+      "anchor": {
+        "x": 1,
+        "y": 1
+      },
+      "style": "button",
       "text": "Quit",
-      "resource": "pillButton",
-      "colour": "#568be4",
-      "hoverColour": "#ffff00",
-      "scale": 1.0,
-      "layer": 5,
-      "position": {
-        "x": "120",
-        "y": "300"
-      },
-      "textOffset": {
-        "x": "40",
-        "y": "15"
-      },
-      "font": "Roboto",
-      "onClick": "onExit"
-    },
-    { "type": "shape", "shape": "rectangle", "colour": "#FF000080", "width": 200, "height": 100, "position": { "x": "50", "y": "200" }, "layer": 2 },
-    { "type": "shape", "shape": "circle",    "colour": "#00FF00FF", "width": 150, "position": { "x": "50", "y": "200" }, "layer": 1 },
-    { "type": "shape", "shape": "triangle",  "colour": "#0000FFCC", "width": 120, "height": 80, "position": { "x": "50", "y": "200" }, "layer": 0 }
+      "onClick": "onQuit",
+      "tabOrder": 95,
+      "width": 75,
+      "textScale": 0.65
+    }
   ]
 }

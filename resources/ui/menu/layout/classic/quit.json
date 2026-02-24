@@ -1,0 +1,49 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "style": "title",
+      "id": "title",
+      "text": "QUIT OPENNFS?",
+      "position": {
+        "x": 230,
+        "y": 427
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "message",
+      "text": "Are you sure you want to quit?",
+      "position": {
+        "x": 232,
+        "y": 300
+      }
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "back",
+      "text": "Keep Playing",
+      "onClick": "onBack",
+      "position": {
+        "x": 239,
+        "y": 225
+      },
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "exit",
+      "text": "Quit",
+      "onClick": "onExit",
+      "position": {
+        "x": 422,
+        "y": 225
+      },
+      "tabOrder": 1
+    }
+  ]
+}

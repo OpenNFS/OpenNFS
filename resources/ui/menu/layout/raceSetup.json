@@ -1,0 +1,239 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "id": "eyebrow",
+      "position": {
+        "x": 60,
+        "y": -220
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "eyebrow",
+      "text": "SINGLE PLAYER"
+    },
+    {
+      "type": "textfield",
+      "id": "title",
+      "position": {
+        "x": 60,
+        "y": -300
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": "Quick race"
+    },
+    {
+      "type": "shape",
+      "id": "rule",
+      "position": {
+        "x": 60,
+        "y": -340
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 34,
+      "height": 2,
+      "colour": "#B9BCBF",
+      "layer": 90
+    },
+    {
+      "type": "dropdown",
+      "id": "raceMode",
+      "position": {
+        "x": 48,
+        "y": -414
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Single Race",
+      "onClick": "onRaceMode",
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "id": "car",
+      "position": {
+        "x": 60,
+        "y": -478
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Choose car",
+      "onClick": "onVehicleSelect",
+      "tabOrder": 1
+    },
+    {
+      "type": "button",
+      "id": "track",
+      "position": {
+        "x": 60,
+        "y": -540
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Choose track",
+      "onClick": "onTrackSelect",
+      "tabOrder": 2
+    },
+    {
+      "type": "dropdown",
+      "id": "opponents",
+      "position": {
+        "x": 48,
+        "y": -602
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "dropdown",
+      "text": "Opponents: 0",
+      "onClick": "onOpponents",
+      "tabOrder": 3
+    },
+    {
+      "type": "shape",
+      "id": "sirenRed",
+      "position": {
+        "x": 5,
+        "y": -756
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 300,
+      "height": 160,
+      "colour": "#FF193A00",
+      "layer": 30,
+      "fill": "glow"
+    },
+    {
+      "type": "shape",
+      "id": "sirenBlue",
+      "position": {
+        "x": 135,
+        "y": -756
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "width": 300,
+      "height": 160,
+      "colour": "#2165FF00",
+      "layer": 30,
+      "fill": "glow"
+    },
+    {
+      "type": "button",
+      "id": "race",
+      "position": {
+        "x": 60,
+        "y": -700
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "primary",
+      "text": "Start race  >",
+      "onClick": "onStartRace",
+      "tabOrder": 4
+    },
+    {
+      "type": "textfield",
+      "id": "modeHint",
+      "position": {
+        "x": 60,
+        "y": -736
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "textfield",
+      "id": "carName",
+      "position": {
+        "x": 60,
+        "y": -798
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "textfield",
+      "id": "trackName",
+      "position": {
+        "x": 60,
+        "y": -828
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "small",
+      "text": ""
+    },
+    {
+      "type": "shape",
+      "id": "showroomViewport",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "right": 0,
+      "top": 0,
+      "layer": 100,
+      "visible": false
+    },
+    {
+      "type": "button",
+      "id": "quit",
+      "position": {
+        "x": -110,
+        "y": -78
+      },
+      "anchor": {
+        "x": 1,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Quit",
+      "onClick": "onQuit",
+      "tabOrder": 95,
+      "width": 75,
+      "textScale": 0.65
+    }
+  ]
+}

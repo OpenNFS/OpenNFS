@@ -1,0 +1,145 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "style": "title",
+      "id": "title",
+      "text": "RACE SETUP",
+      "position": {
+        "x": 230,
+        "y": 427
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "mode",
+      "text": "Single Race",
+      "position": {
+        "x": 232,
+        "y": 393
+      }
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "car",
+      "text": "Car Selection",
+      "onClick": "onVehicleSelect",
+      "position": {
+        "x": 8,
+        "y": 323
+      },
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "track",
+      "text": "Track Selection",
+      "onClick": "onTrackSelect",
+      "position": {
+        "x": 4,
+        "y": 278
+      },
+      "tabOrder": 1
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "opponents",
+      "text": "Opponents: 0",
+      "onClick": "onOpponents",
+      "position": {
+        "x": 7,
+        "y": 233
+      },
+      "tabOrder": 2
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "back",
+      "text": "Main Menu",
+      "onClick": "onBack",
+      "position": {
+        "x": 35,
+        "y": 104
+      },
+      "tabOrder": 3
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "race",
+      "text": "Race",
+      "onClick": "onStartRace",
+      "position": {
+        "x": 449,
+        "y": 49
+      },
+      "tabOrder": 4
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "carLabel",
+      "text": "CAR",
+      "position": {
+        "x": 242,
+        "y": 327
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "carName",
+      "text": "",
+      "position": {
+        "x": 242,
+        "y": 299
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "trackLabel",
+      "text": "TRACK",
+      "position": {
+        "x": 242,
+        "y": 252
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "trackName",
+      "text": "",
+      "position": {
+        "x": 242,
+        "y": 224
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "modes",
+      "text": "Hot Pursuit, Knockout and Tournament",
+      "position": {
+        "x": 242,
+        "y": 148
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "modes2",
+      "text": "are not yet available in OpenNFS.",
+      "position": {
+        "x": 242,
+        "y": 130
+      }
+    }
+  ]
+}

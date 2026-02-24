@@ -11,6 +11,7 @@ namespace OpenNFS {
         explicit UIShapeShader();
         void loadLayer(GLint layer) const;
         void loadColour(glm::vec4 colour) const;
+        void loadFill(int fill) const;
         void loadProjectionMatrix(glm::mat4 const &projection) const;
 
       protected:
@@ -21,5 +22,6 @@ namespace OpenNFS {
         GLint projectionMatrixLocation;
         GLint layerLocation;
         GLint colourLocation;
+        GLint fillLocation;
     };
 } // namespace OpenNFS

@@ -40,6 +40,7 @@ namespace OpenNFS {
 
         // Interface
         bool Initialise(FT_Library const &ft, std::string const &fontPath, int size = 48);
+        float GetScale() const { return m_scale; }
         GLuint GetTextureID() const;
         uint32_t GetWidth() const;
         uint32_t GetHeight() const;
@@ -48,6 +49,9 @@ namespace OpenNFS {
         CharacterInfo GetCharacter(uint32_t charIdx) const;
 
       private:
+        bool InitialiseBitmap(std::string const &path, int size);
+        void CreateQuad();
+        float m_scale{1.0f};
         GLuint m_fontQuadVAO = 0, m_fontQuadVBO = 0;
         GLuint m_fontAtlasTexture = 0;
         unsigned int m_atlasWidth = 0;

@@ -4,6 +4,31 @@
       "name": "Roboto",
       "path": "../resources/ui/fonts/Roboto-VariableFont_wdth,wght.ttf",
       "size": 40
+    },
+    {
+      "name": "Menu",
+      "path": "../resources/NFS_3/fedata/text/arial10b.ffn",
+      "size": 14
+    },
+    {
+      "name": "MenuTitle",
+      "path": "../resources/NFS_3/fedata/text/sci20.ffn",
+      "size": 24
+    },
+    {
+      "name": "Modern",
+      "path": "../resources/ui/fonts/Roboto-VariableFont_wdth,wght.ttf",
+      "size": 30
+    },
+    {
+      "name": "ModernTitle",
+      "path": "../resources/ui/fonts/Roboto-VariableFont_wdth,wght.ttf",
+      "size": 54
+    },
+    {
+      "name": "ModernSmall",
+      "path": "../resources/ui/fonts/Roboto-VariableFont_wdth,wght.ttf",
+      "size": 20
     }
   ]
 }

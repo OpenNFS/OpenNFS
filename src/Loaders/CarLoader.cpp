@@ -67,21 +67,47 @@ namespace OpenNFS {
             case NFSVersion::NFS_3:
                 {
                     carBasePath << NFS_3_CAR_PATH << carId;
+                    // Add-on cars may have FEDATA variants unsupported by the game loader.
+                    // Check before calling its assert-based parser so browsing remains safe.
+                    auto const metadataPath = carOutPath.str() + "/fedata.eng";
+                    if (!std::filesystem::exists(metadataPath)) {
+                        LibOpenNFS::Shared::VivArchive archive;
+                        if (!LibOpenNFS::Shared::VivArchive::Load(carBasePath.str() + "/car.viv", archive) ||
+                            !LibOpenNFS::Shared::VivArchive::ExtractFile(carOutPath.str(), archive, "fedata.eng")) return nullptr;
+                    }
+                    std::ifstream file(metadataPath, std::ios::binary);
+                    std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
+                    bool valid = bytes.size() >= 207 && bytes[4] == 9 && bytes[5] == 0 && bytes[45] == 40;
+                    for (size_t i = 0; valid && i < 40; ++i) {
+                        size_t const at = 47 + 4 * i;
+                        uint32_t const offset = uint32_t(bytes[at]) | (uint32_t(bytes[at + 1]) << 8) |
+                                                (uint32_t(bytes[at + 2]) << 16) | (uint32_t(bytes[at + 3]) << 24);
+                        valid = offset < bytes.size() && std::find(bytes.begin() + offset, bytes.end(), 0) != bytes.end();
+                    }
+                    if (!valid) {
+                        LOG(WARNING) << "Skipping unsupported NFS3 car menu data: " << carId;
+                        return nullptr;
+                    }
                     LibOpenNFS::NFS3::FedataFile fedataFile = LibOpenNFS::NFS3::Loader::LoadCarMenuData(carBasePath.str(), carOutPath.str());
                     carMenuData.LoadMenuData(fedataFile);
                 }
                 break;
             case NFSVersion::NFS_4:
-                {
-                    carBasePath << NFS_4_CAR_PATH << carId;
-                    LibOpenNFS::NFS4::FedataFile fedataFile = LibOpenNFS::NFS4::Loader::LoadCarMenuData(carBasePath.str(), carOutPath.str(), nfsVersion);
-                    carMenuData.LoadMenuData(fedataFile);
-                }
-                break;
             case NFSVersion::MCO:
                 {
-                    carBasePath << MCO_CAR_PATH << carId;
-                    LibOpenNFS::NFS4::FedataFile fedataFile = LibOpenNFS::NFS4::Loader::LoadCarMenuData(carBasePath.str(), carOutPath.str(), nfsVersion);
+                    carBasePath << (nfsVersion == NFSVersion::NFS_4 ? NFS_4_CAR_PATH : MCO_CAR_PATH) << carId;
+                    auto const archivePath = carBasePath.str() + (nfsVersion == NFSVersion::NFS_4 ? "/car.viv" : ".viv");
+                    auto const metadataPath = carOutPath.str() + "/fedata.eng";
+                    // Installed folders can contain incomplete or differently named add-ons.
+                    // Browsing must not call the loader's fatal assertions for these entries.
+                    if (!std::filesystem::is_regular_file(archivePath)) return nullptr;
+                    if (!std::filesystem::exists(metadataPath)) {
+                        LibOpenNFS::Shared::VivArchive archive;
+                        if (!LibOpenNFS::Shared::VivArchive::Load(archivePath, archive) ||
+                            !LibOpenNFS::Shared::VivArchive::ExtractFile(carOutPath.str(), archive, "fedata.eng")) return nullptr;
+                    }
+                    LibOpenNFS::NFS4::FedataFile fedataFile;
+                    if (!LibOpenNFS::NFS4::FedataFile::Load(metadataPath, fedataFile)) return nullptr;
                     carMenuData.LoadMenuData(fedataFile);
                 }
                 break;

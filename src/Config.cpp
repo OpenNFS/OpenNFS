@@ -9,10 +9,11 @@ namespace OpenNFS {
 
     void Config::InitFromCommandLine(int const argc, char **argv) {
         argparse::ArgumentParser program("OpenNFS", ONFS_VERSION, argparse::default_arguments::help);
+        bool noUi = false;
 
         // Option name/short name, description, bound variable for parameter
         program.add_argument("--vulkan").help("Use the Vulkan renderer instead of GL default").flag().store_into(vulkanRender);
-        program.add_argument("--ui").help("Enable the UI").flag().store_into(ui);
+        program.add_argument("--no-ui").help("Skip the menu and launch directly into a race").flag().store_into(noUi);
         program.add_argument("--hs").help("Enable the NFS4 High Stakes PC Physics model").flag().store_into(hsPhysics);
         program.add_argument("--nracers", "-r").help("Number of AI Racers to spawn").default_value(DEFAULT_NUM_RACERS).store_into(nRacers);
         program.add_argument("--car", "-c").help("Name of desired car").default_value(DEFAULT_CAR).store_into(car);
@@ -35,6 +36,7 @@ namespace OpenNFS {
 
         try {
             program.parse_args(argc, argv);
+            ui = !noUi;
         } catch (std::exception const &err) {
             LOG(WARNING) << err.what() << std::endl;
             LOG(WARNING) << program;

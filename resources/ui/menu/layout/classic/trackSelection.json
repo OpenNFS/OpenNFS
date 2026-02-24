@@ -1,0 +1,117 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "style": "title",
+      "id": "title",
+      "text": "TRACK SELECTION",
+      "position": {
+        "x": 230,
+        "y": 427
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "trackName",
+      "text": "",
+      "position": {
+        "x": 230,
+        "y": 390
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "counter",
+      "text": "",
+      "position": {
+        "x": 555,
+        "y": 390
+      }
+    },
+    {
+      "type": "image",
+      "id": "trackPreview",
+      "resource": "track_homt",
+      "position": {
+        "x": 236,
+        "y": 101
+      },
+      "width": 340,
+      "height": 270,
+      "layer": 80
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "previewHint",
+      "text": "",
+      "position": {
+        "x": 325,
+        "y": 233
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "version",
+      "text": "NFS_3",
+      "onClick": "onVersion",
+      "position": {
+        "x": 8,
+        "y": 321
+      },
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "previous",
+      "text": "Previous Track",
+      "onClick": "onPreviousTrack",
+      "position": {
+        "x": 4,
+        "y": 276
+      },
+      "tabOrder": 1
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "next",
+      "text": "Next Track",
+      "onClick": "onNextTrack",
+      "position": {
+        "x": 7,
+        "y": 231
+      },
+      "tabOrder": 2
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "back",
+      "text": "Back",
+      "onClick": "onBack",
+      "position": {
+        "x": 35,
+        "y": 104
+      },
+      "tabOrder": 3
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "go",
+      "text": "Done",
+      "onClick": "onGo",
+      "position": {
+        "x": 449,
+        "y": 49
+      },
+      "tabOrder": 4
+    }
+  ]
+}

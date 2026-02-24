@@ -118,6 +118,7 @@ set(SOURCE_FILES
         src/UI/UITextField.cpp
         src/UI/UIManager.cpp
         src/UI/UIResource.cpp
+        src/UI/UIAssets.cpp
         src/UI/UIFont.cpp
         src/UI/UIFontAtlas.cpp
         src/UI/UILayoutLoader.cpp
@@ -127,7 +128,8 @@ set(SOURCE_FILES
         src/GameState/RaceLoadState.cpp
         src/GameState/TrackSelectionState.cpp
         src/GameState/VehicleSelectionState.cpp
-        src/Race/VehicleSelection.cpp)
+        src/Race/VehicleSelection.cpp
+        src/Menu/TrackPreviewCache.cpp)
 
 add_executable(OpenNFS ${SOURCE_FILES})
 

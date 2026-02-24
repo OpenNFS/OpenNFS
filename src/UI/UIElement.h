@@ -23,6 +23,11 @@ namespace OpenNFS {
         virtual void Update(glm::vec2 const &cursorPosition, bool click) = 0;
         virtual ~UIElement() = default;
 
+        void Activate() { if (visible && enabled) onClickFunction(); }
+        bool visible{true};
+        bool enabled{true};
+        int tabOrder{-1};
+
         UIElementType type;
         std::string id;
         float scale;

@@ -32,6 +32,7 @@ uniform float shineDamper;
 uniform float reflectivity;
 uniform float envReflectivity;
 
+uniform bool showroom;
 uniform bool multiTextured;
 uniform bool polyFlagged;
 
@@ -108,6 +109,7 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
 void main(){
     vec4 carTexColor = multiTextured ? texture(textureArray, vec3(UV, texIndex)).rgba : texture(carTextureSampler, UV ).rgba;
     if (carTexColor.a < 0.35) {
+        if (showroom) discard;
         color = vec4(0.0, 0.0, 0.0, 0.0);
         return;
     } else if ((carTexColor.a < 0.8 && carTexColor.a > 0.75)) {
@@ -145,13 +147,23 @@ void main(){
         // Specular
         float specularFactor = dot(reflectedLightDirection, unitVectorToCamera);
         specularFactor = max(specularFactor, 0.0);
-        float dampedFactor = pow(specularFactor, shineDamper);
+        float dampedFactor = pow(specularFactor, showroom ? 32.0 : shineDamper);
         totalDiffuse += (brightness * lightColour[i].xyz)/attenFactor;
-        totalSpecular += (dampedFactor * reflectivity * lightColour[i].xyz)/attenFactor;
+        totalSpecular += (dampedFactor * (showroom ? max(reflectivity, 0.65) : reflectivity) * lightColour[i].xyz)/attenFactor;
     }
 
     // CSM shadow calculation
-    float shadow = ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
+    float shadow = showroom ? 0.0 : ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
+
+    if (showroom) {
+        // A white studio key and fill lights reveal the original paint and mesh.
+        // No CSM texture exists in the front end; keep this separate from race lighting.
+        vec3 studioDiffuse = min(vec3(0.32) + totalDiffuse * 0.8, vec3(1.4));
+        vec3 studioSpecular = totalSpecular * 0.9;
+        vec3 lit = studioDiffuse * carTexColor.rgb + studioSpecular + envReflectivity * envTexColor.rgb * 0.35;
+        color = vec4(lit / (vec3(1.0) + lit * 0.35), 1.0);
+        return;
+    }
 
     // Apply shadow to diffuse (ambient remains lit)
     vec3 ambient = 0.3f * carTexColor.rgb;

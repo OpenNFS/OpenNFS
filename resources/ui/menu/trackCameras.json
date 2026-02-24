@@ -1,0 +1,56 @@
+{
+  "NFS_3/trk000": {
+    "roadFraction": 0.5833333333333334,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Town centre"
+  },
+  "NFS_3/trk001": {
+    "roadFraction": 0.6666666666666666,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Desert overlook"
+  },
+  "NFS_3/trk002": {
+    "roadFraction": 0.5,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Atlantica centre"
+  },
+  "NFS_3/trk003": {
+    "roadFraction": 0.5833333333333334,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Mountain arch"
+  },
+  "NFS_3/trk004": {
+    "roadFraction": 0.3333333333333333,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Winter woods"
+  },
+  "NFS_3/trk005": {
+    "roadFraction": 0.5833333333333334,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Temple"
+  },
+  "NFS_3/trk006": {
+    "roadFraction": 0.8333333333333334,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Waterfront architecture"
+  },
+  "NFS_3/trk007": {
+    "roadFraction": 0.16666666666666666,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Snowy switchback"
+  },
+  "NFS_3/trk008": {
+    "roadFraction": 0.3333333333333333,
+    "height": 2.5,
+    "setback": 1.5,
+    "description": "Neon district"
+  }
+}

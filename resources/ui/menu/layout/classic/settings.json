@@ -1,0 +1,141 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "style": "title",
+      "id": "title",
+      "text": "SETTINGS",
+      "position": {
+        "x": 230,
+        "y": 427
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "opponents",
+      "text": "Opponents: 0",
+      "onClick": "onOpponents",
+      "position": {
+        "x": 8,
+        "y": 321
+      },
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "style": "button",
+      "id": "back",
+      "text": "Main Menu",
+      "onClick": "onBack",
+      "position": {
+        "x": 35,
+        "y": 104
+      },
+      "tabOrder": 1
+    },
+    {
+      "type": "textfield",
+      "style": "label",
+      "id": "heading",
+      "text": "DRIVING CONTROLS",
+      "position": {
+        "x": 232,
+        "y": 355
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control0",
+      "text": "W / S     Accelerate / Brake",
+      "position": {
+        "x": 232,
+        "y": 322
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control1",
+      "text": "A / D     Steer left / right",
+      "position": {
+        "x": 232,
+        "y": 294
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control2",
+      "text": "SPACE     Handbrake",
+      "position": {
+        "x": 232,
+        "y": 266
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control3",
+      "text": "R     Reverse / Reset",
+      "position": {
+        "x": 232,
+        "y": 238
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control4",
+      "text": "[ / ]     Shift down / up",
+      "position": {
+        "x": 232,
+        "y": 210
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control5",
+      "text": "L     Headlights",
+      "position": {
+        "x": 232,
+        "y": 182
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "control6",
+      "text": "ESC     Release driving controls",
+      "position": {
+        "x": 232,
+        "y": 154
+      }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "note",
+      "text": "Race display and camera options are available in-game.",
+      "position": {
+        "x": 232,
+        "y": 80
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "theme",
+      "text": "Style: Classic",
+      "onClick": "onTheme",
+      "tabOrder": 2,
+      "position": {
+        "x": 4,
+        "y": 276
+      }
+    }
+  ]
+}

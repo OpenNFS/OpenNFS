@@ -1,0 +1,51 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "id": "title",
+      "position": {
+        "x": 60,
+        "y": -300
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "title",
+      "text": "Leave OpenNFS?"
+    },
+    {
+      "type": "button",
+      "id": "exit",
+      "position": {
+        "x": 60,
+        "y": -460
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "primary",
+      "text": "Quit game  >",
+      "onClick": "onExit",
+      "tabOrder": 0
+    },
+    {
+      "type": "button",
+      "id": "back",
+      "position": {
+        "x": 60,
+        "y": -540
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      },
+      "style": "button",
+      "text": "Keep driving",
+      "onClick": "onBack",
+      "tabOrder": 1
+    }
+  ]
+}
