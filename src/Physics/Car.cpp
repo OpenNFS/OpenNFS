@@ -4,8 +4,19 @@
 
 #include "../Scene/Entity.h"
 #include "CollisionMasks.h"
+#include "NFS3/NFS3CarpAdapter.h"
+#include "NFS3/NFS3Simulation.h"
 
 namespace OpenNFS {
+    namespace {
+        NFS3::Matrix3 NFS3Basis(btMatrix3x3 const &basis) {
+            NFS3::Matrix3 result;
+            for (int column = 0; column < 3; ++column)
+                for (int row = 0; row < 3; ++row)
+                    result[column * 3 + row] = basis[row][column] * ((column == 0) != (row == 0) ? -1.0f : 1.0f);
+            return result;
+        }
+    }
     // Forward casts should extend further than L/R
     constexpr float kCastDistances[kNumRangefinders] = {1.f, 1.f, 1.f, 1.f, 1.f,  1.5f, 2.f, 3.f, 5.f, 5.f,
                                                         5.f, 3.f, 2.f, 2.f, 1.5f, 1.f,  1.f, 1.f, 1.f};
@@ -60,12 +71,72 @@ namespace OpenNFS {
         switch (physicsModel) {
         case PhysicsModel::BULLET:
             break;
+        case PhysicsModel::NFS3_PC: {
+            if (!m_nfs3Simulation) throw std::logic_error("NFS3 physics is not registered with a track");
+            m_nfs3Simulation->FinishTick();
+            auto const &position = m_nfs3Simulation->Position();
+            auto const &basis = m_nfs3Simulation->Basis();
+            btMatrix3x3 worldBasis;
+            for (int column = 0; column < 3; ++column)
+                for (int row = 0; row < 3; ++row)
+                    worldBasis[row][column] = basis[column * 3 + row] * ((column == 0) != (row == 0) ? -1.0f : 1.0f);
+            btTransform const transform(worldBasis, btVector3(-position.x, position.y, position.z));
+            m_carChassis->setWorldTransform(transform);
+            m_carChassis->setInterpolationWorldTransform(transform);
+            m_vehicleMotionState->setWorldTransform(transform);
+            auto const &motion = m_nfs3Simulation->State().motion;
+            m_carChassis->setLinearVelocity({-motion.velocity.x, motion.velocity.y, motion.velocity.z});
+            m_carChassis->setAngularVelocity({motion.angularVelocity.x * SIMD_2_PI, -motion.angularVelocity.y * SIMD_2_PI,
+                                              -motion.angularVelocity.z * SIMD_2_PI});
+            for (int wheel = 0; wheel < m_vehicle->getNumWheels(); ++wheel) {
+                auto &info = m_vehicle->getWheelInfo(wheel);
+                info.m_raycastInfo.m_suspensionLength = 0;
+                info.m_rotation -= motion.localVelocity.z * dt / info.m_wheelsRadius;
+                m_vehicle->updateWheelTransform(wheel, false);
+            }
+            UpdateMeshesToTransform(transform);
+            break;
+        }
         case PhysicsModel::NFS4_PC:
             m_nfs4VehiclePhysics->Update(dt);
             break;
         }
     }
 
+    void Car::BeginNFS3Tick() {
+        m_nfs3Simulation->BeginTick({static_cast<std::uint8_t>(vehicleState.throttlePedal * 255),
+                                    static_cast<std::uint8_t>(vehicleState.brakePedal * 255),
+                                    vehicleState.steerRight ? 128 : vehicleState.steerLeft ? -128 : 0},
+                                   static_cast<int>(vehicleState.requestedGear), vehicleState.handbrake);
+    }
+    void Car::ResolveNFS3RoadCollisions() { m_nfs3Simulation->ResolveRoadCollisions(); }
+    NFS3::CollisionVehicle Car::NFS3CollisionState() const {
+        if (m_nfs3Simulation) return m_nfs3Simulation->CollisionState();
+        auto const &transform = m_carChassis->getWorldTransform();
+        auto const p = transform.getOrigin(), v = m_carChassis->getLinearVelocity(), w = m_carChassis->getAngularVelocity();
+        auto const &half = assetData.metadata.nfs3ModelHalfSize;
+        auto const body = NFS3::PrepareBody(assetData.physicsData.mass, {half.x,half.y,half.z});
+        NFS3::CollisionVehicle result;
+        result.position = {-p.x(),p.y(),p.z()};
+        result.basis = NFS3Basis(transform.getBasis());
+        result.halfExtents = body.halfExtents;
+        result.mass = body.mass; result.inverseMass = body.inverseMass; result.rotationInertia = body.rotationInertia;
+        result.motion.velocity = {-v.x(),v.y(),v.z()};
+        result.motion.angularVelocity = {w.x()/SIMD_2_PI,-w.y()/SIMD_2_PI,-w.z()/SIMD_2_PI};
+        return result;
+    }
+    void Car::ApplyNFS3CollisionState(NFS3::CollisionVehicle const &state) {
+        if (m_nfs3Simulation) { m_nfs3Simulation->ApplyCollisionState(state); return; }
+        auto transform = m_carChassis->getWorldTransform();
+        transform.setOrigin({-state.position.x,state.position.y,state.position.z});
+        m_carChassis->setWorldTransform(transform);
+        m_carChassis->setInterpolationWorldTransform(transform);
+        m_vehicleMotionState->setWorldTransform(transform);
+        auto const &v = state.motion.velocity, &w = state.motion.angularVelocity;
+        m_carChassis->setLinearVelocity({-v.x,v.y,v.z});
+        m_carChassis->setAngularVelocity({w.x*SIMD_2_PI,-w.y*SIMD_2_PI,-w.z*SIMD_2_PI});
+        m_carChassis->activate();
+    }
     void Car::ApplyAccelerationForce(bool const accelerate, bool const reverse) {
         switch (physicsModel) {
         case PhysicsModel::BULLET:
@@ -83,6 +154,7 @@ namespace OpenNFS {
                 vehicleState.gEngineForce = 0.f;
             }
             break;
+        case PhysicsModel::NFS3_PC:
         case PhysicsModel::NFS4_PC:
             vehicleState.throttlePedal = accelerate ? 1.0f : 0.f;
             // Reverse is handled with gears. Reuse reverse key for brakes.
@@ -126,6 +198,7 @@ namespace OpenNFS {
             vehicleState.gVehicleSteering =
                 std::max(-assetData.physicsData.steeringClamp, std::min(finalSteering, assetData.physicsData.steeringClamp));
         } break;
+        case PhysicsModel::NFS3_PC:
         case PhysicsModel::NFS4_PC:
             LOG(WARNING) << "Absolute steering mode unavailable with NFS4 PC Physics Model";
             break;
@@ -141,6 +214,7 @@ namespace OpenNFS {
                 vehicleState.gBrakingForce = 0.f;
             }
             break;
+        case PhysicsModel::NFS3_PC:
         case PhysicsModel::NFS4_PC:
             vehicleState.brakePedal = apply ? 1.0f : 0;
             break;
@@ -161,6 +235,8 @@ namespace OpenNFS {
         // Create bullet transform of new positional and directional data
         btTransform const positionTransform{Utils::MakeTransform(position, orientation)};
         m_carChassis->setWorldTransform(positionTransform);
+        m_vehicleMotionState->setWorldTransform(positionTransform);
+        if (m_nfs3Simulation) m_nfs3Simulation->Reset({-position.x, position.y, position.z}, NFS3Basis(positionTransform.getBasis()));
 
         // Update mesh positions to match new chassis transform
         this->UpdateMeshesToTransform(positionTransform);
@@ -282,6 +358,8 @@ namespace OpenNFS {
             m_vehicle->applyEngineForce(vehicleState.gEngineForce, REAR_RIGHT);
             m_vehicle->setBrake(vehicleState.gBrakingForce, REAR_RIGHT);
             break;
+        case PhysicsModel::NFS3_PC:
+            break; // Consumed by the original fixed-tick simulation.
         case PhysicsModel::NFS4_PC:
             m_nfs4VehiclePhysics->SetInput(vehicleState.throttlePedal, vehicleState.brakePedal, vehicleState.steerRight ? -1.0f : vehicleState.steerLeft ? 1.0f : 0,
                                            vehicleState.handbrake);
@@ -660,5 +738,22 @@ namespace OpenNFS {
             m_nfs4VehiclePhysics = std::make_unique<NFS4VehiclePhysics>(raycastVehicle, m_carChassis.get(),
                                                                         NFS4PerformanceData::FromPhysicsData(assetData.physicsData));
         }
+    }
+    void Car::SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads) {
+        if (assetData.tag != NFSVersion::NFS_3) throw std::invalid_argument("NFS3 physics requires an NFS3 PC car");
+        auto const &size = assetData.metadata.nfs3ModelHalfSize;
+        auto body = NFS3::PrepareBody(assetData.physicsData.mass, {size.x, size.y, size.z});
+        body.suspensionStiffness = assetData.physicsData.originalSuspensionStiffness;
+        m_nfs3Simulation = std::make_unique<NFS3::Simulation>(
+            NFS3::ParametersFromCarp(assetData.physicsData, NFS3::Transmission::Manual, body.inverseYawInertia), body, std::move(roads));
+        auto const &transform = m_carChassis->getWorldTransform();
+        auto const &position = transform.getOrigin();
+        m_nfs3Simulation->Reset({-position.x(), position.y(), position.z()}, NFS3Basis(transform.getBasis()));
+        // This body is a transform/selection proxy. Original NFS3 owns contact
+        // response and integration; Bullet must never resolve it a second time.
+        m_carChassis->setMassProps(0, {0, 0, 0});
+        m_carChassis->setCollisionFlags(m_carChassis->getCollisionFlags() |
+            btCollisionObject::CF_KINEMATIC_OBJECT | btCollisionObject::CF_NO_CONTACT_RESPONSE);
+        m_carChassis->setActivationState(DISABLE_DEACTIVATION);
     }
 } // namespace OpenNFS

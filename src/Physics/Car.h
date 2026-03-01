@@ -1,6 +1,8 @@
 #pragma once
 
 #include "NFS4VehiclePhysics.h"
+#include <memory>
+#include <vector>
 
 #include <BulletDynamics/Dynamics/btDiscreteDynamicsWorld.h>
 #include <BulletDynamics/Dynamics/btRigidBody.h>
@@ -18,6 +20,7 @@
 #include "PhysicsModels.h"
 
 namespace OpenNFS {
+    namespace NFS3 { class Simulation; struct RoadRow; struct CollisionVehicle; }
     // Raycasting Data
     enum RayDirection : uint8_t {
         LEFT_RAY = 0,
@@ -97,6 +100,12 @@ namespace OpenNFS {
 
         // Physics Engine registration
         void SetPhysicsVehicle(std::unique_ptr<btRaycastVehicle> &&vehicle);
+        void SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads);
+        [[nodiscard]] NFS3::Simulation const *GetNFS3Simulation() const { return m_nfs3Simulation.get(); }
+        void BeginNFS3Tick();
+        void ResolveNFS3RoadCollisions();
+        [[nodiscard]] NFS3::CollisionVehicle NFS3CollisionState() const;
+        void ApplyNFS3CollisionState(NFS3::CollisionVehicle const &state);
         void SetRaycaster(std::unique_ptr<btVehicleRaycaster> &&vehicleRayCaster) {
             m_vehicleRayCaster = std::move(vehicleRayCaster);
         }
@@ -152,5 +161,6 @@ namespace OpenNFS {
         std::unique_ptr<btVehicleRaycaster> m_vehicleRayCaster{}; // Wheel simulation
         std::unique_ptr<btRaycastVehicle> m_vehicle{};
         std::unique_ptr<NFS4VehiclePhysics> m_nfs4VehiclePhysics{};
+        std::unique_ptr<NFS3::Simulation> m_nfs3Simulation{};
     };
 } // namespace OpenNFS

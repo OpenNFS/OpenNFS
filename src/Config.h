@@ -98,6 +98,7 @@ namespace OpenNFS {
         uint32_t nRacers{DEFAULT_NUM_RACERS};
         bool ui{true};
         bool hsPhysics{};
+        bool nfs3Physics{};
         /* ------- Render Params ------- */
         bool vulkanRender{};
         float fov{DEFAULT_FOV};

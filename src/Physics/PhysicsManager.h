@@ -24,7 +24,7 @@ namespace OpenNFS {
       public:
         explicit PhysicsManager(std::shared_ptr<Track> const &track);
         ~PhysicsManager();
-        void StepSimulation(float dt, std::vector<uint32_t> const &racerResidentTrackblockIDs) const;
+        void StepSimulation(float dt, std::vector<uint32_t> const &racerResidentTrackblockIDs);
         void RegisterVehicle(std::shared_ptr<Car> const &car);
         [[nodiscard]] std::optional<Entity *> CheckForPicking(double x, double y, glm::mat4 const &viewMatrix,
                                                               glm::mat4 const &projectionMatrix) const;
@@ -35,6 +35,8 @@ namespace OpenNFS {
       private:
         std::shared_ptr<Track> m_track;
         std::vector<std::shared_ptr<Car>> m_activeVehicles;
+        std::shared_ptr<std::vector<NFS3::RoadRow> const> m_nfs3Roads;
+        double m_nfs3Accumulator{};
 
         std::unique_ptr<btBroadphaseInterface> m_pBroadphase;
         std::unique_ptr<btDefaultCollisionConfiguration> m_pCollisionConfiguration;

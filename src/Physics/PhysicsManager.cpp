@@ -3,6 +3,8 @@
 #include <ranges>
 
 #include "CollisionMasks.h"
+#include "NFS3/NFS3TrackAdapter.h"
+#include "NFS3/NFS3Simulation.h"
 
 namespace OpenNFS {
     WorldRay ScreenPosToWorldRay(float mouseX, float mouseY, uint32_t screenWidth, uint32_t screenHeight, glm::mat4 ViewMatrix,
@@ -64,12 +66,42 @@ namespace OpenNFS {
         }
     }
 
-    void PhysicsManager::StepSimulation(float const dt, std::vector<uint32_t> const &racerResidentTrackblockIDs) const {
-        for (auto const &car : m_activeVehicles) {
-            car->Update(m_pDynamicsWorld.get(), dt);
+    void PhysicsManager::StepSimulation(float const dt, std::vector<uint32_t> const &racerResidentTrackblockIDs) {
+        if (m_nfs3Roads) {
+            m_nfs3Accumulator += std::max(0.0f, dt);
+            constexpr float tick = NFS3::kPositionStepSeconds;
+            while (m_nfs3Accumulator >= tick) {
+                for (auto const &car : m_activeVehicles) {
+                    if (car->physicsModel == PhysicsModel::NFS3_PC) car->BeginNFS3Tick();
+                    else car->Update(m_pDynamicsWorld.get(), tick);
+                }
+                for (std::size_t i = 0; i < m_activeVehicles.size(); ++i) {
+                    auto const &car = m_activeVehicles[i];
+                    for (std::size_t j = 0; j < i; ++j) {
+                        auto const &other = m_activeVehicles[j];
+                        auto const *simulation = car->GetNFS3Simulation() ? car->GetNFS3Simulation() : other->GetNFS3Simulation();
+                        if (!simulation || !simulation->IsHandlingTick() || car->assetData.tag != NFSVersion::NFS_3 ||
+                            other->assetData.tag != NFSVersion::NFS_3) continue;
+                        auto first = car->NFS3CollisionState(), second = other->NFS3CollisionState();
+                        float const radius = first.rotationInertia + second.rotationInertia;
+                        if (std::abs(first.position.z-second.position.z) >= radius ||
+                            std::abs(first.position.x-second.position.x) >= radius ||
+                            std::abs(first.position.y-second.position.y) >= radius) continue;
+                        NFS3::ResolveVehicleCollision(first, second);
+                        car->ApplyNFS3CollisionState(first);
+                        other->ApplyNFS3CollisionState(second);
+                    }
+                    if (car->physicsModel == PhysicsModel::NFS3_PC) car->ResolveNFS3RoadCollisions();
+                }
+                for (auto const &car : m_activeVehicles)
+                    if (car->physicsModel == PhysicsModel::NFS3_PC) car->Update(m_pDynamicsWorld.get(), tick);
+                m_pDynamicsWorld->stepSimulation(tick, 0);
+                m_nfs3Accumulator -= tick;
+            }
+        } else {
+            for (auto const &car : m_activeVehicles) car->Update(m_pDynamicsWorld.get(), dt);
+            m_pDynamicsWorld->stepSimulation(dt, 100);
         }
-
-        m_pDynamicsWorld->stepSimulation(dt, 100);
 
         auto const racerResidentTrackblockEntities{racerResidentTrackblockIDs | std::views::transform([&](uint32_t const index) -> auto & {
                                                        return m_track->perTrackblockEntities[index];
@@ -100,6 +132,11 @@ namespace OpenNFS {
     }
 
     void PhysicsManager::RegisterVehicle(std::shared_ptr<Car> const &car) {
+        if (car->physicsModel == PhysicsModel::NFS3_PC) {
+            if (!m_track->nfs3Collision) throw std::invalid_argument("NFS3 physics requires an NFS3 PC track");
+            if (!m_nfs3Roads) m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->nfs3Collision));
+            car->SetNFS3Roads(m_nfs3Roads);
+        }
         car->SetRaycaster(std::make_unique<btDefaultVehicleRaycaster>(m_pDynamicsWorld.get()));
         // Bullet model gets the vanilla raycaster. Custom models require our overridden implementation for raycast access outside simulation steps
         if (car->physicsModel == PhysicsModel::BULLET) {
@@ -112,7 +149,7 @@ namespace OpenNFS {
         m_pDynamicsWorld->getBroadphase()->getOverlappingPairCache()->cleanProxyFromPairs(car->GetVehicleRigidBody()->getBroadphaseHandle(),
                                                                                           m_pDynamicsWorld->getDispatcher());
         m_pDynamicsWorld->addRigidBody(car->GetVehicleRigidBody(), COL_CAR, COL_TRACK | COL_RAY | COL_DYNAMIC_TRACK | COL_CAR);
-        m_pDynamicsWorld->addVehicle(car->GetVehicle());
+        if (car->physicsModel != PhysicsModel::NFS3_PC) m_pDynamicsWorld->addVehicle(car->GetVehicle());
 
         // Wire up the wheels
         float const wheelRadius{car->assetData.physicsData.wheelRadius};

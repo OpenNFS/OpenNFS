@@ -6,7 +6,8 @@ namespace OpenNFS {
     PlayerAgent::PlayerAgent(InputManager const &inputManager, std::shared_ptr<Car> const &car, std::shared_ptr<Track> const &raceTrack)
         : CarAgent(PLAYER, car, raceTrack), m_inputManager(inputManager) {
         name = "DumbPanda";
-        car->physicsModel = Config::get().hsPhysics ? PhysicsModel::NFS4_PC : PhysicsModel::BULLET;
+        car->physicsModel = Config::get().nfs3Physics ? PhysicsModel::NFS3_PC :
+            Config::get().hsPhysics ? PhysicsModel::NFS4_PC : PhysicsModel::BULLET;
     }
 
     void PlayerAgent::Simulate() {
