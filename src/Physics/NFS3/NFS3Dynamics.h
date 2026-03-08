@@ -1,11 +1,10 @@
 #pragma once
 
 #include "NFS3Handling.h"
+#include "../Shared/BodyTypes.h"
 
 namespace OpenNFS::NFS3 {
-    struct Vector3 {
-        float x{}, y{}, z{};
-    };
+    using ClassicPhysics::Vector3;
 
     struct MotionState {
         Vector3 velocity{};

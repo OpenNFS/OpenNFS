@@ -133,7 +133,8 @@ set(SOURCE_FILES
 
 add_executable(OpenNFS ${SOURCE_FILES})
 add_subdirectory(src/Physics/NFS3)
-target_link_libraries(OpenNFS NFS3Handling)
+add_subdirectory(src/Physics/NFS4)
+target_link_libraries(OpenNFS NFS3Handling NFS4Handling)
 
 #[[IMGUI]]
 include_directories(include/imgui)
@@ -211,6 +212,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "Prevent overriding the parent project'
 add_subdirectory(lib/googletest)
 enable_testing()
 add_subdirectory(test/nfs3)
+add_subdirectory(test/nfs4)
 include_directories(lib/googletest/googletest/include)
 # Add test cpp files
 file(GLOB TEST_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp)
@@ -219,7 +221,7 @@ list(REMOVE_ITEM SOURCE_FILES "src/main.cpp")
 foreach (_test_file ${TEST_SRC_FILES})
     get_filename_component(_test_name ${_test_file} NAME_WE)
     add_executable(${_test_name} ${_test_file} ${SOURCE_FILES})
-    target_link_libraries(${_test_name} gtest gtest_main ${ONFS_LIBRARIES} NFS3Handling ${CMAKE_THREAD_LIBS_INIT})
+    target_link_libraries(${_test_name} gtest gtest_main ${ONFS_LIBRARIES} NFS3Handling NFS4Handling ${CMAKE_THREAD_LIBS_INIT})
     add_test(${_test_name} ${_test_name})
     set_tests_properties(${_test_name} PROPERTIES TIMEOUT 10)
 endforeach ()

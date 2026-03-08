@@ -3,8 +3,8 @@
 #include "NFS3Dynamics.h"
 
 namespace OpenNFS::NFS3 {
-    using Matrix3 = std::array<float, 9>; // Column-major original storage.
-    inline constexpr Matrix3 kIdentityBasis{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    using ClassicPhysics::Matrix3;
+    using ClassicPhysics::kIdentityBasis;
     inline constexpr float kPositionStepSeconds = 1.0f / 64.0f;
 
     [[nodiscard]] Vector3 Transform(Vector3 const &v, Matrix3 const &basis);

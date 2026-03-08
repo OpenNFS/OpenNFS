@@ -1,5 +1,7 @@
 #include "NFS3Handling.h"
 #include "NFS3Float.h"
+#include "../Shared/TorqueCurve.h"
+#include "../Shared/ClassicHandling.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,21 +9,11 @@
 
 namespace OpenNFS::NFS3 {
     float TorqueAtRPM(TorqueCurve const &curve, int const rpm) {
-        float const coordinate = std::clamp(static_cast<float>(rpm) / kTorqueSampleRPM, 0.0f, 40.0f);
-        auto const index = static_cast<std::size_t>(coordinate);
-        if (coordinate == static_cast<float>(index)) {
-            return curve[index];
-        }
-        float const slope = curve[index + 1] - curve[index];
-        // Preserve the original expression rather than replacing it with lerp:
-        // rounding changes when the products are reassociated.
-        float const intercept = curve[index] - static_cast<float>(index) * slope;
-        return slope * coordinate + intercept;
+        return Physics::SampleTorqueCurve(curve, static_cast<float>(rpm) / kTorqueSampleRPM);
     }
 
     float SlipRatio(float const lateralVelocity, float const forwardVelocity) {
-        constexpr float kSlipMeasurementMinimumSpeed = 5.0f;
-        return std::abs(forwardVelocity) <= kSlipMeasurementMinimumSpeed ? 0.0f : lateralVelocity / forwardVelocity;
+        return Physics::SlipRatio(lateralVelocity, forwardVelocity);
     }
 
     float SignedPlanarSpeed(float const lateralVelocity, float const forwardVelocity) {
@@ -90,22 +82,11 @@ namespace OpenNFS::NFS3 {
     }
 
     float DampLateralVelocity(float const velocity) {
-        float const speed = std::abs(velocity);
-        float factor = 0.99f;
-        if (speed <= 1.0f) factor = 0.9f;
-        else if (speed <= 2.0f) {
-            factor = (speed - 1.0f) * 0.09f;
-            factor += 0.9f;
-        }
-        return velocity * factor;
+        return Physics::DampLateralVelocity(velocity);
     }
 
     float DampHandbrakeVelocity(float const velocity, bool const handbrake, int const gear, Weather const weather) {
-        if (!handbrake) return velocity;
-        float const speed = std::abs(velocity);
-        if (speed > 1.0f) return velocity * (weather == Weather::Dry ? 0.9995f : 0.9985f);
-        if (speed < 1.0f && gear == 1) return velocity * 0.5f;
-        return velocity;
+        return Physics::DampHandbrakeVelocity(velocity, handbrake, gear, weather != Weather::Dry);
     }
 
     int RampSteering(int const current, int const requested, int const turnIn, int const turnOut) {
@@ -145,14 +126,7 @@ namespace OpenNFS::NFS3 {
     }
 
     float DampLoadTransfer(float transfer, bool const wheelspin, Weather const weather) {
-        if (transfer < 0.0f) {
-            transfer *= 0.75f;
-            if (weather != Weather::Dry) transfer *= 1.1f;
-        } else if (transfer > 0.0f) {
-            if (wheelspin) transfer *= 0.5f;
-            if (weather != Weather::Dry) transfer *= 0.9f;
-        }
-        return transfer;
+        return Physics::DampLoadTransfer(transfer, wheelspin, weather != Weather::Dry);
     }
 
     RoadGrip CalculateRoadGrip(std::array<unsigned, 4> const &surfaces, float const roadNormalY,

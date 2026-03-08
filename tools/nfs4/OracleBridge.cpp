@@ -1,0 +1,503 @@
+#include "../../src/Physics/NFS4/NFS4Handling.h"
+#include "../../src/Physics/NFS4/NFS4RigidBody.h"
+#include "../../src/Physics/NFS4/NFS4RoadResponse.h"
+#include "../../src/Physics/NFS4/NFS4RoadGeometry.h"
+#include "../../src/Physics/NFS4/NFS4TireForces.h"
+#include "../../src/Physics/NFS4/NFS4Powertrain.h"
+#include <algorithm>
+
+#ifdef _WIN32
+#define EXPORT extern "C" __declspec(dllexport)
+#else
+#define EXPORT extern "C"
+#endif
+
+EXPORT float torque(float const *samples, int rpm, float damage, int mode) {
+    OpenNFS::NFS4::TorqueCurve curve;
+    std::copy_n(samples, curve.size(), curve.begin());
+    return OpenNFS::NFS4::TorqueAtRPM(curve, rpm, damage, mode);
+}
+EXPORT float slip(float x, float z) { return OpenNFS::NFS4::SlipRatio(x, z); }
+EXPORT void shiftGear(float *data, int automatic) {
+    using namespace OpenNFS::NFS4;
+    GearState state{static_cast<std::uint8_t>(data[0]),static_cast<std::uint8_t>(data[1]),data[2]!=0,static_cast<std::uint16_t>(data[3])};
+    GearParameters p;
+    p.gearCount=static_cast<int>(data[4]); p.redlineRPM=static_cast<int>(data[5]); p.shiftDelay=static_cast<std::uint16_t>(data[6]);
+    p.maximumSpeed=data[7]; p.speed=data[8]; p.throttle=data[9]; p.slip=data[10];
+    std::copy_n(data+11,8,p.rpmPerSpeed.begin()); std::copy_n(data+19,8,p.speedPerRPM.begin());
+    if (automatic) (void)ShiftAutomatically(state,p); else LimitManualGear(state,p);
+    data[0]=state.gear; data[1]=state.previousGear; data[2]=state.downshift; data[3]=state.shiftTicks;
+}
+EXPORT float handbrakeGrip(int ticks) { return OpenNFS::NFS4::HandbrakeGripMultiplier(ticks); }
+EXPORT void motionCorrection(float *data, unsigned mode) {
+    using namespace OpenNFS::NFS4;
+    Vector3 velocity{data[0],data[1],data[2]}, angular{data[3],data[4],data[5]}, local{data[6],data[7],data[8]};
+    MotionCorrectionParameters p;
+    p.gear=static_cast<unsigned>(data[10]); p.throttleInput=static_cast<unsigned>(data[11]); p.brakeInput=static_cast<unsigned>(data[12]);
+    p.steering=static_cast<int>(data[13]); p.airborne=data[14]!=0; p.throttle=data[15]; p.brake=data[16];
+    p.forwardVelocity=local.z; p.slip=data[17]; p.wheelbase=data[18]; p.forwardGravity=data[19];
+    if (mode==0) StopAtFullLock(velocity,p);
+    else if (mode==1) DampCoasting(velocity,angular,p);
+    else if (mode==2) DampNeutral(velocity,angular,p);
+    else DampYaw(velocity,data[9],local,p);
+    data[0]=velocity.x; data[1]=velocity.y; data[2]=velocity.z;
+    data[3]=angular.x; data[4]=angular.y; data[5]=angular.z;
+}
+static void TireBuffer(float *data, int mode) {
+    using namespace OpenNFS::NFS4;
+    TireForce wheel;
+    wheel.gripLimit=data[0]; wheel.lateralForce=data[1]; wheel.longitudinalForce=data[2]; wheel.front=data[3]!=0;
+    TireParameters p;
+    p.weather=static_cast<int>(data[4]); p.raceTick=static_cast<int>(data[5]);
+    p.assistedGrip=data[6]!=0; p.tuningEnabled=data[7]!=0; p.gear=static_cast<unsigned>(data[8]);
+    p.wheelspin=static_cast<int>(data[9]); p.rpm=static_cast<int>(data[10]); p.redlineRPM=static_cast<int>(data[11]);
+    p.gripLoss=data[12]; p.gearingTune=data[13]; p.maximumSlip=data[14]; p.forwardVelocity=data[15];
+    p.slipRatio=data[16]; p.surfaceGrip=data[17]; p.throttle=data[18];
+    if (mode!=0) {
+        wheel.downforce=data[20]; wheel.lateralVelocity=data[21]; wheel.forwardVelocity=data[22];
+        wheel.longitudinalDemand=data[2];
+        TireState state{data[24],data[25],static_cast<int>(data[23]),static_cast<int>(data[26])};
+        if (mode==1) ResolveLockedTire(wheel,p,state);
+        else {
+            wheel.steeringTurns=data[27]; wheel.verticalVelocity=data[35]; wheel.verticalForce=data[36];
+            p.handbrake=data[28]!=0; p.antiLockBrakes=data[29]!=0; p.steering=static_cast<int>(data[30]);
+            p.mass=data[31]; p.minimumSteeringAcceleration=data[32]; p.lateralGripFactor=data[33]; p.planarSpeed=data[34];
+            CalculateTireForce(wheel,p,state);
+            data[21]=wheel.lateralVelocity; data[22]=wheel.forwardVelocity; data[36]=wheel.verticalForce;
+            data[37]=wheel.longitudinalDemand; data[23]=static_cast<float>(state.handbrakeTicks);
+        }
+        data[24]=state.frontSlip; data[25]=state.rearSlip; data[26]=static_cast<float>(state.slipCounter);
+    } else LimitTireForce(wheel,p);
+    data[1]=wheel.lateralForce; data[2]=wheel.longitudinalForce; data[19]=wheel.slip;
+}
+EXPORT void limitTire(float *data) { TireBuffer(data,false); }
+EXPORT void lockedTire(float *data) { TireBuffer(data,true); }
+EXPORT void tireForce(float *data) { TireBuffer(data,2); }
+EXPORT float planar(float x, float z) { return OpenNFS::NFS4::SignedPlanarSpeed(x, z); }
+EXPORT float steering(int input, float forward, float slip, float acceleration, int handbrake, int airborne, float const *damage) {
+    std::array<float,4> wheels;
+    std::copy_n(damage,4,wheels.begin());
+    return OpenNFS::NFS4::SteeringTurns(input,forward,slip,acceleration,handbrake!=0,airborne!=0,wheels);
+}
+EXPORT float yawResistance(float angular, float speed, float mass, float inverseInertia, unsigned gear, int airborne) {
+    return OpenNFS::NFS4::YawResistance(angular,speed,mass,inverseInertia,gear,airborne!=0);
+}
+EXPORT void roadGrip(float *data) {
+    using namespace OpenNFS::NFS4;
+    RoadGripParameters p;
+    for (unsigned i=0;i<4;++i) p.wheelSurfaces[i]=static_cast<int>(data[i]);
+    p.bodySurface=static_cast<unsigned>(data[4]); p.airborne=data[5]!=0;
+    p.blendSurfaceGrip=data[6]!=0; p.assistedGrip=data[7]!=0; p.gripCheat=data[8]!=0;
+    p.adaptiveDownforce=data[9]!=0; p.weather=static_cast<int>(data[10]);
+    p.roadNormalY=data[11]; p.forwardVelocity=data[12]; p.downforce=data[13];
+    p.aerodynamicDamage=data[14]; p.brake=data[15]; p.aerodynamicBalance=data[16];
+    auto const result=CalculateRoadGrip(p);
+    std::copy(result.surface.begin(),result.surface.end(),data+17);
+    std::copy(result.downforce.begin(),result.downforce.end(),data+21);
+    data[16]=result.aerodynamicBalance;
+}
+EXPORT float longitudinalAcceleration(float force, float mass, float tune, unsigned gear, int weather, int tuning) {
+    return OpenNFS::NFS4::LongitudinalAcceleration(force,mass,tune,gear,weather,tuning!=0);
+}
+EXPORT float lateral(float value) { return OpenNFS::NFS4::DampLateralVelocity(value); }
+EXPORT float handbrake(float value, int enabled, int gear, int weather) {
+    return OpenNFS::NFS4::DampHandbrakeVelocity(value, enabled != 0, gear, weather);
+}
+EXPORT float transfer(float value, int wheelspin, int weather) {
+    return OpenNFS::NFS4::DampLoadTransfer(value, wheelspin != 0, weather);
+}
+
+// Buffer layout: position, velocity, basis[9], angular velocity, road normal,
+// half extents, plane point, accumulated turns, normalization countdown.
+EXPORT void body(float *data, unsigned frequency) {
+    using namespace OpenNFS::NFS4;
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    auto store = [&](unsigned i, Vector3 const &v) { data[i] = v.x; data[i + 1] = v.y; data[i + 2] = v.z; };
+    auto position = vector(0), angular = vector(15);
+    Matrix3 basis;
+    std::copy_n(data + 6, 9, basis.begin());
+    std::uint8_t ticks = static_cast<std::uint8_t>(data[28]);
+    IntegratePosition(position, vector(3));
+    IntegrateOrientation(basis, angular, data[27], ticks, frequency);
+    store(0, position);
+    std::copy(basis.begin(), basis.end(), data + 6);
+    data[28] = ticks;
+    store(29, RoadNormalInBody(basis, vector(18)));
+    data[32] = BoxPlaneClearance(position, basis, vector(21), vector(24), vector(18));
+    LimitAirborneRotation(angular);
+    store(15, angular);
+}
+
+// velocity, angular velocity, basis[9], impulse, lever, mass, inverse mass,
+// inertia, response scale, strong-impact scale, returned response.
+EXPORT void impulse(float *data) {
+    using namespace OpenNFS::NFS4;
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    auto velocity = vector(0), angular = vector(3);
+    Matrix3 basis;
+    std::copy_n(data + 6, 9, basis.begin());
+    data[28] = ApplyCollisionImpulse(velocity, angular, basis, vector(15), vector(18), data[21], data[22],
+                                    vector(23), data[26], data[27]);
+    data[0] = velocity.x; data[1] = velocity.y; data[2] = velocity.z;
+    data[3] = angular.x; data[4] = angular.y; data[5] = angular.z;
+}
+
+// position, velocity, angular, basis[9], contact, plane point, normal,
+// mass, inverse mass, inertia, body/surface response; impact and approaching.
+EXPORT void pointContact(float *data) {
+    using namespace OpenNFS::NFS4;
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    auto position = vector(0), velocity = vector(3), angular = vector(6);
+    Matrix3 basis;
+    std::copy_n(data + 9, 9, basis.begin());
+    auto const result = ResolvePointContact(position, velocity, angular, basis, vector(18), vector(21), vector(24),
+        data[27], data[28], vector(29), data[32], data[33]);
+    data[0] = position.x; data[1] = position.y; data[2] = position.z;
+    data[3] = velocity.x; data[4] = velocity.y; data[5] = velocity.z;
+    data[6] = angular.x; data[7] = angular.y; data[8] = angular.z;
+    data[34] = result.impact; data[35] = result.approaching ? 1.0f : 0.0f;
+    data[36] = result.impulse.x; data[37] = result.impulse.y; data[38] = result.impulse.z;
+}
+
+EXPORT void bodyPlane(float *data) {
+    using namespace OpenNFS::NFS4;
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    auto position = vector(0), velocity = vector(3), angular = vector(6);
+    Matrix3 basis;
+    std::copy_n(data + 9, 9, basis.begin());
+    auto const result = ResolveBodyPlane(position,velocity,angular,basis,vector(18),static_cast<unsigned>(data[39]),
+        data[40] != 0,data[41],vector(21),vector(24),data[27],data[28],vector(29),data[32],data[33],data[42]);
+    data[0] = position.x; data[1] = position.y; data[2] = position.z;
+    data[3] = velocity.x; data[4] = velocity.y; data[5] = velocity.z;
+    data[6] = angular.x; data[7] = angular.y; data[8] = angular.z;
+    data[34] = result.impact; data[35] = result.approaching ? 1.0f : 0.0f;
+    data[36] = result.impulse.x; data[37] = result.impulse.y; data[38] = result.impulse.z;
+}
+
+// velocity, basis[9], position, plane point, state fields; output road height.
+EXPORT void roadForces(float *data) {
+    using namespace OpenNFS::NFS4;
+    Vector3 velocity{data[0],data[1],data[2]};
+    Matrix3 basis;
+    std::copy_n(data+3,9,basis.begin());
+    AerodynamicState const state{data[18]!=0,data[19]!=0,data[20]!=0,data[21]!=0,data[22],data[23],data[24],data[25]};
+    ApplyAerodynamics(velocity,basis,state);
+    data[0]=velocity.x; data[1]=velocity.y; data[2]=velocity.z;
+    data[26]=RoadHeight({data[12],data[13],data[14]},basis,{data[15],data[16],data[17]});
+}
+
+EXPORT void blendRoadFrames(float const *a,float const *b,float fraction,float *output) {
+    OpenNFS::NFS4::Matrix3 first,second;
+    std::copy_n(a,9,first.begin()); std::copy_n(b,9,second.begin());
+    auto const result=OpenNFS::NFS4::BlendRoadFrames(first,second,fraction);
+    std::copy(result.begin(),result.end(),output);
+}
+
+EXPORT void wheelContacts(float const *data, float *output) {
+    using namespace OpenNFS::NFS4;
+    RoadBodyState body;
+    body.position = {data[0],data[1],data[2]};
+    body.half = {data[3],data[4],data[5]};
+    body.normalInBody.y = data[6];
+    body.clearance = data[7];
+    Matrix3 frame;
+    std::copy_n(data+9,9,frame.begin());
+    auto const points = WheelContactPoints(body,frame,{data[18],data[19],data[20]},data[8]);
+    for (unsigned i = 0; i < points.size(); ++i) {
+        output[i*3] = points[i].x;
+        output[i*3+1] = points[i].y;
+        output[i*3+2] = points[i].z;
+    }
+}
+
+EXPORT void handlingFrame(float const *basis, float const *normal, float alignment, int player, float *output) {
+    OpenNFS::NFS4::Matrix3 body;
+    std::copy_n(basis,9,body.begin());
+    auto const frame = OpenNFS::NFS4::HandlingFrame(body,{normal[0],normal[1],normal[2]},alignment,player != 0);
+    std::copy(frame.begin(),frame.end(),output);
+}
+
+// position, velocity, angular, basis, half, plane point, road normal, normal in body,
+// inertia, mass, inverse mass, response, shape, airborne, road height, ceiling height;
+// polygon present, outside side, polygon vertex, polygon normal; clearance result.
+EXPORT void ceilingAndClearance(float *data) {
+    using namespace OpenNFS::NFS4;
+    auto vector = [&](unsigned i) { return Vector3{data[i],data[i+1],data[i+2]}; };
+    RoadBodyState body;
+    body.position=vector(0); body.velocity=vector(3); body.angularVelocity=vector(6);
+    std::copy_n(data+9,9,body.basis.begin());
+    body.half=vector(18); body.normalInBody=vector(27); body.inertia=vector(30);
+    body.mass=data[33]; body.inverseMass=data[34]; body.bodyResponse=data[35];
+    body.shape=static_cast<unsigned>(data[36]);
+    (void)ResolveCeilingContact(body,data[37]!=0,data[38],data[39],vector(21),vector(24));
+    RoadScene scene; scene.blocks.resize(1); scene.blocks[0].polygons.resize(1);
+    scene.blocks[0].polygons[0].vertices[0]=vector(42);
+    RoadContact contact; contact.polygon=data[40]!=0 ? 0 : -1;
+    contact.outsideSide=static_cast<unsigned>(data[41]); contact.normal=vector(45);
+    data[48]=RoadClearance(body,scene,contact,vector(21),vector(24));
+    for (auto [index,v] : {std::pair{0u,body.position},std::pair{3u,body.velocity},std::pair{6u,body.angularVelocity}}) {
+        data[index]=v.x; data[index+1]=v.y; data[index+2]=v.z;
+    }
+}
+
+EXPORT int hasCeiling(float const *data, unsigned left, unsigned right, int polygonCeiling) {
+    using namespace OpenNFS::NFS4;
+    RoadRow row; row.position={data[3],data[4],data[5]};
+    row.basis[0]=data[6]; row.basis[1]=data[7]; row.basis[2]=data[8];
+    return HasCeiling({data[0],data[1],data[2]},row,left,right,polygonCeiling!=0);
+}
+
+static OpenNFS::NFS4::RoadScene ReadRoadScene(float const *rows,float const *bounds,float const *polygons,
+                                            unsigned blocks,unsigned polygonsPerBlock) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene;
+    for (unsigned i=0;i<blocks*8;++i) scene.rows.push_back({{rows[i*3],rows[i*3+1],rows[i*3+2]}});
+    for (unsigned b=0;b<blocks;++b) {
+        RoadBlock block;
+        block.minimum={bounds[b*6],bounds[b*6+1],bounds[b*6+2]};
+        block.maximum={bounds[b*6+3],bounds[b*6+4],bounds[b*6+5]};
+        block.rowCount=8;
+        for (unsigned p=0;p<polygonsPerBlock;++p) {
+            float const *raw=polygons+(b*polygonsPerBlock+p)*23;
+            RoadPolygon polygon;
+            for (unsigned i=0;i<4;++i) polygon.vertices[i]={raw[i*3],raw[i*3+1],raw[i*3+2]};
+            polygon.normal={raw[12],raw[13],raw[14]}; polygon.forward={raw[15],raw[16],raw[17]};
+            polygon.minZ=static_cast<std::uint8_t>(raw[18]); polygon.maxZ=static_cast<std::uint8_t>(raw[19]);
+            polygon.minX=static_cast<std::uint8_t>(raw[20]); polygon.maxX=static_cast<std::uint8_t>(raw[21]);
+            polygon.flags=static_cast<std::uint8_t>(raw[22]);
+            block.polygons.push_back(polygon);
+        }
+        scene.blocks.push_back(block);
+    }
+    return scene;
+}
+
+// position, velocity, angular, body basis[9], road basis[9], half, inertia,
+// normal in body, mass, inverse mass, response scales, clearance, speed, shape,
+// contact row/block/polygon, two runtime thresholds, impact.
+EXPORT void ground(float *d,float const *rows,float const *bounds,float const *polygons) {
+    using namespace OpenNFS::NFS4;
+    auto const scene=ReadRoadScene(rows,bounds,polygons,3,32);
+    auto vector=[&](unsigned i) { return Vector3{d[i],d[i+1],d[i+2]}; };
+    RoadBodyState b;
+    b.position=vector(0); b.velocity=vector(3); b.angularVelocity=vector(6);
+    std::copy_n(d+9,9,b.basis.begin());
+    Matrix3 road; std::copy_n(d+18,9,road.begin());
+    b.half=vector(27); b.inertia=vector(30); b.normalInBody=vector(33);
+    b.mass=d[36]; b.inverseMass=d[37]; b.bodyResponse=d[38]; b.surfaceResponse=d[39];
+    b.clearance=d[40]; b.planarSpeed=d[41]; b.shape=static_cast<unsigned>(d[42]);
+    RoadContact contact;
+    contact.row=static_cast<unsigned>(d[43]); contact.block=static_cast<unsigned>(d[44]); contact.polygon=static_cast<int>(d[45]);
+    auto const result=ResolveGroundContact(b,scene,contact,road,d[46],d[47]);
+    auto store=[&](unsigned i,Vector3 v) { d[i]=v.x; d[i+1]=v.y; d[i+2]=v.z; };
+    store(0,b.position); store(3,b.velocity); store(6,b.angularVelocity);
+    d[40]=b.clearance; d[48]=result.impact;
+}
+
+EXPORT void airborneContacts(float *data, float const *rows, float const *bounds, float const *polygons) {
+    using namespace OpenNFS::NFS4;
+    auto const scene = ReadRoadScene(rows, bounds, polygons, 3, 32);
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    RoadBodyState body;
+    body.position = vector(0);
+    body.velocity = vector(3);
+    body.angularVelocity = vector(6);
+    std::copy_n(data + 9, 9, body.basis.begin());
+    body.half = vector(27);
+    body.inertia = vector(30);
+    body.mass = data[36];
+    body.inverseMass = data[37];
+    body.bodyResponse = data[38];
+    body.surfaceResponse = data[39];
+    body.shape = static_cast<unsigned>(data[42]);
+    RoadContact contact;
+    contact.row = static_cast<unsigned>(data[43]);
+    contact.block = static_cast<unsigned>(data[44]);
+    contact.polygon = static_cast<int>(data[45]);
+    auto const result = ResolveAirborneContacts(body, scene, contact);
+    auto store = [&](unsigned i, Vector3 v) { data[i] = v.x; data[i + 1] = v.y; data[i + 2] = v.z; };
+    store(0, body.position);
+    store(3, body.velocity);
+    store(6, body.angularVelocity);
+    data[48] = result.impact;
+    data[49] = result.approaching;
+}
+
+EXPORT int supported(float const *data) {
+    using namespace OpenNFS::NFS4;
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    RoadBodyState body;
+    body.position = vector(0);
+    std::copy_n(data + 3, 9, body.basis.begin());
+    body.half = vector(12);
+    body.normalInBody = vector(15);
+    body.shape = static_cast<unsigned>(data[24]);
+    RoadScene scene;
+    scene.blocks.resize(1);
+    scene.blocks[0].polygons.resize(1);
+    scene.blocks[0].polygons[0].vertices[0] = vector(18);
+    RoadContact contact;
+    contact.polygon = data[26] != 0 ? 0 : -1;
+    contact.outsideSide = static_cast<unsigned>(data[27]);
+    contact.normal = vector(21);
+    return IsBodySupported(body, scene, contact, data[25] != 0);
+}
+
+static void RunRoadBuffer(float *data, float const *rows, float const *bounds, float const *polygons, std::uint32_t *seed, bool step) {
+    using namespace OpenNFS::NFS4;
+    auto scene = ReadRoadScene(rows, bounds, polygons, 3, 32);
+    auto vector = [&](unsigned i) { return Vector3{data[i], data[i + 1], data[i + 2]}; };
+    auto store = [&](unsigned i, Vector3 v) { data[i] = v.x; data[i + 1] = v.y; data[i + 2] = v.z; };
+    RoadBodyState body;
+    body.position = vector(0); body.velocity = vector(3); body.angularVelocity = vector(6);
+    std::copy_n(data + 9, 9, body.basis.begin());
+    Matrix3 road;
+    std::copy_n(data + 18, 9, road.begin());
+    body.half = vector(27); body.inertia = vector(30); body.normalInBody = vector(33);
+    body.mass = data[36]; body.inverseMass = data[37]; body.bodyResponse = data[38]; body.surfaceResponse = data[39];
+    body.clearance = data[40]; body.shape = static_cast<unsigned>(data[42]);
+    RoadContact contact;
+    contact.row = static_cast<unsigned>(data[43]); contact.block = static_cast<unsigned>(data[44]); contact.polygon = static_cast<int>(data[45]);
+    if (step && contact.polygon >= 0) {
+        auto const &polygon = scene.blocks.at(contact.block).polygons.at(contact.polygon);
+        contact.normal=polygon.normal; contact.forward=polygon.forward;
+    }
+    LandingParameters parameters;
+    parameters.vehicle = data[50] != 0; parameters.hasPerformance = data[51] != 0;
+    parameters.applySuspensionTuning = data[52] != 0; parameters.supportAssist = data[53] != 0;
+    parameters.suspensionStiffness = data[54]; parameters.suspensionTuning = data[55];
+    std::copy_n(data + 56, 4, parameters.suspensionDamage.begin());
+    parameters.contactSpeedThreshold = data[47]; parameters.surface = static_cast<unsigned>(data[72]);
+    LandingState state;
+    state.airborneTicks = static_cast<std::uint16_t>(data[60]);
+    state.frontYawResponse = data[61]; state.rearYawResponse = data[62];
+    state.collision = {data[63], vector(64), vector(67), static_cast<unsigned>(data[70]), static_cast<unsigned>(data[71])};
+    BodyOscillationState oscillation{data[74], static_cast<int>(data[75]), data[76], static_cast<int>(data[77])};
+    OriginalRandom random{*seed};
+    if (!step) {
+        bool const settled = ResolveLanding(body, state, parameters, scene, contact, road);
+        data[73] = settled;
+        if (settled) TriggerSettledOscillation(body.normalInBody.y, state.airborneTicks, oscillation, random);
+    } else {
+        body.planarSpeed = data[41];
+        RoadStepParameters settings;
+        settings.active=data[78]!=0; settings.raceStarted=data[79]!=0;
+        settings.gravityDisabled=data[80]!=0; settings.reducedGravity=data[81]!=0;
+        settings.skipSceneResponse=data[82]!=0; settings.ceilingBlocked=data[83]!=0;
+        settings.playerVehicle=data[84]!=0; settings.preserveAirborneHandling=data[85]!=0;
+        settings.steepNormalThreshold=data[46]; settings.landing=parameters;
+        settings.aerodynamics={parameters.vehicle && parameters.hasPerformance,false,data[86]!=0,data[87]!=0,
+                              body.normalInBody.y,body.planarSpeed,data[88],data[89]};
+        RoadStepState update;
+        update.landing=state; update.oscillation=oscillation;
+        std::copy_n(data+90,9,update.handlingFrame.begin());
+        update.roadHeight=data[102]; update.roadOffset=data[103]; update.leftRoad=data[104]!=0;
+        update.wheelspin=data[105]!=0; update.lateralVelocity=data[106]; update.forwardVelocity=data[107]; update.slip=data[108];
+        for (unsigned i=0;i<4;++i) update.wheelContacts[i]=vector(109+i*3);
+        auto &row=scene.rows.at(contact.row);
+        row.ceilingHeight=data[121]; row.leftType=static_cast<std::uint8_t>(data[122]); row.rightType=static_cast<std::uint8_t>(data[123]);
+        StepRoad(body,update,settings,scene,contact,{road,vector(99)},random);
+        state=update.landing; oscillation=update.oscillation;
+        std::copy(update.handlingFrame.begin(),update.handlingFrame.end(),data+90);
+        data[102]=update.roadHeight; data[103]=update.roadOffset; data[104]=update.leftRoad;
+        data[105]=update.wheelspin; data[106]=update.lateralVelocity; data[107]=update.forwardVelocity; data[108]=update.slip;
+        for (unsigned i=0;i<4;++i) store(109+i*3,update.wheelContacts[i]);
+        data[41]=body.planarSpeed;
+    }
+    *seed = random.state;
+    data[74] = oscillation.pitchAmplitude; data[75] = static_cast<float>(oscillation.pitchTicks);
+    data[76] = oscillation.rollAmplitude; data[77] = static_cast<float>(oscillation.rollTicks);
+    store(0, body.position); store(3, body.velocity); store(6, body.angularVelocity);
+    data[40] = body.clearance;
+    data[60] = state.airborneTicks; data[61] = state.frontYawResponse; data[62] = state.rearYawResponse;
+    data[63] = state.collision.impact; store(64, state.collision.point); store(67, state.collision.impulse);
+    data[70] = static_cast<float>(state.collision.flags); data[71] = static_cast<float>(state.collision.otherObject);
+}
+
+EXPORT void landing(float *data, float const *rows, float const *bounds, float const *polygons, std::uint32_t *seed) {
+    RunRoadBuffer(data,rows,bounds,polygons,seed,false);
+}
+EXPORT void roadStep(float *data, float const *rows, float const *bounds, float const *polygons, std::uint32_t *seed) {
+    RunRoadBuffer(data,rows,bounds,polygons,seed,true);
+}
+
+EXPORT void driverInput(float *d) {
+    using namespace OpenNFS::NFS4;
+    DriverInputState s;
+    s.direction={static_cast<std::uint8_t>(d[0]),static_cast<std::uint8_t>(d[1]),
+        static_cast<std::uint8_t>(d[2]),static_cast<std::uint8_t>(d[3]),static_cast<std::uint8_t>(d[4]),
+        static_cast<std::uint8_t>(d[5]),d[6]!=0,{d[7],d[8],d[9]}};
+    s.gears={static_cast<std::uint8_t>(d[3]),static_cast<std::uint8_t>(d[18]),d[19]!=0,static_cast<std::uint16_t>(d[20])};
+    s.requestedSteering=int(d[21]); s.steering=int(d[22]); s.handbrake=d[23]!=0;
+    s.velocity={d[24],d[25],d[26]}; s.angularVelocity={d[27],d[28],d[29]};
+    DriverInputParameters p;
+    p.direction={d[10]!=0,d[11]!=0,d[12]!=0,d[13]!=0,int(d[14]),int(d[15]),int(d[16]),int(d[17])};
+    p.gears.gearCount=int(d[33]); p.gears.redlineRPM=int(d[34]); p.gears.shiftDelay=static_cast<std::uint16_t>(d[35]);
+    p.tuningEnabled=d[36]!=0; p.smoothBrakes=d[37]!=0; p.smoothSteering=d[38]!=0;
+    p.airborne=d[39]!=0; p.suppressThrottle=d[40]!=0;
+    p.throttleReleaseTune=d[41]; p.steeringRise=d[42]; p.steeringReturn=d[43];
+    std::copy_n(d+44,8,p.brakeRise.begin()); std::copy_n(d+52,8,p.brakeRelease.begin());
+    std::copy_n(d+60,8,p.gears.speedPerRPM.begin());
+    UpdateDriverInput(s,p);
+    d[0]=s.direction.throttleRequest; d[1]=s.direction.brakeRequest; d[2]=s.direction.requestedGear; d[3]=s.gears.gear;
+    d[4]=s.direction.throttleInput; d[5]=s.direction.brakeInput; d[6]=s.direction.reversePedals;
+    d[7]=s.direction.localVelocity.x; d[8]=s.direction.localVelocity.y; d[9]=s.direction.localVelocity.z;
+    d[18]=s.gears.previousGear; d[19]=s.gears.downshift; d[20]=s.gears.shiftTicks; d[22]=float(s.steering); d[23]=s.handbrake;
+    d[24]=s.velocity.x; d[25]=s.velocity.y; d[26]=s.velocity.z;
+    d[27]=s.angularVelocity.x; d[28]=s.angularVelocity.y; d[29]=s.angularVelocity.z;
+    d[30]=s.throttle; d[31]=s.brake; d[32]=s.steeringMagnitude;
+}
+
+EXPORT void drivingDirection(float *d) {
+    using namespace OpenNFS::NFS4;
+    DirectionInputState s{static_cast<std::uint8_t>(d[0]),static_cast<std::uint8_t>(d[1]),
+        static_cast<std::uint8_t>(d[2]),static_cast<std::uint8_t>(d[3]),static_cast<std::uint8_t>(d[4]),
+        static_cast<std::uint8_t>(d[5]),d[6]!=0,{d[7],d[8],d[9]}};
+    DirectionInputParameters p{d[10]!=0,d[11]!=0,d[12]!=0,d[13]!=0,int(d[14]),int(d[15]),int(d[16]),int(d[17])};
+    UpdateDrivingDirection(s,p);
+    d[0]=s.throttleRequest; d[1]=s.brakeRequest; d[2]=s.requestedGear; d[3]=s.gear;
+    d[4]=s.throttleInput; d[5]=s.brakeInput; d[6]=s.reversePedals;
+    d[7]=s.localVelocity.x; d[8]=s.localVelocity.y; d[9]=s.localVelocity.z;
+}
+
+EXPORT float powertrain(float *d) {
+    using namespace OpenNFS::NFS4;
+    PowertrainState s;
+    s.gears={static_cast<std::uint8_t>(d[0]),static_cast<std::uint8_t>(d[1]),d[2]!=0,static_cast<std::uint16_t>(d[3])};
+    s.rpm=int(d[4]); s.wheelspin=int(d[5]); s.engineBrakingState=int(d[6]);
+    s.handbrakeTicks=int(d[7]); s.handbrake=d[8]!=0; s.engineDamage=d[9];
+    PowertrainParameters p;
+    p.gears.gearCount=int(d[10]); p.gears.redlineRPM=int(d[11]); p.gears.shiftDelay=static_cast<std::uint16_t>(d[12]);
+    p.gears.maximumSpeed=d[13]; p.gears.speed=d[14]; p.gears.throttle=d[15]; p.gears.slip=d[16];
+    p.idleRPM=int(d[17]); p.vehicleType=int(d[18]); p.raceMode=int(d[19]);
+    p.automatic=d[20]!=0; p.tuningEnabled=d[21]!=0; p.airborne=d[22]!=0; p.stopped=d[23]!=0;
+    p.damageAllowed=d[24]!=0; p.suppressOverrunDamage=d[25]!=0;
+    p.requestedGear=unsigned(d[26]); p.throttleInput=unsigned(d[27]); p.brakeInput=unsigned(d[28]);
+    p.weather=int(d[29]); p.accelerationMode=int(d[30]); p.forwardVelocity=d[31];
+    p.dragCoefficient=d[32]; p.aerodynamicDamage=d[33]; p.dragTune=d[34]; p.engineBraking=d[35];
+    std::copy_n(d+36,8,p.gears.rpmPerSpeed.begin()); std::copy_n(d+44,8,p.gears.speedPerRPM.begin());
+    std::copy_n(d+52,8,p.torqueMultiplier.begin());
+    for (unsigned i=0;i<8;++i) { p.shiftRPM[i]=int(d[60+i]); p.brakingShiftRPM[i]=int(d[68+i]); }
+    std::copy_n(d+76,21,p.torque.begin());
+    float result=StepPowertrain(s,p);
+    d[0]=s.gears.gear; d[1]=s.gears.previousGear; d[2]=s.gears.downshift; d[3]=s.gears.shiftTicks;
+    d[4]=float(s.rpm); d[5]=float(s.wheelspin); d[6]=float(s.engineBrakingState);
+    d[7]=float(s.handbrakeTicks); d[8]=s.handbrake; d[9]=s.engineDamage;
+    return result;
+}
+
+EXPORT void queryRoad(float *data, float const *rows, float const *bounds,
+                      float const *polygons, unsigned blocks, unsigned polygonsPerBlock) {
+    using namespace OpenNFS::NFS4;
+    auto const scene=ReadRoadScene(rows,bounds,polygons,blocks,polygonsPerBlock);
+    RoadContact contact{static_cast<unsigned>(data[3]),static_cast<unsigned>(data[4]),static_cast<int>(data[5]),
+        {data[6],data[7],data[8]},{data[9],data[10],data[11]},{data[12],data[13],data[14]},
+        data[15]!=0,data[16]!=0,static_cast<unsigned>(data[17])};
+    data[18]=QueryRoad(scene,{data[0],data[1],data[2]},contact) ? 1.0f : 0.0f;
+    data[3]=static_cast<float>(contact.row); data[4]=static_cast<float>(contact.block); data[5]=static_cast<float>(contact.polygon);
+    data[6]=contact.queryPosition.x; data[7]=contact.queryPosition.y; data[8]=contact.queryPosition.z;
+    data[9]=contact.normal.x; data[10]=contact.normal.y; data[11]=contact.normal.z;
+    data[12]=contact.forward.x; data[13]=contact.forward.y; data[14]=contact.forward.z;
+    data[15]=contact.rowChanged; data[16]=contact.polygonChanged; data[17]=static_cast<float>(contact.outsideSide);
+}
+#include "VehicleOracleBridge.h"

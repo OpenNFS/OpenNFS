@@ -1,4 +1,5 @@
 #include "NFS4VehiclePhysics.h"
+#include "NFS4/NFS4Handling.h"
 #include "../Util/Utils.h"
 #include "Car.h"
 #include <algorithm>
@@ -131,11 +132,8 @@ namespace OpenNFS {
 
     // Core Powertrain
     float NFS4VehiclePhysics::TorqueForRPM(float const rpm) const {
-        float const torqueDiv = rpm / 500.0f;
-        int const torqueIdx = std::clamp(static_cast<int>(std::floor(torqueDiv)), 0, 19);
-        int const torqueNext = torqueIdx + 1;
-        float const factor = torqueDiv - static_cast<float>(torqueIdx);
-        return std::lerp(m_perf.torqueCurve[torqueIdx], m_perf.torqueCurve[torqueNext], factor);
+        // This legacy Bullet adapter has no engine-damage state yet.
+        return NFS4::TorqueAtRPM(m_perf.torqueCurve, static_cast<int>(rpm), 0, 1);
     }
 
     float NFS4VehiclePhysics::GearEffectiveRatio(Gear gear) const {
@@ -201,20 +199,13 @@ namespace OpenNFS {
     }
 
     float NFS4VehiclePhysics::CalculateSlipAngle() const {
-        constexpr float VELOCITY_THRESHOLD = 0.5f;
         btVector3 const velLocal = GetLocalVelocity();
-
-        if (std::abs(velLocal.z()) > VELOCITY_THRESHOLD) {
-            return velLocal.x() / velLocal.z();
-        }
-        return 0.0f;
+        return NFS4::SlipRatio(velLocal.x(), velLocal.z());
     }
 
     float NFS4VehiclePhysics::CalculateSpeedXZ() const {
         btVector3 const velLocal = GetLocalVelocity();
-        btVector3 const velXZ(velLocal.x(), 0, velLocal.z());
-        float const speed = velXZ.length();
-        return velLocal.z() > 0 ? speed : -speed;
+        return NFS4::SignedPlanarSpeed(velLocal.x(), velLocal.z());
     }
 
     float NFS4VehiclePhysics::SlipAngleFactor() const {

@@ -33,10 +33,10 @@ def f32(value):
 
 
 class Oracle:
-    def __init__(self, executable):
+    def __init__(self, executable, allowed_hashes=SUPPORTED_SHA256):
         raw = Path(executable).read_bytes()
         self.sha256 = hashlib.sha256(raw).hexdigest()
-        if self.sha256 not in SUPPORTED_SHA256:
+        if self.sha256 not in allowed_hashes:
             raise ValueError(f"Unsupported executable SHA256: {self.sha256}")
         pe = pefile.PE(data=raw)
         self.cpu = Uc(UC_ARCH_X86, UC_MODE_32)

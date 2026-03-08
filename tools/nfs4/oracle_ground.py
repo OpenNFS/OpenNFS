@@ -1,0 +1,77 @@
+"""Compare the complete original ground-contact routine, including real road queries."""
+import argparse
+import ctypes as c
+import json
+import math
+import random
+import struct
+from pathlib import Path
+from oracle_handling import Oracle,CAR,SUPPORTED_SHA256
+from oracle_query import make_scene
+from unicorn.x86_const import UC_X86_REG_EAX
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('executable',type=Path)
+    parser.add_argument('bridge',type=Path)
+    parser.add_argument('--report',type=Path,required=True)
+    parser.add_argument('--airborne',action='store_true',help='Compare the eight-corner landing contact routine')
+    args=parser.parse_args()
+    original=Oracle(args.executable,SUPPORTED_SHA256)
+    rows,bounds,polygons,vertices,polygon_memory=make_scene(original)
+    for index in range(32,64):
+        frame=[0,19661,-26214,0,26214,19661]
+        original.put(CAR+0x7000+index*24+12,'6h',*frame)
+        polygons[index*23+12:index*23+18]=[v/32768 for v in frame]
+    cpp=c.CDLL(str(args.bridge.resolve()))
+    routine = cpp.airborneContacts if args.airborne else cpp.ground
+    routine.argtypes=[c.POINTER(c.c_float)]*4
+    routine.restype=None
+    rng=random.Random(0x4F5480)
+    failed=0
+    failures=[]
+    impacts=0
+    for case in range(5000):
+        yaw,roll=rng.uniform(-.3,.3),rng.uniform(-1.6,1.6)
+        s,co,sr,cr=math.sin(yaw),math.cos(yaw),math.sin(roll),math.cos(roll)
+        basis=[co*cr,sr,-s*cr,-co*sr,cr,s*sr,s,0,co]
+        values=[rng.uniform(-19,19),rng.uniform(.2,1),rng.uniform(140,175)]
+        values += [rng.uniform(-10,10),rng.uniform(-5,5),rng.uniform(10,100)]
+        values += [rng.uniform(-1,1) for _ in range(3)]+basis
+        values += [1,0,0,0,1,0,0,0,1]+[1,.5,2]+[1200,1800,900]+[basis[1],basis[4],basis[7]]
+        values += [1200,1/1200,.75,1,rng.uniform(-.2,.5),50,rng.randrange(4),7,0,-1,.87,.5,0]
+        data=(c.c_float*50)(*values)
+        for index,offset,count in [(0,8,3),(3,0x14,3),(6,0x58,3),(9,0x34,9),(18,0xA4,9),(27,0x90,3),
+                                   (30,0x64,3),(33,0x7C,3),(36,0x20,3),(40,0xDC,1),(41,0x19C,1)]:
+            original.put(CAR+offset,str(count)+'f',*data[index:index+count])
+        original.put(CAR+0xA0,'I',int(data[42]))
+        original.put(CAR+0x1A4,'H',0)
+        original.put(CAR+0x1AC,'f',0)
+        original.put(CAR+0x1D8,'I',0)
+        original.put(0x5BFC80,'f',data[39])
+        original.put(0x676134,'f',data[46]); original.put(0x676138,'f',data[47])
+        original.cpu.mem_write(CAR+0xF8,bytes(0x50))
+        original.put(CAR+0xF8,'2I',7,0)
+        original.call(0x4F4F90 if args.airborne else 0x4F5480,floating=False,stack_arguments=struct.pack('<3f',0,1,0))
+        expected=list(struct.unpack('<6f',original.cpu.mem_read(CAR+8,24)))
+        expected+=list(struct.unpack('<3f',original.cpu.mem_read(CAR+0x58,12)))
+        expected += [original.get(CAR+0xDC),original.get(CAR+0x1AC)]
+        if expected[-1]!=0: impacts+=1
+        if args.airborne: expected.append(original.cpu.reg_read(UC_X86_REG_EAX))
+        routine(data,rows,bounds,polygons)
+        actual=list(data[:9])+[data[40],data[48]]
+        if args.airborne: actual.append(data[49])
+        fmt = '<' + 'f' * len(actual)
+        if struct.pack(fmt,*actual)!=struct.pack(fmt,*expected):
+            failed+=1
+            if len(failures)<10: failures.append(dict(case=case,inputs=values,expected=expected,actual=actual))
+    report=dict(executable_sha256=original.sha256,routine='airborne_contacts' if args.airborne else 'ground',
+                cases=5000,failed=failed,impacts=impacts,failures=failures)
+    args.report.write_text(json.dumps(report,indent=2)+'\n')
+    print(json.dumps(report,indent=2))
+    return int(bool(failed))
+
+
+if __name__=='__main__':
+    raise SystemExit(main())
