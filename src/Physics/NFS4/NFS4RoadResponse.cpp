@@ -3,6 +3,30 @@
 #include <algorithm>
 
 namespace OpenNFS::NFS4 {
+    void PrepareRoad(RoadPreparationState &state, RoadScene const &scene, Vector3 const &position,
+                     bool active, bool weatherEnabled, int trackWeather) {
+        if (!active) return;
+        auto flags=[&] {
+            return state.contact.polygon<0 ? 1u : unsigned(scene.blocks.at(state.contact.block).polygons.at(state.contact.polygon).flags);
+        };
+        state.weather=0;
+        if (weatherEnabled) {
+            auto const &row=scene.rows.at(state.contact.row);
+            if (!HasCeiling(position,row,row.leftType,row.rightType,(flags()&0x20u)!=0)) state.weather=trackWeather;
+        }
+        bool const found=QueryRoad(scene,position,state.contact);
+        unsigned const surface=flags()&31u;
+        if (found && state.contact.polygon>=0 && surface!=0 && surface!=14 && state.contact.outsideSide==0)
+            state.lastRoadPosition=position;
+        if (state.contact.polygonChanged) {
+            state.frame=ContactFrame(scene,state.contact);
+            auto const &a=scene.rows.at(state.contact.row).position;
+            auto const &b=scene.rows.at((state.contact.row+1)%scene.rows.size()).position;
+            float const turns=static_cast<float>(std::atan2(static_cast<double>(b.x-a.x),static_cast<double>(b.z-a.z))*.159154958);
+            state.heading=static_cast<int>(std::nearbyint(turns*1024.0f));
+        }
+        state.surfaceFlags=flags(); state.surface=state.surfaceFlags&31u;
+    }
     void StepRoad(RoadBodyState &body, RoadStepState &state, RoadStepParameters const &parameters,
         RoadScene const &scene, RoadContact const &contact, RoadFrame const &road, OriginalRandom &random) {
         if (!parameters.active || !parameters.raceStarted) return;

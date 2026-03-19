@@ -25,6 +25,8 @@ EXPORT void vehicleHandling(unsigned char *car,unsigned char *performance,unsign
     s.input.gears={c.b(0x453),c.b(0x452),c.b(0x454)!=0,c.h(0x458)};
     s.input.requestedSteering=c.i(0x460); s.input.steering=c.i(0x464); s.input.handbrake=c.b(0x455)!=0;
     s.input.velocity=c.vector(0x14); s.input.angularVelocity=c.vector(0x58);
+    s.input.throttle=c.f(0x550); s.input.brake=c.f(0x54c); s.input.steeringMagnitude=c.f(0x548);
+    s.acceleration=c.vector(0x428); s.surfaceGrip=c.f(0x204);
     s.powertrain.rpm=c.i(0x4e0); s.powertrain.wheelspin=c.i(0x4e4); s.powertrain.engineBrakingState=c.i(0x4e8); s.powertrain.engineDamage=c.f(0x57c);
     s.tires={c.f(0x510),c.f(0x514),c.i(0x45c),c.i(0x4ec)};
     s.localVelocity=c.vector(0x434); s.localAngularVelocity=c.vector(0x440);
@@ -62,7 +64,14 @@ EXPORT void vehicleHandling(unsigned char *car,unsigned char *performance,unsign
     p.localGravity={g[14],g[15],g[16]}; p.bodyMass=c.f(0x20); p.inverseYawInertia=c.f(0x74); p.wheelbase=f.f(0x210);
     p.driveFrontFraction=f.f(0x184); p.brakeStrength=f.f(0x18c); p.brakeFrontFraction=f.f(0x190); p.gripFrontFraction=f.f(0x1e8);
     p.brakingDrag=f.f(0x204); p.loadTransferScale=f.f(0x20c); p.disableTires=c.i(0x470)!=0; p.enhancedBrakes=g[8]!=0;
-    StepVehicleHandling(s,p);
+    if (g[9]!=0) {
+        PlayerHandlingParameters player;
+        player.vehicle=p; player.roadAlignment=c.f(0x80); player.clearance=c.f(0xdc); player.friction=c.f(0x2c);
+        player.disabled=c.b(5)!=0;
+        for(unsigned i=0;i<9;++i) player.roadFrame[i]=c.f(0xa4+4*i);
+        StepPlayerHandling(s,player);
+        c.put(0x204,s.surfaceGrip); c.put(0x500,s.slipRatio); c.put(0x4f4,s.planarSpeed);
+    } else StepVehicleHandling(s,p);
     c.put(0x44c,d.throttleRequest); c.put(0x44d,d.brakeRequest); c.put(0x44e,d.requestedGear); c.put(0x44f,std::uint8_t(d.reversePedals));
     c.put(0x450,d.throttleInput); c.put(0x451,d.brakeInput); c.put(0x452,s.input.gears.previousGear); c.put(0x453,s.input.gears.gear);
     c.put(0x454,std::uint8_t(s.input.gears.downshift)); c.put(0x455,std::uint8_t(s.input.handbrake)); c.put(0x458,s.input.gears.shiftTicks);

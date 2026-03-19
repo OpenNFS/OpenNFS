@@ -13,7 +13,7 @@ namespace OpenNFS::NFS4 {
         ClassicPhysics::Vector3 localVelocity{}, localAngularVelocity{};
         ClassicPhysics::Vector3 acceleration{}, worldAcceleration{}, angularAcceleration{};
         RoadGrip grip{};
-        float slipRatio{}, planarSpeed{}, loadTransfer{}, aerodynamicBalance{};
+        float slipRatio{}, planarSpeed{}, loadTransfer{}, aerodynamicBalance{}, surfaceGrip{};
         int motionState{};
     };
     struct VehicleHandlingParameters {
@@ -32,4 +32,16 @@ namespace OpenNFS::NFS4 {
     // 0x00501860. Inputs must already be in the handling frame, as prepared by
     // 0x00502370. The caller owns race gating, overturned bodies and presentation.
     void StepVehicleHandling(VehicleHandlingState &state, VehicleHandlingParameters const &parameters);
+    // 0x004f39c0. Sliding friction for bodies outside the ordinary handling path.
+    void DampOverturnedMotion(ClassicPhysics::Vector3 &velocity, ClassicPhysics::Vector3 &angularVelocity,
+        ClassicPhysics::Matrix3 const &roadFrame, float clearance, float friction, bool airborne, bool disabled);
+    struct PlayerHandlingParameters {
+        VehicleHandlingParameters vehicle{};
+        ClassicPhysics::Matrix3 roadFrame{ClassicPhysics::kIdentityBasis};
+        float roadAlignment{1}, clearance{}, friction{1};
+        bool disabled{};
+    };
+    // Player-physics portion of 0x00502370. AI dispatch and performance statistics
+    // belong to the caller; statistics are recorded after either physics branch.
+    void StepPlayerHandling(VehicleHandlingState &state, PlayerHandlingParameters const &parameters);
 }

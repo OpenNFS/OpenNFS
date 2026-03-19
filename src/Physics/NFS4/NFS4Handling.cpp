@@ -56,10 +56,13 @@ namespace OpenNFS::NFS4 {
         }
         return acceleration;
     }
-    RoadGrip CalculateRoadGrip(RoadGripParameters const &p) {
+    float SurfaceGrip(unsigned surface) {
         constexpr std::array<float,32> kSurfaceGrip{
             1,1,.75f,.8f,.98f,.8f,.75f,.95f,.75f,.75f,.98f,.95f,.95f,.8f,1,.75f,
             .98f,.98f,.8f,.8f,.8f,.8f,.8f,.8f,1,.87f,.75f,1,.87f,.75f,.75f,.6525f};
+        return kSurfaceGrip.at(surface);
+    }
+    RoadGrip CalculateRoadGrip(RoadGripParameters const &p) {
         constexpr float kAssistedGrip = 1.41f;
         RoadGrip result;
         result.aerodynamicBalance = p.aerodynamicBalance;
@@ -67,8 +70,7 @@ namespace OpenNFS::NFS4 {
         for (unsigned wheel=0;wheel<4;++wheel) {
             unsigned const surface = p.airborne || p.wheelSurfaces[wheel]<0
                 ? p.bodySurface : static_cast<unsigned>(p.wheelSurfaces[wheel])&31;
-            if (surface>=kSurfaceGrip.size()) throw std::invalid_argument("High Stakes body surface exceeds the grip table");
-            float grip = kSurfaceGrip[surface];
+            float grip = SurfaceGrip(surface);
             if (p.blendSurfaceGrip) grip=(grip+1.0f)*.5f;
             float bonus=(grip*normal)*.25f;
             if (p.weather==2) bonus=ClassicPhysics::MultiplyOriginalConstant(bonus,.8);

@@ -13,6 +13,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('executable',type=Path); ap.add_argument('bridge',type=Path)
     ap.add_argument('--report',type=Path,required=True); ap.add_argument('--cases',type=int,default=10000)
+    ap.add_argument('--player',action='store_true')
     args=ap.parse_args(); original=Oracle(args.executable,SUPPORTED_SHA256)
     cpp=c.CDLL(str(args.bridge.resolve())); cpp.vehicleHandling.argtypes=[c.c_void_p,c.c_void_p,c.c_void_p,c.POINTER(c.c_float)]; cpp.vehicleHandling.restype=None
     rng=random.Random(0x501860); failures=[]; failed=0
@@ -28,6 +29,7 @@ def main():
         globals_=[rng.randrange(2),rng.randrange(2),int(case%17!=0),1000,0,rng.randrange(5),rng.randrange(2),rng.randrange(2),rng.randrange(2),0]
         globals_ += [rng.randrange(-1,32) for _ in range(4)]+[0,-9.81,rng.uniform(-2,2)]
         if case%37==0: globals_[15]=1  # No supporting tire load.
+        globals_[9]=int(args.player)
         g=(c.c_float*17)(*globals_)
         ci(0x474,PERFORMANCE); ci(0x218,CAR+0x2800); ci(0x1e8,0); ci(0xe0,weather)
         put(car,0x1a4,'H',airborne); cb(0x46f,int(case%23==0)); ci(0x470,int(case%31==0))
@@ -65,6 +67,11 @@ def main():
         put(perf,0x188,'B',rng.randrange(2))
         for o in [0x10,0x20,0x2c,0x34,0x38]: put(tune,o,'i',rng.randrange(2))
         for o in [0x44,0x50,0x54]: put(tune,o,'f',rng.uniform(.5,1.5))
+        if args.player:
+            cb(5,int(case%13==0)); cf(0x80,rng.choice([.8999999,.9,1])); cf(0xdc,rng.choice([-.1,.19999999,.2,.20000002,.4])); cf(0x2c,rng.uniform(.5,1))
+            car[0xa4:0xc8]=car[0x148:0x16c]
+            ci(0x2ac,5)  # Original gate disables performance-statistics recording, not physics.
+            if case%19==0: g[3]=-1  # Before the race-start tick.
         original.cpu.mem_write(CAR,bytes(car)); original.cpu.mem_write(PERFORMANCE,bytes(perf)); original.cpu.mem_write(CAR+0x2800,bytes(tune))
         for addr,value in [(0x7c4bec,0 if g[0] else 2),(0x7c4bf4,0),(0x7c4d84,int(g[1])),(0x853b58,int(g[2])),(0x853b5c,int(g[3])),(0x853b64,int(g[4])),(0x7c4cd4,int(g[5])),(0x7c4cd0,int(g[6])),(0x7c4d30,int(g[7])),(0x7c4cc8,int(g[8])),(0x7c4d24,1),(0x741cc8,0)]: original.put(addr,'i',value)
         original.put(0x828614,'3f',*g[14:17])
@@ -72,12 +79,13 @@ def main():
             original.put(CAR+0x328+0x50*i,'I',CAR+0x3000 if g[10+i]>=0 else 0)
             original.put(CAR+0x32c+0x50*i,'I',CAR+0x3100+32*i)
             original.put(CAR+0x3108+32*i,'B',max(0,int(g[10+i])))
-        original.call(0x501860,floating=False)
+        original.call(0x502370 if args.player else 0x501860,floating=False)
         expected=bytes(original.cpu.mem_read(CAR,0x1000))
         actual=c.create_string_buffer(bytes(car)); cpp.vehicleHandling(actual,c.create_string_buffer(bytes(perf)),c.create_string_buffer(bytes(tune)),g)
         fields=[(o,'f') for start,count in [(0x14,3),(0x58,3),(0x2d0,6),(0x428,9),(0x510,10),(0x548,3)] for o in range(start,start+4*count,4)]
         fields += [(o,'i') for o in [0x2cc,0x45c,0x464,0x4e0,0x4e4,0x4e8,0x4ec]]+[(o,'f') for o in [0x50c,0x57c,0x970]]
         fields += [(o,'B') for o in range(0x44c,0x456)]+[(0x458,'H')]
+        if args.player: fields += [(o,'f') for o in [0x204,0x500,0x4f4]]
         differences=[]
         for o,fmt in fields:
             n=struct.calcsize(fmt)
@@ -85,7 +93,7 @@ def main():
         if differences:
             failed+=1
             if len(failures)<10: failures.append(dict(case=case,differences=differences))
-    report=dict(executable_sha256=original.sha256,cases=args.cases,failed=failed,failures=failures)
+    report=dict(executable_sha256=original.sha256,cases=args.cases,player=args.player,failed=failed,failures=failures)
     args.report.write_text(json.dumps(report,indent=2)+'\n'); print(json.dumps(report,indent=2)); return int(failed!=0)
 
 if __name__=='__main__': raise SystemExit(main())

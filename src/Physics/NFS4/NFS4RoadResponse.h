@@ -9,6 +9,16 @@ namespace OpenNFS::NFS4 {
     inline constexpr float kSteepNormalThreshold = .87f;
     inline constexpr float kContactSpeedThreshold = .5f;
     using ClassicPhysics::BlendRoadFrames; // 0x005073f0
+    struct RoadPreparationState {
+        RoadContact contact{};
+        RoadFrame frame{};
+        Vector3 lastRoadPosition{};
+        int heading{}, weather{};
+        unsigned surfaceFlags{1}, surface{1};
+    };
+    // 0x004f4310: weather is evaluated against the previous contact before query.
+    void PrepareRoad(RoadPreparationState &state, RoadScene const &scene, Vector3 const &position,
+                     bool active, bool weatherEnabled, int trackWeather);
     // 0x004f4c00. playerVehicle is the original vehicle && flags&4 gate.
     [[nodiscard]] Matrix3 HandlingFrame(Matrix3 const &bodyBasis, Vector3 const &roadNormal,
                                         float alignment, bool playerVehicle);

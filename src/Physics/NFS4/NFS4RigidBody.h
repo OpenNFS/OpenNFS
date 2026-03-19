@@ -10,9 +10,12 @@ namespace OpenNFS::NFS4 {
     inline constexpr float kPositionStepSeconds = 1.0f / 64.0f;
     [[nodiscard]] float Dot(Vector3 const &a, Vector3 const &b);
     [[nodiscard]] Vector3 Transform(Vector3 const &v, Matrix3 const &basis);
+    [[nodiscard]] float BodyCollisionEnergy(Vector3 const &velocity, Vector3 const &angularVelocity,
+                                            float mass, Vector3 const &inertia); // 0x0045b1a0
 
     // 0x004f6850. The simulation dispatcher owns the active-body check.
     void IntegratePosition(Vector3 &position, Vector3 const &velocity);
+    void RotateBasis(Matrix3 &basis, Vector3 const &turns); // 0x004f6dd0 + 0x0054b9e0, without normalization
     // 0x004f6ef0, through the 32/64 Hz callbacks at 0x004f7000/0x004f7020.
     // Call only for an active body after the race-start gate.
     void IntegrateOrientation(Matrix3 &basis, Vector3 const &angularVelocity,

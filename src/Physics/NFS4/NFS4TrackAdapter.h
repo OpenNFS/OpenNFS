@@ -1,6 +1,7 @@
 #pragma once
 #include "NFS4RoadGeometry.h"
 #include <NFS4/PC/CollisionData.h>
+#include <algorithm>
 
 namespace OpenNFS::NFS4 {
     inline RoadScene RoadsFromTrack(LibOpenNFS::NFS4::CollisionData const &data) {
@@ -24,6 +25,9 @@ namespace OpenNFS::NFS4 {
             block.minimum={source.header.ptMin.x,source.header.ptMin.y,source.header.ptMin.z};
             block.maximum={source.header.ptMax.x,source.header.ptMax.y,source.header.ptMax.z};
             block.rowCount=source.header.nPositions;
+            // The collision query uses these eight IDs, not the 300-entry
+            // visibility neighborhood in nbdData.
+            std::copy_n(source.header.neighbors,8,block.neighbors.begin());
             for (auto const &metadata:source.polygonRoad) {
                 // 0x004327b0 points directly into FRD chunk 4 (13-byte polygons).
                 // Unlike NFS3, this query consumes its vertex order unchanged.
@@ -38,6 +42,7 @@ namespace OpenNFS::NFS4 {
                 polygon.minZ=metadata.hs_minmax[0]; polygon.maxZ=metadata.hs_minmax[1];
                 polygon.minX=metadata.hs_minmax[2]; polygon.maxX=metadata.hs_minmax[3];
                 polygon.flags=metadata.flags[4];
+                std::copy_n(metadata.flags,4,polygon.wallEdges.begin());
                 block.polygons.push_back(polygon);
             }
             scene.blocks.push_back(std::move(block));

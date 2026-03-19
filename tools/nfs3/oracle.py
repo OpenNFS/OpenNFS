@@ -55,7 +55,7 @@ class Oracle:
     def get(self, address, fmt="f"):
         return struct.unpack("<" + fmt, self.cpu.mem_read(address, struct.calcsize("<" + fmt)))[0]
 
-    def call(self, address, edx=0, floating=True, stack_arguments=b"", registers=None):
+    def call(self, address, edx=0, floating=True, stack_arguments=b"", registers=None, instruction_limit=100000):
         self.cpu.context_restore(self.initial_registers)
         self.cpu.reg_write(UC_X86_REG_EAX, CAR)
         self.cpu.reg_write(UC_X86_REG_EDX, edx & 0xFFFFFFFF)
@@ -69,7 +69,7 @@ class Oracle:
             self.cpu.mem_write(STACK + 4, stack_arguments)
         end = RETURN + 6
         try:
-            self.cpu.emu_start(address, end, count=100000)
+            self.cpu.emu_start(address, end, count=instruction_limit)
         except UcError as error:
             raise RuntimeError(f"Original routine {address:#x} failed at {self.cpu.reg_read(UC_X86_REG_EIP):#x}") from error
         if self.cpu.reg_read(UC_X86_REG_EIP) != end:

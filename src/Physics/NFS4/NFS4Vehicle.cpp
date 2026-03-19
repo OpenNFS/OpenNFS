@@ -27,6 +27,43 @@ namespace OpenNFS::NFS4 {
         }
     }
 
+    void DampOverturnedMotion(Vector3 &velocity, Vector3 &angularVelocity, Matrix3 const &roadFrame,
+                              float clearance, float friction, bool airborne, bool disabled) {
+        constexpr float kMaximumSlidingClearance=.2f;
+        constexpr float kMinimumSupportingNormal=.5f;
+        if (clearance>kMaximumSlidingClearance || roadFrame[4]<kMinimumSupportingNormal || airborne) return;
+        float linearFriction=ClassicPhysics::MultiplyOriginalConstant(friction,.95);
+        float angularFriction=friction;
+        if (disabled) { linearFriction*=.5f; angularFriction*=.5f; }
+        Vector3 local=ToLocal(velocity,roadFrame);
+        local.x*=linearFriction; local.z*=linearFriction;
+        velocity=ToWorld(local,roadFrame);
+        local=ToLocal(angularVelocity,roadFrame);
+        local.y*=angularFriction;
+        angularVelocity=ToWorld(local,roadFrame);
+    }
+
+    void StepPlayerHandling(VehicleHandlingState &s, PlayerHandlingParameters const &p) {
+        if (p.disabled || p.roadAlignment<.9f) {
+            s.powertrain.wheelspin=0; s.slipRatio=0;
+            s.tires.frontSlip=0; s.tires.rearSlip=0;
+            s.powertrain.rpm=std::max(s.powertrain.rpm-500,p.vehicle.powertrain.idleRPM);
+            DampOverturnedMotion(s.input.velocity,s.input.angularVelocity,p.roadFrame,p.clearance,p.friction,
+                                  p.vehicle.input.airborne,p.disabled);
+            return;
+        }
+        auto vehicle=p.vehicle;
+        auto const &frame=vehicle.handlingFrame;
+        s.localVelocity=vehicle.input.direction.raceTick<vehicle.input.direction.raceStartTick ? Vector3{} : ToLocal(s.input.velocity,frame);
+        if (!vehicle.input.airborne) s.localAngularVelocity=ToLocal(s.input.angularVelocity,frame);
+        vehicle.localGravity=ToLocal({0,-9.81f,0},frame);
+        s.surfaceGrip=SurfaceGrip(vehicle.grip.bodySurface);
+        vehicle.tires.surfaceGrip=s.surfaceGrip;
+        s.slipRatio=SlipRatio(s.localVelocity.x,s.localVelocity.z);
+        s.planarSpeed=SignedPlanarSpeed(s.localVelocity.x,s.localVelocity.z);
+        StepVehicleHandling(s,vehicle);
+    }
+
     void StepVehicleHandling(VehicleHandlingState &s, VehicleHandlingParameters const &p) {
         s.acceleration={};
         std::array<TireForce,4> wheels{};

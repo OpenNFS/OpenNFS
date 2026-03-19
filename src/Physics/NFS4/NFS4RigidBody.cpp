@@ -87,14 +87,9 @@ namespace OpenNFS::NFS4 {
         position.y += velocity.y * kPositionStepSeconds;
         position.z += velocity.z * kPositionStepSeconds;
     }
-    void IntegrateOrientation(Matrix3 &basis, Vector3 const &angularVelocity,
-                              float &accumulatedTurns, std::uint8_t &normalizationTicks, unsigned frequency) {
-        if (frequency != 32 && frequency != 64) throw std::invalid_argument("High Stakes orientation frequency must be 32 or 64 Hz");
-        float const step = frequency == 64 ? 1.0f / 64 : 1.0f / 32;
-        Vector3 const turns{angularVelocity.x * step, angularVelocity.y * step, angularVelocity.z * step};
-        float const amount = (std::abs(turns.x) + std::abs(turns.y)) + std::abs(turns.z);
-        if (amount < kMinimumRotationTurns) return;
-        accumulatedTurns += amount;
+    void RotateBasis(Matrix3 &basis,Vector3 const &turns) {
+        float const amount=(std::abs(turns.x)+std::abs(turns.y))+std::abs(turns.z);
+        if (amount<kMinimumRotationTurns) return;
         auto const y = SinCos(turns.y);
         Matrix3 increment{y[1], 0, -y[0], 0, 1, 0, y[0], 0, y[1]};
         if (std::abs(turns.x) > kMinimumRotationTurns) {
@@ -106,6 +101,16 @@ namespace OpenNFS::NFS4 {
             increment = Multiply({z[1], z[0], 0, -z[0], z[1], 0, 0, 0, 1}, increment);
         }
         basis = Multiply(increment, basis);
+    }
+    void IntegrateOrientation(Matrix3 &basis, Vector3 const &angularVelocity,
+                              float &accumulatedTurns, std::uint8_t &normalizationTicks, unsigned frequency) {
+        if (frequency != 32 && frequency != 64) throw std::invalid_argument("High Stakes orientation frequency must be 32 or 64 Hz");
+        float const step = frequency == 64 ? 1.0f / 64 : 1.0f / 32;
+        Vector3 const turns{angularVelocity.x * step, angularVelocity.y * step, angularVelocity.z * step};
+        float const amount = (std::abs(turns.x) + std::abs(turns.y)) + std::abs(turns.z);
+        if (amount < kMinimumRotationTurns) return;
+        accumulatedTurns += amount;
+        RotateBasis(basis,turns);
         bool normalize = accumulatedTurns > kNormalizationTurns;
         if (!normalize) normalize = --normalizationTicks == 0;
         if (normalize) {
@@ -129,6 +134,9 @@ namespace OpenNFS::NFS4 {
         velocity.x = std::clamp(velocity.x, -kMaximumAirborneRotation, kMaximumAirborneRotation);
         velocity.y = std::clamp(velocity.y, -kMaximumAirborneRotation, kMaximumAirborneRotation);
         velocity.z = std::clamp(velocity.z, -kMaximumAirborneRotation, kMaximumAirborneRotation);
+    }
+    float BodyCollisionEnergy(Vector3 const &velocity, Vector3 const &angular, float mass, Vector3 const &inertia) {
+        return CollisionEnergy(velocity,angular,mass,inertia);
     }
     float ApplyCollisionImpulse(Vector3 &velocity, Vector3 &angularVelocity,
         Matrix3 const &basis, Vector3 impulse, Vector3 lever, float mass, float inverseMass,

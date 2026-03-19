@@ -44,6 +44,7 @@ namespace OpenNFS::NFS4 {
         std::array<float,4> surface{}, downforce{};
         float aerodynamicBalance{};
     };
+    [[nodiscard]] float SurfaceGrip(unsigned surface);
     [[nodiscard]] RoadGrip CalculateRoadGrip(RoadGripParameters const &parameters); // 0x004ff6b0
     // 0x005026d0. The caller also clears its vertical acceleration component.
     [[nodiscard]] float LongitudinalAcceleration(float force, float mass, float gearingTune,

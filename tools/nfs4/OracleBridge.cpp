@@ -5,12 +5,26 @@
 #include "../../src/Physics/NFS4/NFS4TireForces.h"
 #include "../../src/Physics/NFS4/NFS4Powertrain.h"
 #include <algorithm>
+#include "../../src/Physics/NFS4/NFS4Schedule.h"
 
 #ifdef _WIN32
 #define EXPORT extern "C" __declspec(dllexport)
 #else
 #define EXPORT extern "C"
 #endif
+
+EXPORT unsigned scheduleTrace(int const *registrations,unsigned count,unsigned ticks,unsigned *trace) {
+    OpenNFS::NFS4::PhysicsSchedule schedule;
+    unsigned written=0;
+    for(unsigned i=0;i<count;++i) {
+        auto rate=registrations[i*3]==0 ? OpenNFS::NFS4::UpdateRate::Handling32Hz : OpenNFS::NFS4::UpdateRate::Motion64Hz;
+        int const id=registrations[i*3+2];
+        schedule.Add(rate,registrations[i*3+1],id<0 ? OpenNFS::NFS4::PhysicsSchedule::Callback{} :
+            OpenNFS::NFS4::PhysicsSchedule::Callback{[&,id](std::uint32_t tick) { trace[written++]=(tick<<16)|unsigned(id); }});
+    }
+    for(unsigned tick=0;tick<ticks;++tick) schedule.RunTick(tick);
+    return written;
+}
 
 EXPORT float torque(float const *samples, int rpm, float damage, int mode) {
     OpenNFS::NFS4::TorqueCurve curve;
@@ -501,3 +515,232 @@ EXPORT void queryRoad(float *data, float const *rows, float const *bounds,
     data[15]=contact.rowChanged; data[16]=contact.polygonChanged; data[17]=static_cast<float>(contact.outsideSide);
 }
 #include "VehicleOracleBridge.h"
+EXPORT void prepareRoad(float *d,float const *rows,float const *bounds,float const *polygons) {
+    using namespace OpenNFS::NFS4;
+    auto scene=ReadRoadScene(rows,bounds,polygons,3,32);
+    for(auto &row:scene.rows) { row.leftType=static_cast<std::uint8_t>(d[41]); row.rightType=static_cast<std::uint8_t>(d[42]); }
+    RoadPreparationState s;
+    s.contact={unsigned(d[3]),unsigned(d[4]),int(d[5]),{d[6],d[7],d[8]},{d[9],d[10],d[11]},{d[12],d[13],d[14]},d[15]!=0,d[16]!=0,unsigned(d[17])};
+    s.lastRoadPosition={d[19],d[20],d[21]}; std::copy_n(d+22,9,s.frame.basis.begin()); s.frame.point={d[31],d[32],d[33]};
+    s.heading=int(d[34]); s.weather=int(d[35]); s.surfaceFlags=unsigned(d[36]); s.surface=unsigned(d[37]);
+    PrepareRoad(s,scene,{d[0],d[1],d[2]},d[38]!=0,d[39]!=0,int(d[40]));
+    d[3]=float(s.contact.row); d[4]=float(s.contact.block); d[5]=float(s.contact.polygon);
+    d[6]=s.contact.queryPosition.x; d[7]=s.contact.queryPosition.y; d[8]=s.contact.queryPosition.z;
+    d[9]=s.contact.normal.x; d[10]=s.contact.normal.y; d[11]=s.contact.normal.z;
+    d[12]=s.contact.forward.x; d[13]=s.contact.forward.y; d[14]=s.contact.forward.z;
+    d[15]=s.contact.rowChanged; d[16]=s.contact.polygonChanged; d[17]=float(s.contact.outsideSide);
+    d[19]=s.lastRoadPosition.x; d[20]=s.lastRoadPosition.y; d[21]=s.lastRoadPosition.z;
+    std::copy(s.frame.basis.begin(),s.frame.basis.end(),d+22);
+    d[31]=s.frame.point.x; d[32]=s.frame.point.y; d[33]=s.frame.point.z;
+    d[34]=float(s.heading); d[35]=float(s.weather); d[36]=float(s.surfaceFlags); d[37]=float(s.surface);
+}
+#include "../../src/Physics/NFS4/NFS4BodyCollision.h"
+static void RunBodyPair(float *d,bool separate,unsigned overlap=0) {
+    using namespace OpenNFS::NFS4;
+    auto read=[](float *v) {
+        CollisionBody result;
+        auto &b=result.body;
+        b.position={v[0],v[1],v[2]}; b.velocity={v[3],v[4],v[5]}; b.angularVelocity={v[6],v[7],v[8]};
+        std::copy_n(v+9,9,b.basis.begin()); b.mass=v[18]; b.inverseMass=v[19]; b.inertia={v[20],v[21],v[22]}; b.bodyResponse=v[23];
+        result.disabled=v[24]!=0; result.airborne=v[25]!=0; result.id=static_cast<std::uint32_t>(v[26]);
+        result.event={v[27],{v[28],v[29],v[30]},{v[31],v[32],v[33]},static_cast<std::uint32_t>(v[34]),static_cast<std::uint32_t>(v[35])};
+        return result;
+    };
+    auto first=read(d),second=read(d+36);
+    if (overlap) {
+        first.body.half={d[75],d[76],d[77]}; second.body.half={d[78],d[79],d[80]};
+        BodyPairContact contact{{d[81],d[82],d[83]},{d[84],d[85],d[86]},{d[87],d[88],d[89]}};
+        if (overlap==5) {
+            first.radius=d[91]; first.body.planarSpeed=d[94]; first.body.clearance=d[95];
+            RoadsideObject object;
+            object.position={static_cast<std::int32_t>(second.body.position.x*65536.0f),
+                             static_cast<std::int32_t>(second.body.position.y*65536.0f),
+                             static_cast<std::int32_t>(second.body.position.z*65536.0f)};
+            object.radius=static_cast<std::int16_t>(d[92]*(d[93]==1 ? 512 : d[93]==2 ? 256 : 128));
+            object.flags=d[93]==1 ? 1 : d[93]==2 ? 3 : 2;
+            std::array<RoadsideObject,3> objects{object,object,object};
+            objects[1].position[0]+=32768;
+            objects[1].flags=object.flags==1 ? 3 : 1;
+            objects[1].radius=static_cast<std::int16_t>(d[92]*(objects[1].flags==1 ? 512 : 256));
+            objects[2].flags=0;
+            bool broken=false;
+            ResolveRoadsideObjects(first,objects,
+                [&](CollisionBody const &body,RoadsideObject const &record) {
+                    return SelectRoadsideResponse(body.body.velocity,record.flags,false,broken).response;
+                });
+        } else if (overlap==4) {
+            first.radius=d[91];
+            TrackCollisionObject object{second.body.position,second.body.half,second.body.velocity,second.body.basis,d[92]!=0,d[93]!=0};
+            ResolveTrackObjects(first,std::span<TrackCollisionObject const>(&object,1),contact);
+        } else if (overlap==3) {
+            first.radius=d[91]; second.radius=d[92]; first.vehicle=d[93]!=0; second.vehicle=d[94]!=0;
+            first.playerIndex=static_cast<std::uint32_t>(d[95]); second.playerIndex=static_cast<std::uint32_t>(d[96]);
+            BodyCollisionFilter filter{d[97]!=0,d[98]!=0,static_cast<std::uint32_t>(d[99])};
+            BodyCollisionPass pass;
+            pass.Submit(second,filter,contact); pass.Submit(first,filter,contact);
+        } else d[90]=float(overlap==1 ? SeparateBodyOverlap(first,second,contact) : ResolveBodyPair(first,second,contact));
+        d[81]=contact.localPoint.x; d[82]=contact.localPoint.y; d[83]=contact.localPoint.z;
+        d[84]=contact.normal.x; d[85]=contact.normal.y; d[86]=contact.normal.z;
+        d[87]=contact.point.x; d[88]=contact.point.y; d[89]=contact.point.z;
+    }
+    else if (separate) SeparateBodyPair(first,second,{d[72],d[73],d[74]});
+    else ResolveBodyPairImpulse(first,second,{d[72],d[73],d[74]});
+    auto write=[](float *v,CollisionBody const &b) {
+        v[0]=b.body.position.x; v[1]=b.body.position.y; v[2]=b.body.position.z;
+        v[3]=b.body.velocity.x; v[4]=b.body.velocity.y; v[5]=b.body.velocity.z;
+        v[6]=b.body.angularVelocity.x; v[7]=b.body.angularVelocity.y; v[8]=b.body.angularVelocity.z;
+        v[27]=b.event.impact; v[28]=b.event.point.x; v[29]=b.event.point.y; v[30]=b.event.point.z;
+        v[31]=b.event.impulse.x; v[32]=b.event.impulse.y; v[33]=b.event.impulse.z;
+        v[34]=float(b.event.flags); v[35]=float(b.event.otherObject);
+    };
+    write(d,first); write(d+36,second);
+}
+
+EXPORT void bodyPairImpulse(float *d) { RunBodyPair(d,false); }
+EXPORT void bodyPairSeparate(float *d) { RunBodyPair(d,true); }
+EXPORT void bodyPairContact(float *d) {
+    using namespace OpenNFS::NFS4;
+    RoadBodyState a,b;
+    auto read=[](RoadBodyState &body,float const *v) {
+        body.position={v[0],v[1],v[2]}; std::copy_n(v+3,9,body.basis.begin()); body.half={v[12],v[13],v[14]};
+    };
+    read(a,d); read(b,d+15);
+    BodyPairProjection projection;
+    std::copy_n(d+30,9,projection.secondExtentInFirst.begin()); std::copy_n(d+39,9,projection.firstExtentInSecond.begin());
+    projection.secondCenterInFirst={d[48],d[49],d[50]}; projection.secondCenterInSecond={d[51],d[52],d[53]};
+    BodyPairContact contact{{d[54],d[55],d[56]},{d[57],d[58],d[59]},{d[60],d[61],d[62]}};
+    d[63]=float(FindBodyPairContact(a,b,projection,contact));
+    d[54]=contact.localPoint.x; d[55]=contact.localPoint.y; d[56]=contact.localPoint.z;
+    d[57]=contact.normal.x; d[58]=contact.normal.y; d[59]=contact.normal.z;
+    d[60]=contact.point.x; d[61]=contact.point.y; d[62]=contact.point.z;
+}
+
+EXPORT void bodyPairNormal(float *d) {
+    using namespace OpenNFS::NFS4;
+    RoadBodyState a,b;
+    auto read=[](RoadBodyState &body,float const *v) {
+        body.velocity={v[0],v[1],v[2]}; std::copy_n(v+3,9,body.basis.begin()); body.half={v[12],v[13],v[14]};
+    };
+    read(a,d); read(b,d+15);
+    BodyPairContact contact; contact.localPoint={d[30],d[31],d[32]};
+    RefineBodyPairNormal(a,b,d[33]!=0,contact);
+    d[34]=contact.normal.x; d[35]=contact.normal.y; d[36]=contact.normal.z;
+}
+
+EXPORT void bodyPairOverlap(float *d) { RunBodyPair(d,false,1); }
+EXPORT void bodyPairResolve(float *d) { RunBodyPair(d,false,2); }
+
+EXPORT void bodyPairCollect(float *d) { RunBodyPair(d,false,3); }
+
+EXPORT void bodyTrackObjects(float *d) { RunBodyPair(d,false,4); }
+
+EXPORT void bodyRoadsideObjects(float *d) { RunBodyPair(d,false,5); }
+
+EXPORT void roadsideDecision(float *d) {
+    using namespace OpenNFS::NFS4;
+    bool broken=d[5]!=0;
+    auto const result=SelectRoadsideResponse({d[0],d[1],d[2]},static_cast<unsigned>(d[3]),d[4]!=0,broken);
+    d[5]=float(broken); d[6]=result.response==RoadsideResponse::Broken ? -1.0f : float(result.response);
+    d[7]=float(result.breakAnimation);
+}
+
+EXPORT void wallGeometry(float *d) {
+    using namespace OpenNFS::NFS4;
+    RoadPolygon polygon;
+    for (unsigned i=0;i<4;++i) polygon.vertices[i]={d[3*i],d[3*i+1],d[3*i+2]};
+    polygon.flags=static_cast<std::uint8_t>(d[15]);
+    d[24]=float(WallBoundaryMask({d[12],d[13],d[14]},polygon,d[18]!=0,unsigned(d[16]),unsigned(d[17])));
+    d[25]=float(RequiresWallContact(d[20],d[21]!=0,d[22]!=0 ? &polygon : nullptr,unsigned(d[17]),d[19]!=0));
+    auto const normal=WallEdgeNormal(polygon,unsigned(d[23])); d[26]=normal.x; d[27]=normal.y; d[28]=normal.z;
+}
+
+EXPORT void walls(float *d,float const *rows,float const *bounds,float const *polygons) {
+    using namespace OpenNFS::NFS4;
+    auto scene=ReadRoadScene(rows,bounds,polygons,3,32);
+    auto vector=[&](unsigned i) { return Vector3{d[i],d[i+1],d[i+2]}; };
+    RoadBodyState b;
+    b.position=vector(0); b.velocity=vector(3); b.angularVelocity=vector(6);
+    std::copy_n(d+9,9,b.basis.begin());
+    Matrix3 road; std::copy_n(d+18,9,road.begin());
+    b.half=vector(27); b.inertia=vector(30); b.normalInBody=vector(33);
+    b.mass=d[36]; b.inverseMass=d[37]; b.bodyResponse=d[38]; b.surfaceResponse=d[39];
+    b.clearance=d[40]; b.planarSpeed=d[41]; b.shape=static_cast<unsigned>(d[42]);
+    RoadContact contact;
+    contact.row=static_cast<unsigned>(d[43]); contact.block=static_cast<unsigned>(d[44]); contact.polygon=static_cast<int>(d[45]);
+    for (auto &block:scene.blocks) { block.neighbors={0,1,2,0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu};
+        for (auto &polygon:block.polygons) for (unsigned i=0;i<4;++i) polygon.wallEdges[i]=(unsigned(d[46])>>i)&1; }
+    for (auto &row:scene.rows) { row.leftType=unsigned(d[47]); row.rightType=(unsigned(d[47])+3)%12; }
+    (void)QueryRoad(scene,b.position,contact);
+    CollisionBody collision; collision.body=b; collision.airborne=d[49]!=0;
+    (void)ResolveWalls(collision,scene,contact);
+    b=collision.body;
+    auto const &event=collision.event;
+    d[48]=event.impact; d[50]=float(event.flags); d[51]=float(event.otherObject);
+    d[52]=event.point.x; d[53]=event.point.y; d[54]=event.point.z;
+    d[55]=event.impulse.x; d[56]=event.impulse.y; d[57]=event.impulse.z;
+    auto store=[&](unsigned i,Vector3 v) { d[i]=v.x; d[i+1]=v.y; d[i+2]=v.z; };
+    store(0,b.position); store(3,b.velocity); store(6,b.angularVelocity);
+    d[40]=b.clearance;
+}
+
+EXPORT void recoverOffRoad(float *d,float const *rows,float const *bounds,float const *polygons) {
+    using namespace OpenNFS::NFS4;
+    auto scene=ReadRoadScene(rows,bounds,polygons,3,32);
+    auto vector=[&](unsigned i) { return Vector3{d[i],d[i+1],d[i+2]}; };
+    RoadBodyState b;
+    b.position=vector(0); b.velocity=vector(3); b.angularVelocity=vector(6);
+    std::copy_n(d+9,9,b.basis.begin());
+    Matrix3 road; std::copy_n(d+18,9,road.begin());
+    b.half=vector(27); b.inertia=vector(30); b.normalInBody=vector(33);
+    b.mass=d[36]; b.inverseMass=d[37]; b.bodyResponse=d[38]; b.surfaceResponse=d[39];
+    b.clearance=d[40]; b.planarSpeed=d[41]; b.shape=static_cast<unsigned>(d[42]);
+    RoadContact contact;
+    contact.row=static_cast<unsigned>(d[43]); contact.block=static_cast<unsigned>(d[44]); contact.polygon=static_cast<int>(d[45]);
+    CollisionBody collision; collision.body=b;
+    collision.event={d[48],{d[52],d[53],d[54]},{d[55],d[56],d[57]},unsigned(d[50]),unsigned(d[51])};
+    (void)RecoverOffRoad(collision,scene,contact,{d[18],d[19],d[20]},d[46]!=0);
+    b=collision.body;
+    auto const &event=collision.event;
+    d[48]=event.impact; d[50]=float(event.flags); d[51]=float(event.otherObject);
+    d[52]=event.point.x; d[53]=event.point.y; d[54]=event.point.z;
+    d[55]=event.impulse.x; d[56]=event.impulse.y; d[57]=event.impulse.z;
+    auto store=[&](unsigned i,Vector3 v) { d[i]=v.x; d[i+1]=v.y; d[i+2]=v.z; };
+    store(0,b.position); store(3,b.velocity); store(6,b.angularVelocity);
+    d[40]=b.clearance;
+}
+
+EXPORT void collisionStep(float *d,float const *rows,float const *bounds,float const *polygons) {
+    using namespace OpenNFS::NFS4;
+    auto scene=ReadRoadScene(rows,bounds,polygons,3,32);
+    auto vector=[&](unsigned i) { return Vector3{d[i],d[i+1],d[i+2]}; };
+    RoadBodyState b;
+    b.position=vector(0); b.velocity=vector(3); b.angularVelocity=vector(6);
+    std::copy_n(d+9,9,b.basis.begin());
+    Matrix3 road; std::copy_n(d+18,9,road.begin());
+    b.half=vector(27); b.inertia=vector(30); b.normalInBody=vector(33);
+    b.mass=d[36]; b.inverseMass=d[37]; b.bodyResponse=d[38]; b.surfaceResponse=d[39];
+    b.clearance=d[40]; b.planarSpeed=d[41]; b.shape=static_cast<unsigned>(d[42]);
+    RoadContact contact;
+    contact.row=static_cast<unsigned>(d[43]); contact.block=static_cast<unsigned>(d[44]); contact.polygon=static_cast<int>(d[45]);
+    CollisionBody collision; collision.body=b; collision.airborne=d[49]!=0;
+    collision.event={d[48],{d[52],d[53],d[54]},{d[55],d[56],d[57]},unsigned(d[50]),unsigned(d[51])};
+    for (auto &block:scene.blocks) { block.neighbors={0,1,2,0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu,0xffffffffu};
+        for (auto &polygon:block.polygons) polygon.wallEdges={1,1,1,1}; }
+    for (auto &row:scene.rows) row.leftType=row.rightType=4;
+    (void)QueryRoad(scene,b.position,contact);
+    RoadPreparationState roadState; roadState.contact=contact; roadState.lastRoadPosition={d[18],d[19],d[20]}; roadState.surfaceFlags=unsigned(d[64]);
+    CollisionStepState state{int(d[59]),unsigned(d[61]),d[58]!=0,d[46]!=0};
+    collision.vehicle=d[65]!=0; collision.playerIndex=unsigned(d[67]);
+    BodyCollisionFilter filter{d[60]!=0,d[62]!=0,unsigned(d[66])};
+    BodyCollisionPass pass; BodyPairContact pairContact;
+    (void)StepCollisions(collision,state,roadState,{scene,{},{}},pass,pairContact,filter,{});
+    d[59]=float(state.cooldown);
+    b=collision.body;
+    auto const &event=collision.event;
+    d[48]=event.impact; d[50]=float(event.flags); d[51]=float(event.otherObject);
+    d[52]=event.point.x; d[53]=event.point.y; d[54]=event.point.z;
+    d[55]=event.impulse.x; d[56]=event.impulse.y; d[57]=event.impulse.z;
+    auto store=[&](unsigned i,Vector3 v) { d[i]=v.x; d[i+1]=v.y; d[i+2]=v.z; };
+    store(0,b.position); store(3,b.velocity); store(6,b.angularVelocity);
+    d[40]=b.clearance;
+}

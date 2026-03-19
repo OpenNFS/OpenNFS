@@ -1,4 +1,6 @@
 #include "NFS4RoadGeometry.h"
+#include <cmath>
+#include <algorithm>
 #include <stdexcept>
 
 namespace OpenNFS::NFS4 {
@@ -91,4 +93,50 @@ namespace OpenNFS::NFS4 {
         contact.outsideSide=(point.x-b.x)*(a.z-b.z)<(a.x-b.x)*(point.z-b.z) ? 8 : 2;
         return false;
     }
+    bool RequiresWallContact(float bodyHeight,bool airborne,RoadPolygon const *predicted,
+                             unsigned outsideSide,bool blocksConnected) {
+        if (!predicted || outsideSide || !blocksConnected) return true;
+        unsigned const surface=predicted->flags&31;
+        if (surface==0 || surface==14) return true;
+        float minimum=predicted->vertices[0].y;
+        for (unsigned i=1;i<4;++i) minimum=std::min(minimum,predicted->vertices[i].y);
+        constexpr double kGroundedWallHeightOffset=-.6, kAirborneWallHeightOffset=-2.0;
+        float const threshold=static_cast<float>(double(minimum)+(airborne ? kAirborneWallHeightOffset : kGroundedWallHeightOffset));
+        return bodyHeight<threshold;
+    }
+
+    unsigned WallBoundaryMask(Vector3 const &point,RoadPolygon const &current,bool samePolygon,
+                              unsigned currentOutside,unsigned predictedOutside) {
+        unsigned mask=currentOutside|predictedOutside;
+        if (samePolygon) return mask;
+        constexpr float kSideEdgeTolerance=1.5f;
+        for (unsigned edge=0;edge<4;++edge) {
+            auto const &a=current.vertices[edge]; auto const &b=current.vertices[(edge+1)%4];
+            float const side=(b.x-a.x)*(point.z-a.z)-(point.x-a.x)*(b.z-a.z);
+            if (side<=(edge%2 ? kSideEdgeTolerance : 0.0f)) mask|=1u<<edge;
+        }
+        return mask;
+    }
+
+    Vector3 WallEdgeNormal(RoadPolygon const &polygon,unsigned edgeMask) {
+        unsigned edge;
+        switch (edgeMask) { case 1:edge=0;break; case 2:edge=1;break; case 4:edge=2;break; case 8:edge=3;break;
+            default:return {-0.0f,0,0}; }
+        auto const &a=polygon.vertices[edge]; auto const &b=polygon.vertices[(edge+1)%4];
+        Vector3 normal{-(b.z-a.z),0,b.x-a.x};
+        float const length=std::sqrt(Dot(normal,normal));
+        if (length!=0) {
+            float const inverse=1.0f/length;
+            normal.x*=inverse; normal.y*=inverse; normal.z*=inverse;
+        }
+        return normal;
+    }
+
+    bool BlocksConnected(RoadScene const &scene,unsigned current,unsigned predicted) {
+        if (current==predicted) return true;
+        if (current>=scene.blocks.size()) return false;
+        auto const &neighbors=scene.blocks[current].neighbors;
+        return std::find(neighbors.begin(),neighbors.end(),predicted)!=neighbors.end();
+    }
+
 }
