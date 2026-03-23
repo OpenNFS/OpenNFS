@@ -4,6 +4,50 @@
 #include <cmath>
 
 namespace OpenNFS::NFS4 {
+    void ResetVehicleHandling(VehicleHandlingState &state) {
+        constexpr std::uint8_t kFirstGear = 2; // Reverse = 0, neutral = 1.
+        state.input.direction.requestedGear = kFirstGear;
+        state.input.direction.gear = kFirstGear;
+        state.input.gears.gear = kFirstGear;
+        state.powertrain.gears.gear = kFirstGear;
+        state.input.direction.reversePedals = false;
+        state.worldAcceleration = {};
+        state.angularAcceleration = {};
+        state.localVelocity = {};
+        state.input.direction.localVelocity = {};
+        state.localAngularVelocity = {};
+        state.powertrain.wheelspin = 0;
+        state.slipRatio = 0;
+        state.tires.frontSlip = 0;
+        state.tires.rearSlip = 0;
+        state.motionState = 0;
+    }
+
+    void ApplyTakeoffRotation(ClassicPhysics::Vector3 &angularVelocity,
+        ClassicPhysics::Vector3 &localAngularVelocity, ClassicPhysics::Matrix3 const &basis,
+        ClassicPhysics::Vector3 const &velocity, ClassicPhysics::Vector3 const &roadNormal,
+        ClassicPhysics::Vector3 const &acceleration, bool leftRoad, float impact, bool playerVehicle) {
+        if (!leftRoad || impact != 0) return;
+        if ((velocity.x * roadNormal.x + velocity.y * roadNormal.y) + velocity.z * roadNormal.z <= 0) return;
+        // Initialized by 0x00445380, globals 0x00676108..0x00676114.
+        constexpr float kPitchRetention = .15f, kRollRetention = 1.0f;
+        constexpr float kPitchAcceleration = -.00354f, kRollAcceleration = -.04f;
+        auto const &v = angularVelocity;
+        localAngularVelocity = {(v.x * basis[0] + v.y * basis[1]) + v.z * basis[2],
+                                (v.x * basis[3] + v.y * basis[4]) + v.z * basis[5],
+                                (v.x * basis[6] + v.y * basis[7]) + v.z * basis[8]};
+        auto &local = localAngularVelocity;
+        local.x *= kPitchRetention;
+        local.z *= kRollRetention;
+        if (playerVehicle) {
+            local.x = acceleration.z * kPitchAcceleration + local.x;
+            local.z -= acceleration.x * kRollAcceleration;
+        }
+        angularVelocity = {(local.x * basis[0] + local.y * basis[3]) + local.z * basis[6],
+                           (local.x * basis[1] + local.y * basis[4]) + local.z * basis[7],
+                           (local.x * basis[2] + local.y * basis[5]) + local.z * basis[8]};
+    }
+
     namespace {
         using ClassicPhysics::Vector3;
         using ClassicPhysics::Matrix3;
@@ -69,7 +113,7 @@ namespace OpenNFS::NFS4 {
         std::array<TireForce,4> wheels{};
         float const yaw=YawResistance(s.input.angularVelocity.y,s.planarSpeed,p.bodyMass,p.inverseYawInertia,
                                        s.input.gears.gear,p.input.airborne);
-        if (p.powertrain.vehicleType==1) {
+        if (p.powertrain.spoilerFunctionType==1) {
             s.aerodynamicBalance=0;
             if (s.localVelocity.z>11.175749778747559f)
                 s.aerodynamicBalance=.0694444477558136f/(s.localVelocity.z-11.175749778747559f)+.02777777798473835f;
@@ -96,7 +140,7 @@ namespace OpenNFS::NFS4 {
             p.tires.minimumSteeringAcceleration,s.input.handbrake,p.input.airborne,p.wheelDamage);
         auto motion=[&] {
             return MotionCorrectionParameters{s.input.gears.gear,s.input.direction.throttleInput,s.input.direction.brakeInput,
-                s.input.steering,p.input.airborne,s.input.throttle,s.input.brake,s.localVelocity.z,s.slipRatio,p.wheelbase,p.localGravity.z};
+                s.input.steering,p.input.airborne,s.input.throttle,s.input.brake,s.localVelocity.z,s.slipRatio,p.turningCircleRadius,p.localGravity.z};
         };
         DampCoasting(s.input.velocity,s.input.angularVelocity,motion());
         auto power=p.powertrain;
@@ -120,7 +164,7 @@ namespace OpenNFS::NFS4 {
         s.motionState=0;
         float brake=s.input.brake*p.brakeStrength;
         if (p.enhancedBrakes) brake=ClassicPhysics::MultiplyOriginalConstant(brake,1.2);
-        if (s.input.brake>.15f && p.powertrain.vehicleType==1)
+        if (s.input.brake>.15f && p.powertrain.spoilerFunctionType==1)
             brake=std::abs(s.localVelocity.z)*p.brakingDrag+brake;
         brake=std::min(brake,std::abs(s.localVelocity.z*kHandlingFrequency));
         if (s.localVelocity.z>0) brake=-brake;
@@ -135,7 +179,7 @@ namespace OpenNFS::NFS4 {
         for (unsigned i=0;i<4;++i) {
             wheels[i].longitudinalDemand=i<2 ? frontDrive+frontBrake : (brake-frontBrake)+(drive-frontDrive);
             if (damage) wheels[i].longitudinalDemand=(1.0f-p.suspensionDamage[i]*.25f)*wheels[i].longitudinalDemand;
-            load[i]=s.grip.surface[i]*(-p.localGravity.y*p.tires.mass);
+            load[i]=s.grip.surface[i]*(-p.localGravity.y*p.tires.lateralGripMultiplier);
             if (damage) load[i]=(1.0f-p.suspensionDamage[i]*.25f)*load[i];
         }
         if (std::none_of(load.begin(),load.end(),[](float value) { return value>0; })) return;
@@ -165,7 +209,7 @@ namespace OpenNFS::NFS4 {
         s.acceleration.x=rearLateral+frontLateral;
         s.acceleration.z=(wheels[3].longitudinalForce+wheels[2].longitudinalForce)*.5f+
                          (wheels[0].longitudinalForce+wheels[1].longitudinalForce)*.5f;
-        s.acceleration.z=LongitudinalAcceleration(s.acceleration.z,p.tires.mass,p.tires.gearingTune,
+        s.acceleration.z=LongitudinalAcceleration(s.acceleration.z,p.tires.lateralGripMultiplier,p.tires.gearingTune,
                                                 s.input.gears.gear,p.tires.weather,p.tires.tuningEnabled);
         s.loadTransfer=s.acceleration.z*p.loadTransferScale+(-p.localGravity.z*.1f);
         s.worldAcceleration=ToWorld(s.acceleration,p.handlingFrame);

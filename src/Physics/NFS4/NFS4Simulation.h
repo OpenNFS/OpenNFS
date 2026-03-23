@@ -1,0 +1,100 @@
+#pragma once
+
+#include "NFS4BodyCollision.h"
+#include "NFS4Vehicle.h"
+#include "NFS4Recovery.h"
+#include "NFS4Damage.h"
+#include "../../Race/NFS4/RaceProgress.h"
+
+namespace OpenNFS::NFS4 {
+    struct DriverCommand {
+        std::uint8_t throttle{}, brake{}, gear{1}; // Reverse=0, neutral=1, first=2.
+        int steering{}; // Original signed controller range, -128..127.
+        bool handbrake{};
+    };
+
+    struct SimulationParameters {
+        PlayerHandlingParameters handling{};
+        RoadStepParameters road{};
+        std::array<float,3> weatherGripLoss{};
+        bool disableAutomaticRecovery{}, shortRecoveryDelay{}, suppressRemoteRecovery{};
+        bool forceNetworkRecovery{}, oppositeRecoveryDirection{};
+        bool rearEngine{}, scriptedAI{};
+        int scriptState{};
+    };
+
+    struct SimulationState {
+        CollisionBody collision{}; // Authoritative pose, motion and pending impact.
+        CollisionStepState collisionStep{};
+        RoadPreparationState preparedRoad{};
+        RoadStepState road{};
+        VehicleHandlingState handling{};
+        VehicleDamage damage{};
+        std::array<RoadContact,4> wheelRoads{};
+        std::array<float,4> wheelClearance{}; // Road height minus predicted wheel height (original sign).
+        float accumulatedTurns{};
+        std::uint8_t normalizationTicks{64};
+        int tireDisableTicks{};
+        int lane{};
+        RaceProgress raceProgress{};
+        int recoveryCountdown{};
+        std::uint32_t recoveryRequests{};
+        int recoveryEffectCooldown{};
+    };
+
+    struct SimulationVehicle {
+        SimulationParameters parameters{};
+        SimulationState state{};
+        DriverCommand command{};
+    };
+
+    struct SimulationContext {
+        std::uint32_t tick{};
+        int raceStartTick{};
+        bool raceRunning{true}, weatherEnabled{};
+        int trackWeather{};
+        BodyCollisionFilter collisionFilter{};
+        bool reversedRace{};
+    };
+
+    struct SimulationScene {
+        RoadScene const &road;
+        std::span<TrackCollisionObject const> objects;
+        std::span<std::vector<RoadsideObject> const> roadsideByBlock;
+        RoadsideResponseResolver roadsideResponse;
+    };
+
+    struct SimulationCallbacks {
+        // Called at the original driver-control priority. A human input source,
+        // original AI or a replacement controller can provide the same command.
+        std::function<DriverCommand(SimulationVehicle const &, SimulationContext const &)> driver;
+        // Called after every vehicle has completed collision processing, before
+        // pending events are cleared. Pair impacts can modify either vehicle.
+        std::function<void(SimulationVehicle const &, RoadCollisionEvent const &, CollisionStepResult const &)> collision;
+    };
+
+    // Spawn/reset preparation; does not run a simulation tick or consume random numbers.
+    void ResetSimulation(SimulationVehicle &vehicle, RoadScene const &scene,
+                         Vector3 const &position, Matrix3 const &basis, unsigned initialRow = 0);
+
+    // Physical/handling and lap state from 0x00448680. Placement and velocity
+    // clearing belong to the caller. AI notifications and visual-only caches
+    // are outside this simulation state.
+    void ResetRecoveryMotion(SimulationState &state, RoadScene const &scene, bool reversed);
+
+    // 0x00448e60: gate, ordered search, placement, ceiling-dependent lift and
+    // motion reset. Returns whether placement occurred; every request is counted.
+    [[nodiscard]] bool RecoverSimulation(SimulationVehicle &vehicle, RoadScene const &scene,
+        SimulationContext const &context, std::span<RecoveryOccupant const> occupants);
+
+    // 0x00449960: predictive surface probes cached for the NEXT handling step.
+    // These differ from the four road-response contact points.
+    void UpdateWheelRoads(SimulationState &state, RoadScene const &scene);
+
+    // One 1/64-second world tick, in registration order. The caller advances tick
+    // and owns the shared random stream. Bodies must remain stable during callbacks.
+    // Original damage is applied here; statistics and presentation remain separate.
+    void StepSimulation(std::span<SimulationVehicle *const> vehicles, SimulationScene const &scene,
+                        SimulationContext const &context, OriginalRandom &random,
+                        SimulationCallbacks const &callbacks = {});
+}

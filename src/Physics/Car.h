@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NFS4VehiclePhysics.h"
+#include "NFS4/NFS4Simulation.h"
 #include <memory>
 #include <vector>
 
@@ -97,10 +98,14 @@ namespace OpenNFS {
         void ToggleHeadlights();
         void ApplyAbsoluteSteerAngle(float targetAngle);
         [[nodiscard]] float GetCarBodyOrientation() const;
+        [[nodiscard]] float GetSpeedKmHour() const;
 
         // Physics Engine registration
         void SetPhysicsVehicle(std::unique_ptr<btRaycastVehicle> &&vehicle);
         void SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads);
+        void SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads);
+        void PrepareNFS4Input();
+        [[nodiscard]] NFS4::SimulationVehicle *GetNFS4Simulation() const { return m_nfs4Simulation.get(); }
         [[nodiscard]] NFS3::Simulation const *GetNFS3Simulation() const { return m_nfs3Simulation.get(); }
         void BeginNFS3Tick();
         void ResolveNFS3RoadCollisions();
@@ -162,5 +167,7 @@ namespace OpenNFS {
         std::unique_ptr<btRaycastVehicle> m_vehicle{};
         std::unique_ptr<NFS4VehiclePhysics> m_nfs4VehiclePhysics{};
         std::unique_ptr<NFS3::Simulation> m_nfs3Simulation{};
+        std::shared_ptr<NFS4::RoadScene const> m_nfs4Roads;
+        std::unique_ptr<NFS4::SimulationVehicle> m_nfs4Simulation;
     };
 } // namespace OpenNFS

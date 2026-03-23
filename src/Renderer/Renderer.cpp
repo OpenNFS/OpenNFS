@@ -407,6 +407,7 @@ namespace OpenNFS {
         }
 
         auto *physics = racers[0]->vehicle->GetNFS4VehiclePhysics();
+        if (!physics) return; // Legacy adapter controls do not apply to original simulation.
         auto const &state = physics->GetState();
         auto const &perf = physics->GetPerformanceData();
         auto const &debug = physics->GetDebugData();

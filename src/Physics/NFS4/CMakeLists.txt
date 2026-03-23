@@ -1,4 +1,4 @@
-add_library(NFS4Handling STATIC NFS4Handling.cpp NFS4RigidBody.cpp NFS4RoadResponse.cpp NFS4RoadGeometry.cpp NFS4TireForces.cpp NFS4Powertrain.cpp NFS4Vehicle.cpp NFS4BodyCollision.cpp)
+add_library(NFS4Handling STATIC NFS4Handling.cpp NFS4RigidBody.cpp NFS4RoadResponse.cpp NFS4RoadGeometry.cpp NFS4TireForces.cpp NFS4Powertrain.cpp NFS4Vehicle.cpp NFS4BodyCollision.cpp NFS4Simulation.cpp NFS4Animation.cpp NFS4Scenery.cpp NFS4Recovery.cpp NFS4Damage.cpp)
 target_include_directories(NFS4Handling PRIVATE "${CMAKE_CURRENT_LIST_DIR}")
 target_compile_features(NFS4Handling PUBLIC cxx_std_20)
 set_target_properties(NFS4Handling PROPERTIES POSITION_INDEPENDENT_CODE ON)

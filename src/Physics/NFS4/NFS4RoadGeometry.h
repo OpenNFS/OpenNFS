@@ -15,6 +15,11 @@ namespace OpenNFS::NFS4 {
         Matrix3 basis{kIdentityBasis};
         float ceilingHeight{10};
         std::uint8_t leftType{}, rightType{};
+        float leftLaneWidth{}, rightLaneWidth{};
+        std::int32_t leftLaneCount{}, rightLaneCount{};
+        std::uint32_t laneMask{};
+        float leftWall{}, rightWall{};
+        float forwardRecoveryOffset{}, reverseRecoveryOffset{};
     };
     struct RoadBlock {
         Vector3 minimum{}, maximum{};

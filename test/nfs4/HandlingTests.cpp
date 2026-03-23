@@ -16,6 +16,22 @@ namespace {
 int main() {
     try {
         using namespace OpenNFS::NFS4;
+        RoadsideState roadsideState;
+        CollisionBody roadsideCar;
+        RoadsideObject breakable{{}, 128, 65535, 2};
+        roadsideCar.body.velocity = {5, 0, 0};
+        Require(roadsideState.Resolve(roadsideCar, breakable).response == RoadsideResponse::Solid,
+                "slow contact must not consume a breakable object");
+        roadsideCar.body.velocity.x = 30;
+        Require(roadsideState.Resolve(roadsideCar, breakable).response == RoadsideResponse::Broken,
+                "fast contact must consume the shared roadside state");
+        auto duplicate = breakable;
+        duplicate.position[0] = 65536;
+        Require(roadsideState.Resolve(roadsideCar, duplicate).response == RoadsideResponse::None,
+                "another block reference to the same object must see its broken state");
+        roadsideState.Reset();
+        Require(roadsideState.Resolve(roadsideCar, duplicate).response == RoadsideResponse::Broken,
+                "a new race must restore roadside objects");
         PhysicsSchedule schedule;
         std::vector<unsigned> trace;
         for (unsigned car=0;car<2;++car) {

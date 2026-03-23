@@ -3,6 +3,14 @@
 #include <algorithm>
 
 namespace OpenNFS::NFS4 {
+    void RefreshRoadFrame(RoadPreparationState &state, RoadScene const &scene) {
+        state.frame=ContactFrame(scene,state.contact);
+        auto const &a=scene.rows.at(state.contact.row).position;
+        auto const &b=scene.rows.at((state.contact.row+1)%scene.rows.size()).position;
+        float const turns=static_cast<float>(std::atan2(static_cast<double>(b.x-a.x),static_cast<double>(b.z-a.z))*.159154958);
+        state.heading=static_cast<int>(std::nearbyint(turns*1024.0f));
+    }
+
     void PrepareRoad(RoadPreparationState &state, RoadScene const &scene, Vector3 const &position,
                      bool active, bool weatherEnabled, int trackWeather) {
         if (!active) return;
@@ -18,13 +26,7 @@ namespace OpenNFS::NFS4 {
         unsigned const surface=flags()&31u;
         if (found && state.contact.polygon>=0 && surface!=0 && surface!=14 && state.contact.outsideSide==0)
             state.lastRoadPosition=position;
-        if (state.contact.polygonChanged) {
-            state.frame=ContactFrame(scene,state.contact);
-            auto const &a=scene.rows.at(state.contact.row).position;
-            auto const &b=scene.rows.at((state.contact.row+1)%scene.rows.size()).position;
-            float const turns=static_cast<float>(std::atan2(static_cast<double>(b.x-a.x),static_cast<double>(b.z-a.z))*.159154958);
-            state.heading=static_cast<int>(std::nearbyint(turns*1024.0f));
-        }
+        if (state.contact.polygonChanged) RefreshRoadFrame(state,scene);
         state.surfaceFlags=flags(); state.surface=state.surfaceFlags&31u;
     }
     void StepRoad(RoadBodyState &body, RoadStepState &state, RoadStepParameters const &parameters,
@@ -64,7 +66,7 @@ namespace OpenNFS::NFS4 {
         if (state.landing.airborneTicks == 0 &&
             (!IsBodySupported(body,scene,contact,parameters.landing.supportAssist) || normal.y < kMinimumSupportedRoadNormal))
             ++state.landing.airborneTicks;
-        body.planarSpeed = std::sqrt(body.velocity.x*body.velocity.x + body.velocity.z*body.velocity.z);
+        body.planarSpeed = ClassicPhysics::OriginalPlanarMagnitude(body.velocity.x,body.velocity.z);
         if (state.landing.airborneTicks != 0) {
             body.velocity.y += parameters.reducedGravity ? kReducedGravityPerRoadStep : kGravityPerRoadStep;
         } else if (!parameters.gravityDisabled) {

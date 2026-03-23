@@ -18,6 +18,8 @@ namespace OpenNFS {
         explicit Entity(LibOpenNFS::TrackEntity &track_entity);
         ~Entity() override = default;
         void Update(); // Update Entity position based on Physics engine
+        void SetAnimatedPose(glm::vec3 const &position, glm::mat3 const &basis);
+        void UpdateMatrices() override;
         [[nodiscard]] AABB GetAABB() const override;
         [[nodiscard]] glm::vec3 GetDebugColour() const;
         [[nodiscard]] LibOpenNFS::BaseLight *AsLight() const;
@@ -35,6 +37,9 @@ namespace OpenNFS {
         std::unique_ptr<btCollisionShape> m_collisionShape;
         std::unique_ptr<btDefaultMotionState> m_motionState;
         AABB m_boundingBox{};
+        glm::vec3 m_localMinimum{}, m_localMaximum{};
+        bool m_externalAnimation{};
+        glm::mat3 m_animationBasis{1.0f};
         // Reference to the underlying track entity (which may be a BaseLight/TrackLight)
         LibOpenNFS::TrackEntity *trackEntity{nullptr};
 

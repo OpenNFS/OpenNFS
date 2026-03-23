@@ -113,7 +113,7 @@ namespace OpenNFS {
     }
 
     void RacerAgent::_UsePrimitiveAI() {
-        auto const speed{vehicle->GetVehicle()->getCurrentSpeedKmHour()};
+        auto const speed{vehicle->GetSpeedKmHour()};
 
         // State-based behavior
         switch (m_state) {
@@ -179,7 +179,7 @@ namespace OpenNFS {
                                                  vehicle->rangefinderInfo.rangefinders[RayDirection::FORWARD_LEFT_RAY],
                                                  vehicle->rangefinderInfo.rangefinders[RayDirection::FORWARD_RIGHT_RAY]})};
         // Feed car speed into network so NN can regulate speed
-        float const carSpeed{vehicle->GetVehicle()->getCurrentSpeedKmHour()};
+        float const carSpeed{vehicle->GetSpeedKmHour()};
 
         // All inputs roughly between 0 and 5. Speed/10 to bring it into line.
         // -90, -60, -30, maxForwardDistance {-10, 0, 10}, 30, 60, 90, currentSpeed/10.f

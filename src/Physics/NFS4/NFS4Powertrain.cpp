@@ -4,6 +4,37 @@
 #include <algorithm>
 
 namespace OpenNFS::NFS4 {
+    PowertrainCalibration CalibratePowertrain(int gearCount, int redlineRPM, float mass,
+        float maximumSpeed, std::array<float,8> const &rpmPerSpeed,
+        std::array<float,8> const &efficiency, TorqueCurve const &torque,
+        bool tuningEnabled, float aerodynamicTune) {
+        if (gearCount<1 || gearCount>8 || redlineRPM<=0 || !(mass>0) || !(maximumSpeed>0))
+            throw std::invalid_argument("Invalid NFS4 powertrain calibration");
+        constexpr float kZeroRatioSpeedPerRPM=.01f;
+        constexpr float kTorqueScale=.1f;
+        constexpr float kTunedDragDivisor=1.0f/3.0f;
+        constexpr float kUntunedDragMultiplier=1.5f;
+        constexpr float kSpeedCubedScale=.3675715923309326f;
+        constexpr float kDragScale=.98f;
+        PowertrainCalibration result;
+        for (int gear=0; gear<gearCount; ++gear) {
+            result.speedPerRPM[gear]=rpmPerSpeed[gear]==0 ? kZeroRatioSpeedPerRPM : 1.0f/rpmPerSpeed[gear];
+            result.torqueMultiplier[gear]=((rpmPerSpeed[gear]/mass)*kTorqueScale)*efficiency[gear];
+            result.inverseRedlineSpeed[gear]=1.0f/(float(redlineRPM)*result.speedPerRPM[gear]);
+        }
+        int const topGear=gearCount-1;
+        float const topGearRPM=std::nearbyint(maximumSpeed*rpmPerSpeed[topGear]);
+        if (!std::isfinite(topGearRPM) || topGearRPM<0 || topGearRPM>=float(torque.size()*500))
+            throw std::invalid_argument("NFS4 maximum speed falls outside the torque curve");
+        int const torqueIndex=static_cast<int>(topGearRPM)/500;
+        if (torqueIndex<0 || torqueIndex>=int(torque.size()) || efficiency[topGear]==0)
+            throw std::invalid_argument("NFS4 maximum speed falls outside the torque curve");
+        float drag=(torque[torqueIndex]*result.torqueMultiplier[topGear])/efficiency[topGear];
+        drag=tuningEnabled ? drag/((aerodynamicTune+1.0f)*kTunedDragDivisor) : drag*kUntunedDragMultiplier;
+        drag=drag/(((maximumSpeed*kSpeedCubedScale)*maximumSpeed)*maximumSpeed);
+        result.dragCoefficient=drag*kDragScale;
+        return result;
+    }
     namespace {
         constexpr int kFreeRevRise = 250;
         constexpr int kFreeRevDecay = 150;
@@ -140,7 +171,7 @@ namespace OpenNFS::NFS4 {
             else if (s.gears.shiftTicks==0) {
                 if (s.rpm>=targetRPM) s.rpm=std::max(std::max(targetRPM,s.rpm-kFreeRevDecay),p.idleRPM);
             } else if (!s.gears.downshift) {
-                int rise=p.vehicleType==8 ? 25 : p.gears.shiftDelay<5 ? 75 : 50;
+                int rise=p.spoilerFunctionType==8 ? 25 : p.gears.shiftDelay<5 ? 75 : 50;
                 if (overrev) rise*=2;
                 s.rpm=std::max(s.rpm+rise,p.idleRPM);
             } else {

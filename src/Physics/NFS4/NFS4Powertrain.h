@@ -4,6 +4,16 @@
 #include "NFS4Handling.h"
 
 namespace OpenNFS::NFS4 {
+    struct PowertrainCalibration {
+        std::array<float,8> speedPerRPM{}, torqueMultiplier{}, inverseRedlineSpeed{};
+        float dragCoefficient{};
+    };
+    // Derived portion of 0x004fcad0, after transmission selection and CARP tuning.
+    // gearCount includes reverse and neutral. Inputs must already contain any tuning changes.
+    [[nodiscard]] PowertrainCalibration CalibratePowertrain(int gearCount, int redlineRPM, float mass,
+        float maximumSpeed, std::array<float,8> const &rpmPerSpeed,
+        std::array<float,8> const &efficiency, TorqueCurve const &torque,
+        bool tuningEnabled, float aerodynamicTune);
     struct DirectionInputState {
         std::uint8_t throttleRequest{}, brakeRequest{}, requestedGear{}, gear{};
         std::uint8_t throttleInput{}, brakeInput{};
@@ -52,7 +62,7 @@ namespace OpenNFS::NFS4 {
         TorqueCurve torque{};
         std::array<float,8> torqueMultiplier{};
         std::array<int,8> shiftRPM{}, brakingShiftRPM{};
-        int idleRPM{}, vehicleType{}, raceMode{};
+        int idleRPM{}, spoilerFunctionType{}, raceMode{};
         bool automatic{}, tuningEnabled{}, airborne{}, stopped{}, damageAllowed{}, suppressOverrunDamage{};
         unsigned requestedGear{}, throttleInput{}, brakeInput{};
         int weather{}, accelerationMode{};

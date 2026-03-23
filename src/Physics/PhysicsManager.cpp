@@ -5,6 +5,8 @@
 #include "CollisionMasks.h"
 #include "NFS3/NFS3TrackAdapter.h"
 #include "NFS3/NFS3Simulation.h"
+#include "NFS4/NFS4TrackAdapter.h"
+#include <cctype>
 
 namespace OpenNFS {
     WorldRay ScreenPosToWorldRay(float mouseX, float mouseY, uint32_t screenWidth, uint32_t screenHeight, glm::mat4 ViewMatrix,
@@ -66,8 +68,44 @@ namespace OpenNFS {
         }
     }
 
+    void PhysicsManager::UpdateNFS4SceneryModels() {
+        auto const objects = m_nfs4Scenery.Objects();
+        for (std::size_t index = 0; index < objects.size(); ++index) {
+            auto const &object = objects[index];
+            auto const &entity = m_nfs4AnimatedEntities[index];
+            // Meshes already reflect local X. Reflect world X as well: S*R*S.
+            glm::mat3 basis;
+            for (unsigned column = 0; column < 3; ++column)
+                for (unsigned row = 0; row < 3; ++row)
+                    basis[column][row] = object.basis[column * 3 + row] * ((column == 0) != (row == 0) ? -1.0f : 1.0f);
+            entity->SetAnimatedPose({-object.position.x, object.position.y, object.position.z}, basis);
+            m_track->cullTree.updateObject(entity);
+        }
+    }
+
     void PhysicsManager::StepSimulation(float const dt, std::vector<uint32_t> const &racerResidentTrackblockIDs) {
-        if (m_nfs3Roads) {
+        if (m_nfs4Roads) {
+            m_nfs4Accumulator += std::max(0.0f, dt);
+            constexpr float tick = NFS4::kPositionStepSeconds;
+            std::vector<NFS4::SimulationVehicle *> vehicles;
+            for (auto const &car : m_activeVehicles)
+                if (car->GetNFS4Simulation()) vehicles.push_back(car->GetNFS4Simulation());
+            while (m_nfs4Accumulator >= tick) {
+                for (auto const &car : m_activeVehicles)
+                    if (car->GetNFS4Simulation()) car->PrepareNFS4Input();
+                NFS4::SimulationScene const scene{*m_nfs4Roads, m_nfs4Scenery.Objects(), m_nfs4RoadsideObjects,
+                    [this](NFS4::CollisionBody const &body, NFS4::RoadsideObject const &object) {
+                        return m_nfs4RoadsideState.Resolve(body, object).response;
+                    }};
+                NFS4::StepSimulation(vehicles, scene, m_nfs4Context, m_nfs4Random);
+                m_nfs4Scenery.Advance(static_cast<int>(m_nfs4Context.tick));
+                for (auto const &car : m_activeVehicles) car->Update(m_pDynamicsWorld.get(), tick);
+                m_pDynamicsWorld->stepSimulation(tick, 0);
+                ++m_nfs4Context.tick;
+                m_nfs4Accumulator -= tick;
+            }
+            UpdateNFS4SceneryModels();
+        } else if (m_nfs3Roads) {
             m_nfs3Accumulator += std::max(0.0f, dt);
             constexpr float tick = NFS3::kPositionStepSeconds;
             while (m_nfs3Accumulator >= tick) {
@@ -132,6 +170,31 @@ namespace OpenNFS {
     }
 
     void PhysicsManager::RegisterVehicle(std::shared_ptr<Car> const &car) {
+        if (car->physicsModel == PhysicsModel::NFS4_PC) {
+            if (!m_track->nfs4Collision) throw std::invalid_argument("NFS4 physics requires an NFS4 PC track");
+            if (!m_nfs4Roads) {
+                m_nfs4Roads = std::make_shared<NFS4::RoadScene>(NFS4::RoadsFromTrack(*m_track->nfs4Collision));
+                m_nfs4RoadsideObjects = NFS4::RoadsideObjectsFromTrack(*m_track->nfs4Collision);
+                m_nfs4RoadsideState.Reset();
+                // Original track selection 3 is Park (Kindiak Park). Other
+                // tracks animate these objects but disable their box collision.
+                std::string trackName = m_track->name;
+                std::ranges::transform(trackName, trackName.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+                m_nfs4Scenery = NFS4::AnimatedScenery(NFS4::AnimationsFromTrack(*m_track->nfs4Collision, trackName == "park"));
+                for (auto const &animation : m_track->nfs4Collision->animatedObjects) {
+                    auto const entity = std::ranges::find_if(m_track->globalEntities, [&](auto const &candidate) {
+                        return candidate->Type() == LibOpenNFS::EntityType::GLOBAL && candidate->ID() == animation.entityIndex;
+                    });
+                    if (entity == m_track->globalEntities.end()) throw std::runtime_error("Missing NFS4 animated scenery entity");
+                    m_nfs4AnimatedEntities.push_back(*entity);
+                }
+                UpdateNFS4SceneryModels();
+            }
+            car->SetNFS4Roads(m_nfs4Roads);
+            auto &collision = car->GetNFS4Simulation()->state.collision;
+            collision.id = static_cast<std::uint32_t>(m_activeVehicles.size() + 1);
+            collision.playerIndex = static_cast<std::uint32_t>(m_activeVehicles.size());
+        }
         if (car->physicsModel == PhysicsModel::NFS3_PC) {
             if (!m_track->nfs3Collision) throw std::invalid_argument("NFS3 physics requires an NFS3 PC track");
             if (!m_nfs3Roads) m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->nfs3Collision));
@@ -149,7 +212,7 @@ namespace OpenNFS {
         m_pDynamicsWorld->getBroadphase()->getOverlappingPairCache()->cleanProxyFromPairs(car->GetVehicleRigidBody()->getBroadphaseHandle(),
                                                                                           m_pDynamicsWorld->getDispatcher());
         m_pDynamicsWorld->addRigidBody(car->GetVehicleRigidBody(), COL_CAR, COL_TRACK | COL_RAY | COL_DYNAMIC_TRACK | COL_CAR);
-        if (car->physicsModel != PhysicsModel::NFS3_PC) m_pDynamicsWorld->addVehicle(car->GetVehicle());
+        if (car->physicsModel == PhysicsModel::BULLET) m_pDynamicsWorld->addVehicle(car->GetVehicle());
 
         // Wire up the wheels
         float const wheelRadius{car->assetData.physicsData.wheelRadius};

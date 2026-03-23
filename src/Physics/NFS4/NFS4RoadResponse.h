@@ -19,6 +19,7 @@ namespace OpenNFS::NFS4 {
     // 0x004f4310: weather is evaluated against the previous contact before query.
     void PrepareRoad(RoadPreparationState &state, RoadScene const &scene, Vector3 const &position,
                      bool active, bool weatherEnabled, int trackWeather);
+    void RefreshRoadFrame(RoadPreparationState &state, RoadScene const &scene); // 0x004f3d60, active body
     // 0x004f4c00. playerVehicle is the original vehicle && flags&4 gate.
     [[nodiscard]] Matrix3 HandlingFrame(Matrix3 const &bodyBasis, Vector3 const &roadNormal,
                                         float alignment, bool playerVehicle);

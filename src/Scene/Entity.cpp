@@ -77,6 +77,8 @@ namespace OpenNFS {
         case LibOpenNFS::EntityType::ROAD:
         case LibOpenNFS::EntityType::GLOBAL: {
             auto [minVertex, maxVertex] = Utils::GenDimensions(m_vertices);
+            m_localMinimum = minVertex;
+            m_localMaximum = maxVertex;
             m_boundingBox = AABB(minVertex, maxVertex, trackEntity->geometry.initialPosition);
             return;
         }
@@ -94,6 +96,7 @@ namespace OpenNFS {
     }
 
     void Entity::Update() {
+        if (m_externalAnimation) return;
         // We don't want to update Entities that aren't dynamic
         if (!trackEntity->dynamic && trackEntity->animKeyframes.empty()) {
             return;
@@ -134,6 +137,33 @@ namespace OpenNFS {
         }
 
         UpdateMatrices();
+    }
+
+    void Entity::SetAnimatedPose(glm::vec3 const &newPosition, glm::mat3 const &basis) {
+        m_externalAnimation = true;
+        position = newPosition;
+        m_animationBasis = basis;
+        UpdateMatrices();
+        // Rotate all eight local bounds corners. Animation matrices need not be
+        // orthonormal, so retaining only position or quaternion is insufficient.
+        glm::vec3 minimum = position + basis * m_localMinimum, maximum = minimum;
+        for (unsigned corner = 0; corner < 8; ++corner) {
+            glm::vec3 const local{corner & 1 ? m_localMaximum.x : m_localMinimum.x,
+                                  corner & 2 ? m_localMaximum.y : m_localMinimum.y,
+                                  corner & 4 ? m_localMaximum.z : m_localMinimum.z};
+            auto const world = position + basis * local;
+            minimum = glm::min(minimum, world);
+            maximum = glm::max(maximum, world);
+        }
+        m_boundingBox = AABB(minimum, maximum, glm::vec3(0));
+    }
+
+    void Entity::UpdateMatrices() {
+        GLTrackModel::UpdateMatrices();
+        if (m_externalAnimation) {
+            RotationMatrix = glm::mat4(m_animationBasis);
+            ModelMatrix = TranslationMatrix * RotationMatrix;
+        }
     }
 
     AABB Entity::GetAABB() const {

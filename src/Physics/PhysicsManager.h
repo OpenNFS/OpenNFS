@@ -13,6 +13,7 @@
 #include "../Renderer/BulletDebugDrawer.h"
 #include "../Scene/Track.h"
 #include "Car.h"
+#include "NFS4/NFS4Scenery.h"
 
 namespace OpenNFS {
     struct WorldRay {
@@ -37,6 +38,15 @@ namespace OpenNFS {
         std::vector<std::shared_ptr<Car>> m_activeVehicles;
         std::shared_ptr<std::vector<NFS3::RoadRow> const> m_nfs3Roads;
         double m_nfs3Accumulator{};
+        std::shared_ptr<NFS4::RoadScene const> m_nfs4Roads;
+        double m_nfs4Accumulator{};
+        NFS4::SimulationContext m_nfs4Context;
+        NFS4::OriginalRandom m_nfs4Random;
+        std::vector<std::vector<NFS4::RoadsideObject>> m_nfs4RoadsideObjects;
+        NFS4::RoadsideState m_nfs4RoadsideState;
+        NFS4::AnimatedScenery m_nfs4Scenery;
+        std::vector<std::shared_ptr<Entity>> m_nfs4AnimatedEntities;
+        void UpdateNFS4SceneryModels();
 
         std::unique_ptr<btBroadphaseInterface> m_pBroadphase;
         std::unique_ptr<btDefaultCollisionConfiguration> m_pCollisionConfiguration;

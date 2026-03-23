@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include <bit>
+#include <stdexcept>
 
 namespace OpenNFS::NFS4 {
     namespace {
@@ -19,6 +20,28 @@ namespace OpenNFS::NFS4 {
             return BodyCollisionEnergy(b.body.velocity,b.body.angularVelocity,b.body.mass,b.body.inertia);
         }
     }
+    CollisionBody PrepareCollisionBody(float mass,Vector3 const &half,unsigned shape,float response) {
+        if (shape>3) throw std::invalid_argument("Invalid High Stakes collision body shape");
+        CollisionBody result;
+        auto &body=result.body;
+        body.mass=mass==0 ? 1000.0f : mass;
+        body.inverseMass=1.0f/body.mass;
+        body.half=half; body.shape=shape; body.bodyResponse=response;
+        result.radius=std::sqrt(Dot(half,half));
+        float const x=half.x*half.x*4.0f,y=half.y*half.y*4.0f,z=half.z*half.z*4.0f;
+        if (shape==2) {
+            constexpr float kShapeTwoInertiaScale=.0125f,kShapeTwoYawScale=.05f;
+            float const scale=body.mass*kShapeTwoInertiaScale;
+            body.inertia={(y*8.0f+z*4.0f)*scale,(x+z)*(body.mass*kShapeTwoYawScale),
+                          (y*8.0f+x*4.0f)*scale};
+        } else {
+            constexpr double kBoxInertiaFactor=.0833333;
+            float const scale=ClassicPhysics::MultiplyOriginalConstant(body.mass,kBoxInertiaFactor);
+            body.inertia={(y+z)*scale,(x+z)*scale,(x+y)*scale};
+        }
+        return result;
+    }
+
     BodyContactKind FindBodyPairContact(RoadBodyState const &first,RoadBodyState const &second,
                                        BodyPairProjection const &projection,BodyPairContact &contact) {
         // Face centers first, followed by the original edge/corner order. The
@@ -214,7 +237,6 @@ namespace OpenNFS::NFS4 {
 
     void ResolveTrackObjects(CollisionBody &body,std::span<TrackCollisionObject const> objects,BodyPairContact &contact) {
         constexpr float kSceneryResponse=.87f;
-        constexpr double kBoxInertiaFactor=.0833333;
         for (auto const &object:objects) {
             if (!object.active || !object.collidable) continue;
             Vector3 const center{object.position.x+object.basis[3]*object.half.y,
@@ -223,17 +245,9 @@ namespace OpenNFS::NFS4 {
             auto const delta=Subtract(body.body.position,center);
             float const radius=std::sqrt(Dot(object.half,object.half))+body.radius;
             if (std::sqrt(Dot(delta,delta))>=radius) continue;
-            CollisionBody scenery;
+            auto scenery=PrepareCollisionBody(body.body.mass,object.half,0,kSceneryResponse);
             scenery.disabled=true;
-            auto &box=scenery.body;
-            box.position=center; box.basis=object.basis; box.half=object.half; box.velocity=object.velocity;
-            box.mass=body.body.mass==0 ? 1000.0f : body.body.mass;
-            box.inverseMass=1.0f/box.mass; box.bodyResponse=kSceneryResponse;
-            float const massFactor=ClassicPhysics::MultiplyOriginalConstant(box.mass,kBoxInertiaFactor);
-            float const x=box.half.x*box.half.x*4.0f;
-            float const y=box.half.y*box.half.y*4.0f;
-            float const z=box.half.z*box.half.z*4.0f;
-            box.inertia={(y+z)*massFactor,(x+z)*massFactor,(x+y)*massFactor};
+            scenery.body.position=center; scenery.body.basis=object.basis; scenery.body.velocity=object.velocity;
             (void)ResolveBodyPair(body,scenery,contact);
             // The temporary body's address must not survive in the event record,
             // even when the broad-phase candidate produced no narrow-phase hit.
@@ -312,6 +326,8 @@ namespace OpenNFS::NFS4 {
     }
 
     bool ResolveWalls(CollisionBody &body,RoadScene const &scene,RoadContact const &contact) {
+        // The original dispatcher cannot reach this callback after a failed
+        // road query: its surface flags become 1, clearing the wall bit (0x80).
         if (contact.polygon<0) return false;
         auto &b=body.body;
         auto const &polygon=scene.blocks.at(contact.block).polygons.at(contact.polygon);

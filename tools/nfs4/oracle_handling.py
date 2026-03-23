@@ -2,6 +2,7 @@
 import argparse
 import ctypes as c
 import json
+import math
 from pathlib import Path
 import random
 import struct
@@ -48,6 +49,15 @@ def main():
         expected = original.call(0x4FDAC0, edx=rpm)
         actual = cpp.torque(curve, rpm, damage, mode)
         check("torque", expected, actual, [rpm, damage, mode])
+    # x87 PC=24 still has an extended exponent. Cover squared velocities that
+    # underflow/overflow binary32 even though the final magnitude is finite.
+    for case in range(10000):
+        exponent=rng.randrange(-149,127)
+        x=f32(math.ldexp(rng.uniform(-1,1),exponent))
+        z=f32(math.ldexp(rng.uniform(-1,1),exponent))
+        original.put(CAR+0x434,'f',x); original.put(CAR+0x43c,'f',z)
+        original.call(0x501800,floating=False)
+        check('planar_extended_exponent',original.get(CAR+0x4f4),cpp.planar(x,z),[x,z])
     boundaries = [-5.000001, -5., -2., -1., -0., 0., 1., 2., 5., 5.000001]
     for case in range(5000):
         x, z = f32(rng.uniform(-100, 100)), f32(boundaries[case] if case < len(boundaries) else rng.uniform(-120, 120))

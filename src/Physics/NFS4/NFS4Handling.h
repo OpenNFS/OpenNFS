@@ -4,11 +4,14 @@
 #include "../Shared/BodyTypes.h"
 
 namespace OpenNFS::NFS4 {
+    // 0x00500750 / 0x00500860. Restricted race modes force tire tuning to one.
+    [[nodiscard]] float TireGripLoss(float tireTune, int weather, bool tuningEnabled);
+    [[nodiscard]] float MaximumTireSlip(float tireTune, bool tuningEnabled);
     struct MotionCorrectionParameters {
         unsigned gear{}, throttleInput{}, brakeInput{};
         int steering{};
         bool airborne{};
-        float throttle{}, brake{}, forwardVelocity{}, slip{}, wheelbase{}, forwardGravity{};
+        float throttle{}, brake{}, forwardVelocity{}, slip{}, turningCircleRadius{}, forwardGravity{};
     };
     void StopAtFullLock(ClassicPhysics::Vector3 &velocity, MotionCorrectionParameters const &parameters); // 0x005027c0
     void DampCoasting(ClassicPhysics::Vector3 &velocity, ClassicPhysics::Vector3 &angularVelocity,
@@ -47,6 +50,6 @@ namespace OpenNFS::NFS4 {
     [[nodiscard]] float SurfaceGrip(unsigned surface);
     [[nodiscard]] RoadGrip CalculateRoadGrip(RoadGripParameters const &parameters); // 0x004ff6b0
     // 0x005026d0. The caller also clears its vertical acceleration component.
-    [[nodiscard]] float LongitudinalAcceleration(float force, float mass, float gearingTune,
+    [[nodiscard]] float LongitudinalAcceleration(float force, float lateralGripMultiplier, float gearingTune,
                                                 unsigned gear, int weather, bool tuningEnabled);
 }

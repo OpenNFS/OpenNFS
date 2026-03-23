@@ -7,6 +7,19 @@
 #include <cmath>
 
 namespace OpenNFS::NFS4 {
+    float TireGripLoss(float tireTune, int weather, bool tuningEnabled) {
+        if (!tuningEnabled) tireTune = 1;
+        constexpr float kTuningOffset = -.8f;
+        float const adjusted = tireTune + kTuningOffset;
+        if (weather == 2) return (1.0f / std::max(12.0f - adjusted * 24.0f, 4.0f)) * 3.0f;
+        if (weather == 1) return (1.0f / std::max(16.0f - adjusted * 32.0f, 6.0f)) * 3.0f;
+        return 1.0f / std::max(28.0f - adjusted * 40.0f, 16.0f);
+    }
+
+    float MaximumTireSlip(float tireTune, bool tuningEnabled) {
+        if (!tuningEnabled) tireTune = 1;
+        return 12.0f - tireTune * 4.0f;
+    }
     namespace {
         bool FullLockStop(MotionCorrectionParameters const &p) {
             return p.throttle>=.5f && p.brake>=.75f && std::abs(static_cast<float>(p.steering))>64 && std::abs(p.forwardVelocity)<=5;
@@ -38,16 +51,16 @@ namespace OpenNFS::NFS4 {
         bool const sideways=lateral>forward;
         if (sideways && std::sqrt((local.x*local.x+local.y*local.y)+local.z*local.z)>=2) return;
         constexpr float kRadiansPerTurn=6.2831854820251465f;
-        float const rotationalSpeed=((std::abs(yaw)*kRadiansPerTurn)*p.wheelbase)*.5f;
+        float const rotationalSpeed=((std::abs(yaw)*kRadiansPerTurn)*p.turningCircleRadius)*.5f;
         if (rotationalSpeed>forward && rotationalSpeed>lateral)
             yaw*=std::min(std::abs(local.z/rotationalSpeed),.98f);
         else if (sideways) yaw*=std::abs(p.slip)>=.2f ? .95f : .9f;
         else yaw*=std::abs(p.slip)<.2f ? .95f : .99f;
         if (sideways) ScaleMotion(velocity,forward<5 ? .7f : .8f);
     }
-    float LongitudinalAcceleration(float force, float mass, float gearingTune,
+    float LongitudinalAcceleration(float force, float lateralGripMultiplier, float gearingTune,
                                    unsigned gear, int weather, bool tuningEnabled) {
-        float acceleration=force/mass;
+        float acceleration=force/lateralGripMultiplier;
         if (weather!=1 && weather!=2 && tuningEnabled) {
             if (gearingTune>1.0f && gear<=3)
                 acceleration=(gearingTune*.1f+1.0f)*acceleration;
@@ -153,7 +166,7 @@ namespace OpenNFS::NFS4 {
     float SlipRatio(float lateral, float forward) { return Physics::SlipRatio(lateral, forward); }
     float SignedPlanarSpeed(float lateral, float forward) {
         // 0x00501800 uses Euclidean speed, unlike NFS3's piecewise approximation.
-        float const speed = std::sqrt(lateral * lateral + forward * forward);
+        float const speed = ClassicPhysics::OriginalPlanarMagnitude(lateral,forward);
         return forward < 0 ? -speed : speed;
     }
     float DampLateralVelocity(float velocity) { return Physics::DampLateralVelocity(velocity); }

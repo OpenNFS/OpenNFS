@@ -29,7 +29,7 @@ namespace OpenNFS::NFS4 {
             wheel.longitudinalDemand=std::min(wheel.longitudinalDemand,wheel.forwardVelocity);
             braking=true;
         }
-        wheel.longitudinalDemand*=p.mass;
+        wheel.longitudinalDemand*=p.lateralGripMultiplier;
         if (!p.handbrake) state.handbrakeTicks=0;
         else state.handbrakeTicks=std::min(state.handbrakeTicks+(p.weather==1 ? 3 : p.weather==2 ? 4 : 1),384);
         bool const locked=p.handbrake && (!wheel.front || (braking && std::abs(wheel.longitudinalDemand)>wheel.gripLimit));
@@ -52,10 +52,10 @@ namespace OpenNFS::NFS4 {
         if ((std::abs(p.throttle)<.02f && speed<13.4f && std::abs(static_cast<float>(p.steering))>=127) ||
             (std::abs(p.throttle)<.015f && speed<13.4f)) lateralLimit*=.25f;
         lateral=std::clamp(wheel.lateralVelocity,-lateralLimit,lateralLimit);
-        if (!wheel.front) lateral=(lateral*1.4f)/p.lateralGripFactor;
+        if (!wheel.front) lateral=(lateral*1.4f)/p.understeerGradient;
         else {
             if (p.handbrake && speed<.5f) lateral=0;
-            lateral=p.lateralGripFactor*(lateral*.8f);
+            lateral=p.understeerGradient*(lateral*.8f);
         }
         wheel.lateralForce=lateral; wheel.verticalForce=0; wheel.longitudinalForce=wheel.longitudinalDemand;
         LimitTireForce(wheel,p);

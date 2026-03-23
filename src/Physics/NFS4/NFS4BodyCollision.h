@@ -3,6 +3,7 @@
 #include <vector>
 #include <span>
 #include <functional>
+#include <bitset>
 
 namespace OpenNFS::NFS4 {
     struct CollisionBody {
@@ -14,6 +15,8 @@ namespace OpenNFS::NFS4 {
         bool vehicle{};
         std::uint32_t playerIndex{};
     };
+    // Physical fields from 0x004f4a20. Shape is the original body-shape code (0..3).
+    [[nodiscard]] CollisionBody PrepareCollisionBody(float mass, Vector3 const &half, unsigned shape, float response);
     // 0x0045b4c0. The overlap solver supplies the shared world-space contact.
     void ResolveBodyPairImpulse(CollisionBody &first, CollisionBody &second, Vector3 const &contact);
     // 0x0045c790. One fixed-distance separation step; the overlap solver repeats it.
@@ -87,6 +90,21 @@ namespace OpenNFS::NFS4 {
     // if the presentation system cannot allocate an animation slot.
     [[nodiscard]] RoadsideInteraction SelectRoadsideResponse(Vector3 const &velocity, unsigned objectFlags,
                                                              bool aiVehicle, bool &broken);
+
+    // Race-owned physical state, shared across duplicate block references and
+    // vehicles. Animation allocation is a separate consumer of breakAnimation.
+    class RoadsideState {
+      public:
+        void Reset() { m_broken.reset(); }
+        [[nodiscard]] RoadsideInteraction Resolve(CollisionBody const &body, RoadsideObject const &object, bool aiVehicle = false) {
+            bool broken = m_broken[object.stateIndex];
+            auto const interaction = SelectRoadsideResponse(body.body.velocity, object.flags, aiVehicle, broken);
+            m_broken[object.stateIndex] = broken;
+            return interaction;
+        }
+      private:
+        std::bitset<65536> m_broken; // Original unsigned 16-bit global object index.
+    };
 
     // 0x0045cf20 physical wall response. Vehicle-specific AI/effects notifications
     // belong to the caller and are emitted only when this returns true.

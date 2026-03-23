@@ -17,7 +17,7 @@ namespace OpenNFS::NFS4 {
         float surfaceGrip{}, throttle{};
         bool handbrake{}, antiLockBrakes{};
         int steering{};
-        float mass{}, minimumSteeringAcceleration{}, lateralGripFactor{1}, planarSpeed{};
+        float lateralGripMultiplier{}, minimumSteeringAcceleration{}, understeerGradient{1}, planarSpeed{};
     };
     struct TireState {
         float frontSlip{}, rearSlip{};
