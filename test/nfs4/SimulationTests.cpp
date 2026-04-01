@@ -2,6 +2,7 @@
 #include "../../src/Physics/NFS4/NFS4Scenery.h"
 #include "../../src/Physics/NFS4/NFS4Recovery.h"
 #include "../../src/Physics/NFS4/NFS4Damage.h"
+#include "../../src/Physics/NFS4/NFS4AIDriving.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -172,6 +173,51 @@ int main() {
         for (; context.tick < 384; ++context.tick) StepSimulation(cars, scene, context, random);
         Require(std::abs(car.state.collision.body.velocity.z) < accelerated.velocity.z * .5f,
                 "braking must decelerate the same persistent body");
+
+        auto aiCar = TestVehicle(road, {0,.5f,0});
+        auto fallbackCar = TestVehicle(road, {40,.5f,0});
+        aiCar.parameters.road.playerVehicle = false;
+        fallbackCar.command = {255,0,2,0,false};
+        std::array<SimulationVehicle *,2> mixedCars{&aiCar,&fallbackCar};
+        SimulationContext aiContext;
+        SimulationCallbacks aiCallbacks;
+        AILaunchRandom aiRandom{1,257};
+        unsigned driverCalls=0, handlingCalls=0;
+        aiCallbacks.driver = [&](SimulationVehicle const &vehicle, SimulationContext const &) {
+            ++driverCalls;
+            return vehicle.command;
+        };
+        aiCallbacks.handling = [&](SimulationVehicle const &vehicle, RoadScene const &aiRoad,
+                                   SimulationContext const &tick, VehicleHandlingState &handling) {
+            if (&vehicle != &aiCar) return false;
+            ++handlingCalls;
+            Require(driverCalls==handlingCalls*2,"all driver decisions must precede AI handling");
+            auto const &body=vehicle.state.collision.body;
+            Require(handling.input.velocity.z==body.velocity.z,"custom handling receives the road-updated body velocity");
+            auto const &frame=vehicle.state.preparedRoad.frame.basis;
+            AIHandlingPreparation preparation;
+            preparation.raceRunning=tick.raceRunning;
+            preparation.airborne=vehicle.state.road.landing.airborneTicks!=0;
+            preparation.roadAlignment=body.normalInBody.y;
+            preparation.clearance=body.clearance; preparation.idleRPM=800;
+            if (PrepareAIHandling(handling,preparation,body.basis,frame)!=AIHandlingDispatch::Local) return true;
+            AIRecoveryParameters forces;
+            forces.driving.acceleration.accelerationBySpeed.fill(10);
+            forces.driving.acceleration.maximumSpeed=90;
+            forces.driving.acceleration.roadSpeed=std::abs(handling.localVelocity.z);
+            forces.driving.acceleration.raceMode=1;
+            forces.driving.desiredSpeed=40;
+            forces.driving.signedRoadSpeed=handling.localVelocity.z;
+            forces.driving.planarSpeed=body.planarSpeed;
+            forces.driving.brakeStrength=20;
+            (void)StepAIDriving(handling,forces,{},aiRoad.rows.at(vehicle.state.preparedRoad.contact.row),body.basis,frame,aiRandom);
+            return true;
+        };
+        for (;aiContext.tick<256;++aiContext.tick) StepSimulation(mixedCars,scene,aiContext,random,aiCallbacks);
+        Require(handlingCalls==128 && driverCalls==256,"AI handling follows the 32 Hz priority within the 64 Hz simulation");
+        Require(aiCar.state.collision.body.position.z>5 && aiCar.state.collision.body.velocity.z>2,
+                "original AI forces must move the persistent simulation body without player throttle");
+        Require(fallbackCar.state.collision.body.position.z>5,"declined custom handling must retain player physics for other vehicles");
 
         // Keep this baseline settling test undamaged. A hard landing now
         // changes suspension response; damage is exercised separately below.

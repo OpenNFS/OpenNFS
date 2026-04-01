@@ -65,12 +65,20 @@ namespace OpenNFS::NFS4 {
     };
 
     struct SimulationCallbacks {
-        // Called at the original driver-control priority. A human input source,
-        // original AI or a replacement controller can provide the same command.
+        // Called at the original driver-control priority. Human input or a
+        // controller can supply player-style requests; original AI can update
+        // its own persistent policy state here and supply handling below.
         std::function<DriverCommand(SimulationVehicle const &, SimulationContext const &)> driver;
         // Called after every vehicle has completed collision processing, before
         // pending events are cleared. Pair impacts can modify either vehicle.
         std::function<void(SimulationVehicle const &, RoadCollisionEvent const &, CollisionStepResult const &)> collision;
+        // Runs after this vehicle's road response at the 32 Hz handling priority.
+        // Input world velocities are synchronized from its body; output velocities
+        // are copied back before collisions. Return true when handled, or false
+        // without changing state to use player handling. Controllers own their
+        // persistent AI/race state, independently of the physical body.
+        std::function<bool(SimulationVehicle const &, RoadScene const &, SimulationContext const &,
+                           VehicleHandlingState &)> handling;
     };
 
     // Spawn/reset preparation; does not run a simulation tick or consume random numbers.

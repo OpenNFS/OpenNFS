@@ -1,6 +1,7 @@
 #include "../../src/Physics/NFS4/NFS4CarpAdapter.h"
 #include <Shared/CARP/PhysicsData.h>
 #include <iostream>
+#include <limits>
 
 namespace {
     void Require(bool condition, char const *message) {
@@ -32,10 +33,30 @@ int main(int argc, char **argv) {
             carp.turningCircleRadius = 11;
             carp.wheelBase = 2.5f;
             carp.suspensionStiffness = 1.1f;
+            std::array const sections{&carp.aiAcc0AccelerationTable,&carp.aiAcc1AccelerationTable,
+                &carp.aiAcc2AccelerationTable,&carp.aiAcc3AccelerationTable,&carp.aiAcc4AccelerationTable,
+                &carp.aiAcc5AccelerationTable,&carp.aiAcc6AccelerationTable,&carp.aiAcc7AccelerationTable};
+            for (unsigned section=0;section<sections.size();++section)
+                for (unsigned sample=0;sample<14;++sample) sections[section]->push_back(float(section*14+sample));
         }
         auto const data = LibOpenNFS::Shared::ToPhysicsData(carp);
         auto const manual = ParametersFromCarp(data);
         auto const automatic = ParametersFromCarp(data, {Transmission::Automatic});
+        auto const ai=AIParametersFromCarp(data);
+        auto const automaticAI=AIParametersFromCarp(data,Transmission::Automatic);
+        std::array const sections{&carp.aiAcc0AccelerationTable,&carp.aiAcc1AccelerationTable,
+            &carp.aiAcc2AccelerationTable,&carp.aiAcc3AccelerationTable,&carp.aiAcc4AccelerationTable,
+            &carp.aiAcc5AccelerationTable,&carp.aiAcc6AccelerationTable,&carp.aiAcc7AccelerationTable};
+        for (unsigned section=0;section<sections.size();++section)
+            for (unsigned sample=0;sample<14;++sample)
+                Require(ai.acceleration.accelerationBySpeed[section*14+sample]==sections[section]->at(sample),
+                        "AI curve must concatenate all eight CARP sections without resampling");
+        Require(ai.gears.rpmPerSpeed[2]==carp.velocityToRpmRatioManual[2] &&
+                automaticAI.gears.rpmPerSpeed[2]==carp.velocityToRpmRatioAutomatic[2],
+                "AI transmission retains original manual and automatic ratios");
+        Require(ai.acceleration.maximumSpeed==carp.maximumVelocityOfCar &&
+                ai.brakeStrength==carp.maximumBrakingDeceleration,
+                "AI retains the stock speed and brake strength");
         auto const &p = manual.handling.vehicle;
         Require(p.tires.lateralGripMultiplier == carp.lateralAccelerationGripMultiplier &&
                     p.tires.understeerGradient == carp.understeerGradient && p.bodyMass == carp.mass,
@@ -52,6 +73,16 @@ int main(int argc, char **argv) {
         Require(std::isfinite(p.powertrain.dragCoefficient) && p.powertrain.dragCoefficient > 0,
                 "real car must yield finite positive derived drag");
         auto broken = data;
+        broken.aiAcc7AccelerationTable.pop_back();
+        bool rejectedAI=false;
+        try { (void)AIParametersFromCarp(broken); } catch (std::invalid_argument const &) { rejectedAI=true; }
+        Require(rejectedAI,"truncated AI curves must not silently become zero acceleration");
+        broken=data;
+        broken.aiAcc3AccelerationTable[4]=std::numeric_limits<float>::infinity();
+        rejectedAI=false;
+        try { (void)AIParametersFromCarp(broken); } catch (std::invalid_argument const &) { rejectedAI=true; }
+        Require(rejectedAI,"nonfinite AI curve samples must be rejected");
+        broken=data;
         broken.brakeIncreasingCurve.pop_back();
         bool rejected = false;
         try { (void)ParametersFromCarp(broken); } catch (std::invalid_argument const &) { rejected = true; }

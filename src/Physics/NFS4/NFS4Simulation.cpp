@@ -104,7 +104,8 @@ namespace OpenNFS::NFS4 {
             if (!road.wheelspin) handling.powertrain.wheelspin = 0;
         }
 
-        void AdvanceHandling(SimulationVehicle &vehicle, RoadScene const &scene, SimulationContext const &context) {
+        void AdvanceHandling(SimulationVehicle &vehicle, RoadScene const &scene, SimulationContext const &context,
+                             SimulationCallbacks const &callbacks) {
             auto &state = vehicle.state;
             auto &body = state.collision.body;
             auto parameters = vehicle.parameters.handling;
@@ -140,7 +141,8 @@ namespace OpenNFS::NFS4 {
             }
             state.handling.input.velocity = body.velocity;
             state.handling.input.angularVelocity = body.angularVelocity;
-            StepPlayerHandling(state.handling, parameters);
+            if (!callbacks.handling || !callbacks.handling(vehicle,scene,context,state.handling))
+                StepPlayerHandling(state.handling, parameters);
             state.damage.engine = state.handling.powertrain.engineDamage;
             body.velocity = state.handling.input.velocity;
             body.angularVelocity = state.handling.input.angularVelocity;
@@ -258,7 +260,7 @@ namespace OpenNFS::NFS4 {
             }
             for (auto *vehicle : vehicles) {
                 AdvanceRoad(*vehicle, scene.road, context, random);
-                AdvanceHandling(*vehicle, scene.road, context);
+                AdvanceHandling(*vehicle, scene.road, context, callbacks);
             }
             BodyCollisionPass pairs;
             BodyPairContact pairContact;

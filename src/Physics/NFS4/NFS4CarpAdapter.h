@@ -1,6 +1,8 @@
 #pragma once
 
 #include "NFS4Simulation.h"
+#include "NFS4AIControl.h"
+#include "NFS4AIForces.h"
 #include <Entities/Car.h>
 #include <algorithm>
 #include <cmath>
@@ -14,6 +16,47 @@ namespace OpenNFS::NFS4 {
         bool tuningEnabled{true};
         bool directionAssist{}, smoothBrakes{}, smoothSteering{};
     };
+
+    struct AICarpParameters {
+        AIGearParameters gears{};
+        AIAccelerationParameters acceleration{};
+        float brakeStrength{};
+    };
+
+    // Original CARP descriptors 67..74 map eight sections of fourteen floats to
+    // consecutive performance offsets 0x2a4..0x460. These are sampled forces,
+    // not polynomial coefficients or separate curves for different AI modes.
+    inline AICarpParameters AIParametersFromCarp(LibOpenNFS::Car::PhysicsData const &data,
+                                                Transmission transmission = Transmission::Manual) {
+        AICarpParameters result;
+        constexpr unsigned kSectionSize = 14;
+        std::array const sections{&data.aiAcc0AccelerationTable,&data.aiAcc1AccelerationTable,
+            &data.aiAcc2AccelerationTable,&data.aiAcc3AccelerationTable,&data.aiAcc4AccelerationTable,
+            &data.aiAcc5AccelerationTable,&data.aiAcc6AccelerationTable,&data.aiAcc7AccelerationTable};
+        for (unsigned section=0;section<sections.size();++section) {
+            auto const &samples=*sections[section];
+            if (samples.size()!=kSectionSize ||
+                !std::all_of(samples.begin(),samples.end(),[](float value) { return std::isfinite(value); }))
+                throw std::invalid_argument("NFS4 AI acceleration sections require fourteen finite samples each");
+            std::copy(samples.begin(),samples.end(),result.acceleration.accelerationBySpeed.begin()+section*kSectionSize);
+        }
+        bool const automatic=transmission==Transmission::Automatic;
+        auto const &ratios=automatic ? data.velocityToRpmRatioAutomatic : data.velocityToRpmRatioManual;
+        auto &gears=result.gears;
+        gears.gearCount=automatic ? data.numberOfGearsAutomatic : data.numberOfGearsManual;
+        if (gears.gearCount<3 || gears.gearCount>8 || ratios.size()!=gears.rpmPerSpeed.size())
+            throw std::invalid_argument("Invalid NFS4 AI transmission table");
+        std::copy(ratios.begin(),ratios.end(),gears.rpmPerSpeed.begin());
+        gears.idleRPM=static_cast<int>(data.engineMinimumRpm);
+        gears.redlineRPM=static_cast<int>(data.engineRedlineInRpm);
+        gears.shiftDelay=data.gearShiftDelay;
+        // 0x004fcad0 copies maximum speed to the AI field before player tuning.
+        result.acceleration.maximumSpeed=data.maximumVelocityOfCar;
+        result.acceleration.driveFrontFraction=data.frontDriveRatio;
+        result.acceleration.loadTransferScale=data.gTransferFactor;
+        result.brakeStrength=data.maximumBrakingDeceleration;
+        return result;
+    }
 
     // Stock car setup. Runtime tuning sliders default to one (brake balance to
     // zero); CARP's tuning-factor entries are not themselves slider positions.
