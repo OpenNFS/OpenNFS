@@ -1,19 +1,21 @@
 // Real-asset simulation smoke test. No game assets are distributed with this tool.
 #include "../../src/Physics/NFS4/NFS4CarpAdapter.h"
 #include "../../src/Physics/NFS4/NFS4TrackAdapter.h"
+#include "../../src/Race/NFS4/AIRaceAssets.h"
 #include <NFS4/PC/NFS4Loader.h>
 #include <NFS4/PC/HeightsFile.h>
 #include <iostream>
 
 int main(int argc, char **argv) {
     if (argc != 4 && argc != 5) {
-        std::cerr << "Usage: NFS4DriveProbe car-directory extraction-directory track-frd [--recovery]\n";
+        std::cerr << "Usage: NFS4DriveProbe car-directory extraction-directory track-frd [--recovery|--ai]\n";
         return 2;
     }
     try {
         namespace Physics = OpenNFS::NFS4;
         bool const testRecovery = argc == 5 && std::string(argv[4]) == "--recovery";
-        if (argc == 5 && !testRecovery) throw std::runtime_error("Unknown probe option");
+        bool const testAI = argc == 5 && std::string(argv[4]) == "--ai";
+        if (argc == 5 && !testRecovery && !testAI) throw std::runtime_error("Unknown probe option");
         auto const car = LibOpenNFS::NFS4::Loader::LoadCar(argv[1], argv[2], NFSVersion::NFS_4);
         LibOpenNFS::NFS4::FrdFile frd;
         if (!LibOpenNFS::NFS4::FrdFile::Load(argv[3], frd)) throw std::runtime_error("Cannot load FRD");
@@ -52,19 +54,35 @@ int main(int argc, char **argv) {
         std::array<Physics::SimulationVehicle *,1> vehicles{&vehicle};
         Physics::OriginalRandom random;
         Physics::SimulationContext context;
+        std::unique_ptr<Physics::AIRaceSimulation> race;
+        Physics::SimulationCallbacks callbacks;
+        if (testAI) {
+            vehicle.parameters.road.playerVehicle = false;
+            race = std::make_unique<Physics::AIRaceSimulation>(
+                Physics::RaceProfileFromTrack(collision.forwardSpeed,roads,false),
+                Physics::RaceProfileFromTrack(collision.reverseSpeed,roads,true),Physics::AILaunchRandom{0xf874af01u,1});
+            Physics::AIRaceDecisionParameters policy;
+            policy.lane.track = Physics::OriginalTrackIndex(directory.filename().string());
+            policy.fieldSize = policy.racerCount = 1;
+            race->Register(vehicle,Physics::AIControllerFromCarp(car.physicsData),policy);
+            callbacks = race->Callbacks();
+        }
         float maximumSpeed = 0;
         float recoveredSpeed = 0;
+        int maximumProgress = 0;
         std::cout << "tick,x,y,z,speed,rpm,gear,row,airborne,recovery_countdown,recovery_requests\n";
         for (; context.tick < (testRecovery ? 3072u : 1280u); ++context.tick) {
             bool const throttle = testRecovery || context.tick < 640;
             vehicle.command = {static_cast<std::uint8_t>(throttle ? 255 : 0),
                                static_cast<std::uint8_t>(throttle ? 0 : 255), 2, 0, false};
-            Physics::StepSimulation(vehicles, scene, context, random);
+            if (testAI) vehicle.command = {};
+            Physics::StepSimulation(vehicles, scene, context, random,callbacks);
             auto const &state = vehicle.state;
             auto const &body = state.collision.body;
             if (!std::isfinite(body.position.x + body.position.y + body.position.z + body.velocity.x + body.velocity.y + body.velocity.z))
                 throw std::runtime_error("Non-finite simulation state");
             maximumSpeed = std::max(maximumSpeed, body.planarSpeed);
+            maximumProgress = std::max(maximumProgress,state.raceProgress.totalRowsTravelled);
             if (state.recoveryRequests > 0) recoveredSpeed = std::max(recoveredSpeed,body.planarSpeed);
             if (context.tick % 64 == 0)
                 std::cout << context.tick << ',' << body.position.x << ',' << body.position.y << ',' << body.position.z << ','
@@ -73,6 +91,7 @@ int main(int argc, char **argv) {
                           << ',' << state.recoveryCountdown << ',' << state.recoveryRequests << '\n';
         }
         if (maximumSpeed < 2) throw std::runtime_error("Car did not accelerate");
+        if (testAI && maximumProgress < 10) throw std::runtime_error("AI did not advance through the track");
         if (testRecovery && (vehicle.state.recoveryRequests == 0 || recoveredSpeed < 2))
             throw std::runtime_error("Overturned car did not recover and resume driving");
         return 0;

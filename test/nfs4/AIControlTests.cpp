@@ -5,6 +5,19 @@
 #include "../../src/Race/NFS4/AIRoadTargets.h"
 #include "../../src/Race/NFS4/AITargetPolicy.h"
 #include "../../src/Race/NFS4/AIHandlingController.h"
+#include "../../src/Race/NFS4/AILanePolicy.h"
+#include "../../src/Race/NFS4/AITrafficObservation.h"
+#include "../../src/Race/NFS4/AITrafficScoring.h"
+#include "../../src/Race/NFS4/AIRoadScoring.h"
+#include "../../src/Race/NFS4/AIHazardScoring.h"
+#include "../../src/Race/NFS4/AILanePlanner.h"
+#include "../../src/Race/NFS4/AISpeedPolicy.h"
+#include "../../src/Race/NFS4/AIFollowingPolicy.h"
+#include "../../src/Race/NFS4/AIPreferredLane.h"
+#include "../../src/Race/NFS4/AIManeuverGates.h"
+#include "../../src/Race/NFS4/AIManeuverScoring.h"
+#include "../../src/Race/NFS4/AIDriverTargets.h"
+#include "../../src/Race/NFS4/AIRaceDecision.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -17,6 +30,269 @@ namespace {
 int main() {
     try {
         using namespace OpenNFS::NFS4;
+        std::array<AIFollowingVehicle,1> leadCars{{{20,20,2}}};
+        AITrafficObservation followingTraffic;
+        followingTraffic.ahead[1]={0,1,true};
+        AIFollowingParameters following{{30,30,2},40,0,0,0};
+        Require(AdjustAIFollowingSpeed(following,followingTraffic,leadCars)==18,
+                "close following matches ninety percent of the lead car speed");
+        following.speedClass=3;
+        Require(AdjustAIFollowingSpeed(following,followingTraffic,leadCars)==20,
+                "driver speed class selects exact lead speed at close range");
+        following.followState=1; following.followTarget=0;
+        Require(AdjustAIFollowingSpeed(following,followingTraffic,leadCars)==40 &&
+                RequestAICloseFollowing(false,following,followingTraffic,false,false),
+                "pursuit target bypasses ordinary slowdown and requests close following");
+        followingTraffic.ahead[1].rowDistance=6;
+        Require(!RequestAICloseFollowing(false,following,followingTraffic,false,false) &&
+                RequestAICloseFollowing(true,following,followingTraffic,true,true),
+                "close-follow request excludes six rows and preserves an earlier request");
+        followingTraffic.behind[0]={0,-1,true};
+        followingTraffic.behind[1]={0,-1,true};
+        AILaneScores clearance{};
+        ScoreAIClearance(clearance,2,followingTraffic,leadCars);
+        Require(clearance[11][0]==-18 && clearance[10][0]==0 && clearance[11][1]==-6 && clearance[10][2]==5,
+                "adjacent rear traffic suppresses open-lane bonus while current rear traffic does not");
+        Require(SurfaceSpeedFactor(2,0,false)==1 && AISurfaceGrip(2,0,false)==.75f,
+                "desired speed and tire forces retain their different surface tables");
+        AICatchUpContext catchUp{true,true,8,2,1,100,0,1,-.2f,60,.2f,60};
+        Require(CatchUpSpeedFactor(catchUp)==.65f,"reference leader doubles the position-weighted slowdown");
+        catchUp.progress=12;
+        Require(CatchUpSpeedFactor(catchUp)==1,"catch-up distance excludes the near-reference region");
+        catchUp.progress=13;
+        Require(CatchUpSpeedFactor(catchUp)==.65f,"truncated distance threshold includes its endpoint");
+        catchUp.progress=-13; catchUp.playerCount=2;
+        Require(CatchUpSpeedFactor(catchUp)==1.05f,"multiple players cap positive catch-up after leader scaling");
+        AISpeedParameters speedPolicy;
+        speedPolicy.profileSpeed=80; speedPolicy.performanceSpeed=100; speedPolicy.raceSpeedFactor=2;
+        speedPolicy.surface=8; speedPolicy.weather=2;
+        auto speedTarget=CalculateAISpeed(speedPolicy);
+        Require(speedTarget.multiplier==.45f && speedTarget.desiredSpeed==36,
+                "surface speed factor applies after the race multiplier cap");
+        speedPolicy.reversedRace=true;
+        Require(CalculateAISpeed(speedPolicy).desiredSpeed==-36,"reverse race signs the final desired speed");
+        speedPolicy.oppositeDirection=true; speedPolicy.oppositeSpeed=80;
+        Require(CalculateAISpeed(speedPolicy).desiredSpeed==36,"opposite traffic reverses the race direction again");
+        RoadScene laneScanRoad;
+        laneScanRoad.rows.resize(64);
+        for(auto &row : laneScanRoad.rows) {
+            row.leftLaneCount=row.rightLaneCount=2;
+            row.leftLaneWidth=row.rightLaneWidth=4;
+            row.leftWall=row.rightWall=10;
+            row.laneMask=65535;
+        }
+        std::array<AIObservedVehicle,2> planningCars{{{0,{1,1,1},true,false},{1,{7,7,7},true,false}}};
+        std::array<float,2> planningSpeeds{30,28};
+        std::array<AIPlacedHazard,1> planningHazards{{{1,7,true}}};
+        Require(!HasAILaneGap(0) && !HasAILaneGap(0x80000000) && !HasAILaneGap(0x3c) && HasAILaneGap(0x80000001),
+                "maneuver mask gate detects internal holes across all thirty-two bits");
+        Require(IsAIStartRestricted(1,false,65,0) && !IsAIStartRestricted(1,false,66,0) &&
+                IsAIStartRestricted(1,true,14,1) && !IsAIStartRestricted(1,true,15,1),
+                "start restriction includes its threshold and accounts for reversed races and grid slots");
+        AIRoadTargetParameters maneuver; maneuver.row=0; maneuver.roadSpeed=30;
+        Require(!RestrictAIManeuvers(laneScanRoad,maneuver,30,1),"straight wide road permits maneuvers");
+        laneScanRoad.rows[63].laneMask=5;
+        Require(RestrictAIManeuvers(laneScanRoad,maneuver,-30,1) &&
+                !RestrictAIManeuvers(laneScanRoad,maneuver,30,1),
+                "road scan uses actual speed direction independently of race-direction lookahead");
+        laneScanRoad.rows[63].laneMask=65535;
+        laneScanRoad.rows[15].basis[8]=.49f;
+        Require(RestrictAIManeuvers(laneScanRoad,maneuver,30,1),"sharp lookahead bend restricts maneuvers");
+        laneScanRoad.rows[15].basis[8]=1;
+        Require(IsAIRestrictedTrackSection(12,219) && IsAIRestrictedTrackSection(12,338) &&
+                !IsAIRestrictedTrackSection(12,339),"track-specific restrictions retain inclusive endpoints");
+        AIManeuverParameters passing;
+        passing.road=maneuver; passing.signedSpeed=30; passing.desiredSpeed=40;
+        passing.halfWidth=1; passing.halfLength=2; passing.progress=1000;
+        std::array<AIManeuverVehicle,2> maneuverCars{{{20,2,false},{20,2,true}}};
+        AITrafficObservation maneuverTraffic;
+        maneuverTraffic.ahead[1]={0,4,true};
+        AILaneScores maneuverScores{};
+        ScoreAIManeuvers(maneuverScores,laneScanRoad,passing,maneuverTraffic,maneuverCars);
+        Require(maneuverScores[9][1]==-30,"near slower traffic receives all four original passing penalties");
+        maneuverTraffic.ahead[1].rowDistance=5;
+        maneuverScores={};
+        ScoreAIManeuvers(maneuverScores,laneScanRoad,passing,maneuverTraffic,maneuverCars);
+        Require(maneuverScores[9][1]==-7,"speed-based passing threshold excludes its endpoint");
+        passing.speedClass=3; passing.blockingMode=1; passing.racerCount=8; passing.position=1;
+        maneuverTraffic.behind[0]={0,-3,true}; maneuverTraffic.behind[1]={1,-3,true};
+        maneuverScores={};
+        ScoreAIManeuvers(maneuverScores,laneScanRoad,passing,maneuverTraffic,maneuverCars);
+        Require(maneuverScores[13]==std::array<int,3>{},"blocking position gate stops later lanes even when they contain a player");
+        passing.blockingMode=2;
+        ScoreAIManeuvers(maneuverScores,laneScanRoad,passing,maneuverTraffic,maneuverCars);
+        Require(maneuverScores[13][0]==0 && maneuverScores[13][1]==15,"player-only blocking skips ordinary rear traffic");
+        AILaneScores finalScores{};
+        finalScores[3]={-30,-80,-30}; finalScores[12]={6,0,12};
+        ResolveAIShoulderScores(finalScores,false);
+        Require(finalScores[3]==std::array<int,3>{0,-80,0},"racing-line preference cancels shoulder scores per candidate");
+        ResolveAIShoulderScores(finalScores,true);
+        Require(finalScores[3]==std::array<int,3>{},"nearby pursuit clears every shoulder score");
+        std::array<AISlowVehicle,2> slowCars{{{5,0},{0,-10}}};
+        AITrafficObservation slowTraffic;
+        slowTraffic.ahead[0]={0,1,true}; slowTraffic.ahead[2]={1,5,true};
+        Require(SelectAISlowTrafficRow(5,false,slowTraffic,slowCars)==0,
+                "last qualifying slow traffic can overwrite an earlier target with row-zero sentinel");
+        slowTraffic.ahead[2].rowDistance=6;
+        Require(SelectAISlowTrafficRow(5,false,slowTraffic,slowCars)==5 &&
+                SelectAISlowTrafficRow(10,false,slowTraffic,slowCars)==0,
+                "slow target excludes distance-six and own-speed-ten boundaries");
+        finalScores[7]={-10,10,0};
+        Require(ShouldFollowAIRoadProfile(finalScores,laneScanRoad.rows[0],7,7,2,2,1,false,false),
+                "profile adoption uses wrapped sum rather than checking each score independently");
+        finalScores[7][0]=-11;
+        Require(!ShouldFollowAIRoadProfile(finalScores,laneScanRoad.rows[0],7,7,2,2,1,false,false),
+                "nonzero traffic score sum prevents profile adoption");
+        std::array<std::uint8_t,64> preferredLanes{};
+        preferredLanes[2]=10<<4;
+        AIRoadProfile preferredProfile{{},preferredLanes,false};
+        AIPreferredLaneParameters preferred{62,1,7};
+        AILaneScores preferredScores{};
+        ScoreAIPreferredLane(preferredScores,laneScanRoad,preferredProfile,preferred);
+        Require(preferredScores[12][2]==6,"preferred racing line wraps four rows ahead and weights novice drivers");
+        preferred.playerVehicle=true;
+        preferredScores={};
+        ScoreAIPreferredLane(preferredScores,laneScanRoad,preferredProfile,preferred);
+        Require(preferredScores[12][2]==2,"local player preference moves an outer target into the road interior");
+        preferredLanes[2]=1<<4;
+        bool rejectedPreferredLane=false;
+        try { ScoreAIPreferredLane(preferredScores,laneScanRoad,preferredProfile,preferred); }
+        catch(std::invalid_argument const &) { rejectedPreferredLane=true; }
+        Require(rejectedPreferredLane,"malformed player profile throws instead of reproducing the original infinite loop");
+        preferred.oppositeDirection=true;
+        preferredScores={};
+        ScoreAIPreferredLane(preferredScores,laneScanRoad,preferredProfile,preferred);
+        Require(preferredScores[12]==std::array<int,3>{},"opposite traffic skips racing-line preference");
+        AILanePlanningParameters planning;
+        planning.lateralOffset=2; planning.radius=1; planning.halfWidth=1;
+        planning.roadSpeed=30; planning.desiredSpeed=30; planning.mass=1000; planning.inverseMass=.001f;
+        planning.trafficSide=1;
+        auto plan=PlanAILanes(laneScanRoad,planning,planningCars,planningSpeeds,planningHazards);
+        Require(plan.footprint.center==7 && planningCars[0].lanes.center==1 && plan.traffic.ahead[1].vehicle==1,
+                "planner refreshes its own footprint without mutating the shared vehicle snapshot");
+        Require(plan.desiredSpeed==27 && plan.scores[5][1]==-80 && plan.scores[8][1]==0 && plan.targetRow==12,
+                "placed hazards reduce desired speed before closing-traffic penalties are calculated");
+        Require(plan.selectedLane==8 && plan.lateralTarget==6,
+                "assembled planning selects an open lane beside the hazard");
+        planning.playerVehicle=true;
+        auto playerPlan=PlanAILanes(laneScanRoad,planning,planningCars,planningSpeeds,planningHazards);
+        Require(playerPlan.desiredSpeed==30 && playerPlan.scores[5][1]==0 && playerPlan.scores[8][1]==0 &&
+                playerPlan.scores[0]==plan.scores[0] && playerPlan.selectedLane==7,
+                "player vehicle gate skips hazards and traffic penalties while preserving road policy");
+        std::array<float,64> raceOffsets; raceOffsets.fill(2);
+        std::array<std::uint8_t,64> raceLanes; raceLanes.fill(7<<4);
+        AIRoadProfile raceProfile{raceOffsets,raceLanes,false};
+        std::array<AIRaceVehicleSnapshot,2> raceCars{{{planningCars[0],30,30,2},{planningCars[1],28,28,2}}};
+        AIRaceDecisionParameters raceDecision;
+        raceDecision.lane=planning; raceDecision.lane.playerVehicle=false;
+        raceDecision.speed.profileSpeed=30; raceDecision.speed.performanceSpeed=100;
+        raceDecision.speed.driver={2,0,2,true,2};
+        raceDecision.progress=1000; raceDecision.followState=1; raceDecision.followTarget=1;
+        auto raceResult=DecideAIRace(laneScanRoad,raceProfile,raceDecision,raceCars,planningHazards);
+        Require(raceResult.lane.desiredSpeed==27 && raceResult.lane.scores[9][1]==-5 && raceResult.lane.scores[8][1]==0,
+                "race pipeline scores passing before hazard slowdown and closing traffic after it");
+        AIControllerState raceController;
+        AIControllerParameters raceHandling;
+        raceController.lateral.applied=1;
+        raceController.reverse={true,true,100};
+        raceHandling.targets.leadVehicle=true;
+        ApplyAIRaceDecision(raceResult,raceController,raceHandling);
+        Require(raceHandling.forces.driving.desiredSpeed==27 && raceHandling.targets.lane==7 &&
+                raceController.lateral.requested==raceResult.lane.lateralTarget && raceController.lateral.applied==1 &&
+                raceController.reverse.reversing && raceHandling.targets.leadVehicle,
+                "race decisions feed handling targets without advancing lateral motion or clearing independent pursuit state");
+        raceDecision.lane.reversing=true; raceDecision.lane.desiredSpeed=77;
+        raceDecision.previousSpeedMultiplier=.85f; raceDecision.profileFollowing=true;
+        raceResult=DecideAIRace(laneScanRoad,{},raceDecision,raceCars,planningHazards);
+        Require(raceResult.lane.desiredSpeed==77 && raceResult.speedMultiplier==.85f && raceResult.profileFollowing &&
+                raceResult.lane.scores[5][1]==0 && raceResult.specifiedRow==0 && !raceResult.closeFollowing,
+                "reversing preserves speed and profile state while refreshing observations and clearing transient targets");
+        AIRoadLaneContext roadScoring{0,2,7,0,1};
+        AILaneScores roadScores{};
+        int avoidance=2;
+        laneScanRoad.rows[2].laneMask=0;
+        ScoreAIRoadLanes(roadScores,avoidance,laneScanRoad,roadScoring);
+        Require(roadScores[4]==std::array<int,3>{0,0,0} && avoidance==2,
+                "availability scan excludes its endpoint and retains avoidance when current lanes are open");
+        laneScanRoad.rows[1].laneMask=0;
+        roadScores={};
+        ScoreAIRoadLanes(roadScores,avoidance,laneScanRoad,roadScoring);
+        Require(roadScores[4]==std::array<int,3>{-65,-65,-65},"unavailable intermediate lanes penalize every affected candidate");
+        laneScanRoad.rows[0].laneMask&=~(1u<<8);
+        roadScores={};
+        ScoreAIRoadLanes(roadScores,avoidance,laneScanRoad,roadScoring);
+        Require(roadScores[4]==std::array<int,3>{-200,0,0} && avoidance==1,
+                "first unavailable current candidate stops later checks and requests avoidance");
+        laneScanRoad.rows[0].laneMask=laneScanRoad.rows[1].laneMask=laneScanRoad.rows[2].laneMask=65535;
+        laneScanRoad.rows[2].leftLaneCount=1;
+        roadScoring.lane=5;
+        roadScores={};
+        ScoreAIRoadLanes(roadScores,avoidance,laneScanRoad,roadScoring);
+        Require(SelectAILane(roadScores,5)==6,"a lane ending ahead encourages moving toward the road interior");
+        AIHazardContext hazardContext{0,7,false,false,1024,1.0f/1024,false};
+        std::array<AIPlacedHazard,4> placedHazards{{{1,7,true},{2,7,true},{16,7,true},{1,6,false}}};
+        AILaneScores hazardScores{};
+        float hazardSpeed=100;
+        ScoreAIPlacedHazards(hazardScores,hazardSpeed,64,hazardContext,placedHazards);
+        Require(hazardSpeed==81 && hazardScores[5][1]==-160,
+                "each active placed hazard inside the exclusive range compounds current-lane slowdown");
+        std::array<AIPhysicalObstacle,3> physicalHazards{{{1,2,511},{1,2,512},{1,2,768}}};
+        ScoreAIPhysicalObstacles(hazardScores,hazardSpeed,laneScanRoad,hazardContext,physicalHazards);
+        Require(hazardSpeed==81 && hazardScores[4][1]==-23,
+                "physical-object penalties truncate mass ratios and do not slow at exactly three-quarter mass");
+        laneScanRoad.rows[1].basis[0]=0;
+        laneScanRoad.rows[1].basis[1]=1;
+        std::array<AIMovingHazard,1> movingHazards{{{1,{100,2,0},true}}};
+        ScoreAIMovingHazards(hazardScores,laneScanRoad,hazardContext,movingHazards);
+        Require(hazardScores[6][1]==-19,"moving hazard lane projection includes the banked road's vertical component");
+        std::array<AIObservedVehicle,6> traffic{{
+            {0,{7,7,7},true,false}, {97,{7,7,7},true,true}, {99,{7,7,7},true,false},
+            {2,{7,6,8},true,false}, {2,{7,7,7},true,false}, {10,{6,6,6},true,false}}};
+        auto observation=ObserveAITraffic(traffic,0,100,0,false,false);
+        Require(observation.searchRows==10 && observation.behind[1].vehicle==2 && observation.priorityBehind,
+                "priority-behind flag remains latched when a nearer ordinary vehicle replaces it");
+        Require(observation.ahead[0].vehicle==3 && observation.ahead[1].vehicle==3 && observation.ahead[2].vehicle==3 &&
+                !observation.ahead[0].centered && observation.ahead[1].centered && !observation.ahead[2].centered,
+                "wide vehicles occupy adjacent candidates and distance ties retain the first vehicle");
+        traffic[3].active=traffic[4].active=false;
+        observation=ObserveAITraffic(traffic,0,100,0,false,false);
+        Require(!observation.ahead[0].vehicle && observation.ahead[0].rowDistance==10,
+                "an observation exactly at the search limit does not replace the empty sentinel");
+        observation=ObserveAITraffic(traffic,0,100,100,true,false);
+        Require(observation.searchRows==43 && observation.ahead[1].vehicle==2 && observation.ahead[1].rowDistance==1,
+                "reverse travel swaps ahead and behind, with a truncated speed-based observation range");
+        AILaneScores laneScores{};
+        traffic[3].active=true;
+        observation=ObserveAITraffic(traffic,0,100,40,false,false);
+        std::array<float,6> trafficSpeeds{40,40,40,20,40,40};
+        ScoreAIClosingTraffic(laneScores,observation,trafficSpeeds,40,60);
+        ScoreAIAdjacentTraffic(laneScores,observation);
+        Require(SelectAILane(laneScores,7)==6,
+                "observed slower traffic spanning lanes discourages its center lane most strongly");
+        laneScores={};
+        ScoreAIClosingTraffic(laneScores,observation,trafficSpeeds,40,10);
+        Require(SelectAILane(laneScores,7)==7,"a faster car ahead does not penalize staying in lane");
+        observation.ahead[0]={3,1,true};
+        observation.ahead[1]={3,1,true};
+        observation.ahead[2]={3,1,true};
+        ScoreAIAdjacentTraffic(laneScores,observation);
+        Require(SelectAILane(laneScores,7)==7,"nearby adjacent traffic discourages moving sideways, not staying in lane");
+        laneScores={};
+        Require(SelectAILane(laneScores,7)==7,"equal lane scores retain the current lane");
+        laneScores[2]={4,0,4};
+        Require(SelectAILane(laneScores,7)==6,"equal better neighbors prefer the left lane");
+        laneScores[14][2]=1;
+        Require(SelectAILane(laneScores,7)==8,"all fifteen scoring contributors participate in selection");
+        laneScores={};
+        ScoreAITrafficSide(laneScores,8,false,false,0,false);
+        Require(laneScores[0]==std::array<int,3>{0,-3,-3},"traffic side scoring preserves the outer-left zero contribution");
+        RoadRow laneRoad;
+        laneRoad.leftLaneWidth=laneRoad.rightLaneWidth=4;
+        laneRoad.leftLaneCount=laneRoad.rightLaneCount=2;
+        laneRoad.leftWall=laneRoad.rightWall=8;
+        Require(AILaneTargetOffset(laneRoad,4,1,-1,false)==-8 &&
+                AILaneTargetOffset(laneRoad,4,1,-1,true)==-6,
+                "avoidance shifts the clamped lane offset and reverses with vehicle direction");
         AIReverseState reverse;
         float reverseOffset=3;
         SetAIReverse(reverse,AIReverseCommand::Begin,10,20);

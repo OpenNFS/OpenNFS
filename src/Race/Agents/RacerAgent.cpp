@@ -8,17 +8,19 @@ namespace OpenNFS {
         : CarAgent(AgentType::AI, car, raceTrack) {
         name = racerData.name;
         this->vehicle = std::make_shared<Car>(car->assetData, car->assetPath);
-        // Force original Bullet physics for AI we've tweaked for the new model
-        vehicle->physicsModel = PhysicsModel::BULLET;
-
-        // TODO: DEBUG! Set a low max speed.
-        this->vehicle->assetData.physicsData.maxSpeed = 100.f;
+        vehicle->physicsModel = Config::get().hsPhysics && car->assetData.tag == NFSVersion::NFS_4 ?
+            PhysicsModel::NFS4_PC : PhysicsModel::BULLET;
+        if (vehicle->physicsModel == PhysicsModel::BULLET) vehicle->assetData.physicsData.maxSpeed = 100.f;
     }
 
     void RacerAgent::Simulate() {
         // Update data required for track physics update
         this->_UpdateNearestTrackblock();
         this->_UpdateNearestVroad();
+
+        // Original NFS4 decisions and handling run at simulation priorities,
+        // independently of rendering frequency and this legacy controller.
+        if (vehicle->physicsModel == PhysicsModel::NFS4_PC) return;
 
         // FSM: State transitions and logic
         switch (m_state) {

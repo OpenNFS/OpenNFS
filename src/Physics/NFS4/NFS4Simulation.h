@@ -65,6 +65,11 @@ namespace OpenNFS::NFS4 {
     };
 
     struct SimulationCallbacks {
+        // One shared race snapshot after all road/lap updates, before any
+        // driver runs. The race may refresh its own caches and ranking here;
+        // vehicle registration and physical state must remain unchanged.
+        std::function<void(std::span<SimulationVehicle *const>, RoadScene const &,
+                           SimulationContext const &)> prepareDrivers;
         // Called at the original driver-control priority. Human input or a
         // controller can supply player-style requests; original AI can update
         // its own persistent policy state here and supply handling below.
@@ -76,8 +81,10 @@ namespace OpenNFS::NFS4 {
         // Input world velocities are synchronized from its body; output velocities
         // are copied back before collisions. Return true when handled, or false
         // without changing state to use player handling. Controllers own their
-        // persistent AI/race state, independently of the physical body.
-        std::function<bool(SimulationVehicle const &, RoadScene const &, SimulationContext const &,
+        // persistent AI/race state, independently of the physical body. The
+        // mutable vehicle also permits original in-handling placement/reset;
+        // such actions must synchronize handling velocities with the body.
+        std::function<bool(SimulationVehicle &, RoadScene const &, SimulationContext const &,
                            VehicleHandlingState &)> handling;
     };
 
@@ -94,6 +101,24 @@ namespace OpenNFS::NFS4 {
     // motion reset. Returns whether placement occurred; every request is counted.
     [[nodiscard]] bool RecoverSimulation(SimulationVehicle &vehicle, RoadScene const &scene,
         SimulationContext const &context, std::span<RecoveryOccupant const> occupants);
+
+    struct AIRecoveryConditions {
+        bool stopped{}, restrictedRace{}; // Original race-context value 3.
+        // Resolved by the race: vehicle flag 0x01 and controller kind 2;
+        // a protected follow target additionally requires own flag 0x20.
+        bool protectedVehicle{}, protectedFollowTarget{};
+    };
+    // 0x00448fc0. Unlike player recovery, AI recovery has no rollover gate,
+    // does not increment player reset statistics, and disables tires for 32 ticks.
+    [[nodiscard]] bool RecoverAISimulation(SimulationVehicle &vehicle, RoadScene const &scene,
+        SimulationContext const &context, AIRecoveryConditions const &conditions,
+        std::span<RecoveryOccupant const> occupants);
+
+    // 0x0040fa70. Copy a followed car's pose, world motion, lap counters,
+    // progress and brake, then invalidate the road query. Other handling,
+    // damage and road-response caches deliberately remain unchanged.
+    // A missing target leaves the vehicle untouched.
+    void MirrorSimulation(SimulationState &state, SimulationState const *target);
 
     // 0x00449960: predictive surface probes cached for the NEXT handling step.
     // These differ from the four road-response contact points.

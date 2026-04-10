@@ -43,6 +43,12 @@ int main(int argc, char **argv) {
         auto const manual = ParametersFromCarp(data);
         auto const automatic = ParametersFromCarp(data, {Transmission::Automatic});
         auto const ai=AIParametersFromCarp(data);
+        auto const aiController=AIControllerFromCarp(data);
+        Require(aiController.forces.driving.acceleration.accelerationBySpeed==ai.acceleration.accelerationBySpeed &&
+                aiController.gears.rpmPerSpeed==ai.gears.rpmPerSpeed &&
+                aiController.forces.driving.understeerGradient==data.understeerGradient &&
+                aiController.driving.turningCircleRadius==data.turningCircleRadius,
+                "AI controller combines CARP acceleration, transmission and cornering parameters");
         auto const automaticAI=AIParametersFromCarp(data,Transmission::Automatic);
         std::array const sections{&carp.aiAcc0AccelerationTable,&carp.aiAcc1AccelerationTable,
             &carp.aiAcc2AccelerationTable,&carp.aiAcc3AccelerationTable,&carp.aiAcc4AccelerationTable,

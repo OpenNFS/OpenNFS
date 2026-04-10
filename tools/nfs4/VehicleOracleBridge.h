@@ -1,6 +1,7 @@
 #include "../../src/Physics/NFS4/NFS4Vehicle.h"
 #include <cstring>
 #include "../../src/Race/NFS4/RaceProgress.h"
+#include "../../src/Race/NFS4/RaceVehicleOrder.h"
 #include "../../src/Physics/NFS4/NFS4Damage.h"
 #include "../../src/Physics/NFS4/NFS4AIControl.h"
 #include "../../src/Physics/NFS4/NFS4AIDriving.h"
@@ -23,6 +24,13 @@ namespace {
         OpenNFS::ClassicPhysics::Vector3 vector(unsigned o) const { return {f(o),f(o+4),f(o+8)}; }
         void vector(unsigned o,OpenNFS::ClassicPhysics::Vector3 const &v) { put(o,v.x); put(o+4,v.y); put(o+8,v.z); }
     };
+}
+EXPORT void raceVehicleOrder(int *values,unsigned *road,unsigned *progress,unsigned count,int reversed) {
+    using namespace OpenNFS::NFS4;
+    std::vector<RaceOrderVehicle> vehicles(count);
+    for(unsigned i=0;i<count;++i) vehicles[i]={values[i*3],values[i*3+1],values[i*3+2]};
+    UpdateRaceVehicleOrder(vehicles,{road,count},{progress,count},reversed!=0);
+    for(unsigned i=0;i<count;++i) values[i*3+2]=vehicles[i].roadOrderIndex;
 }
 EXPORT void aiHeading(unsigned char *car,unsigned char *target,float *headings) {
     using namespace OpenNFS::NFS4;
@@ -536,17 +544,354 @@ EXPORT int aiController(unsigned char *car,unsigned char *performance,int const 
     p.gears.speedLimit=OriginalRoadSpeedLimit(0,c.i(0xf8));
     for(unsigned i=0;i<8;++i) p.gears.rpmPerSpeed[i]=f.f(0x98+4*i);
     p.road.row=c.get<unsigned>(0xf8); p.road.position=c.vector(8); p.road.roadRight=c.vector(0xa4);
-    p.targets.centreRoad=true; p.targets.lane=c.i(0x5c4);
+    p.targets.centreRoad=(c.b(0x5a9)&16)!=0; p.targets.lane=c.i(0x5c4);
     p.vehicleHeading=c.i(0x208); p.stopped=c.b(0x46f)!=0;
     Matrix3 body,road;
     for(unsigned i=0;i<9;++i) { body[i]=c.f(0x34+i*4); road[i]=c.f(0xa4+i*4); }
     AILaunchRandom random{randomState[0],randomState[1]};
-    auto action=StepAIController(state,handling,scene,p,{},body,road,random);
+    int recoveryCalls=0;
+    AIRecoveryHandler recover;
+    // This fixture exercises the real original rejection gate: tires disabled.
+    // No native placement is needed, but handling must continue after rejection.
+    if (c.i(0x470)!=0) recover=[&](AIControllerParameters &) { ++recoveryCalls; };
+    auto action=StepAIController(state,handling,scene,p,{},body,road,random,recover);
     WriteVehicleHandling(car,handling); c.put(0x500,handling.slipRatio);
     c.put(0x5d8,state.gearShiftTicks); c.put(0x808,state.lateral.requested); c.put(0x828,state.lateral.applied);
     c.put(0x834,int(state.reverse.reversing)); c.put(0x830,state.reverse.endTick);
     c.put(0x5a8,std::uint8_t((c.b(0x5a8)&~0x40)|(state.reverse.timed ? 0x40 : 0)));
     c.put(0x838,state.targeting.offRoadTicks); c.put(0x5e4,state.targeting.recoveryAttempts); c.vector(0x80c,state.targetDirection);
     randomState[0]=random.state;
-    return int(action);
+    return int(action)+10*recoveryCalls;
+}
+
+#include "../../src/Race/NFS4/AILanePolicy.h"
+EXPORT float aiLanePolicy(float const *road, float offset, float radius, float halfWidth,
+    int opposite,int reversed,int trafficSide,int disabled,int avoidance,int *scores,int *lanes) {
+    using namespace OpenNFS::NFS4;
+    RoadRow row;
+    row.leftLaneWidth=road[0]; row.rightLaneWidth=road[1];
+    row.leftLaneCount=int(road[2]); row.rightLaneCount=int(road[3]);
+    row.leftWall=road[4]; row.rightWall=road[5];
+    auto footprint=CalculateAILaneFootprint(row,offset,radius);
+    lanes[0]=footprint.center; lanes[1]=footprint.left; lanes[2]=footprint.right;
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ScoreAITrafficSide(policy,footprint.center,opposite!=0,reversed!=0,trafficSide,disabled!=0);
+    lanes[3]=SelectAILane(policy,footprint.center);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+    return AILaneTargetOffset(row,lanes[3],halfWidth,avoidance,opposite!=0);
+}
+
+#include "../../src/Race/NFS4/AITrafficObservation.h"
+EXPORT void aiTrafficObservation(int const *data,unsigned count,unsigned self,unsigned rows,float speed,
+    int opposite,int reversed,int *output) {
+    using namespace OpenNFS::NFS4;
+    std::vector<AIObservedVehicle> vehicles;
+    for(unsigned i=0;i<count;++i) {
+        auto const *v=data+i*6;
+        vehicles.push_back({unsigned(v[0]),{v[1],v[2],v[3]},v[4]!=0,v[5]!=0});
+    }
+    auto const result=ObserveAITraffic(vehicles,self,rows,speed,opposite!=0,reversed!=0);
+    unsigned offset=0;
+    for(auto const *neighbors : {&result.ahead,&result.behind})
+        for(auto const &neighbor : *neighbors) {
+            output[offset++]=neighbor.vehicle ? int(*neighbor.vehicle) : -1;
+            output[offset++]=neighbor.rowDistance;
+            output[offset++]=neighbor.centered;
+        }
+    output[offset++]=result.searchRows;
+    output[offset]=result.priorityBehind;
+}
+
+#include "../../src/Race/NFS4/AITrafficScoring.h"
+EXPORT void aiTrafficScores(float ownSpeed,float desired,float const *speeds,int const *neighbors,int *scores) {
+    using namespace OpenNFS::NFS4;
+    AITrafficObservation traffic;
+    AILaneScores policy;
+    for(unsigned i=0;i<3;++i) {
+        if(neighbors[i*3]) traffic.ahead[i].vehicle=i;
+        traffic.ahead[i].rowDistance=neighbors[i*3+1];
+        traffic.ahead[i].centered=neighbors[i*3+2]!=0;
+    }
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ScoreAIClosingTraffic(policy,traffic,{speeds,3},ownSpeed,desired);
+    ScoreAIAdjacentTraffic(policy,traffic);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+}
+
+#include "../../src/Race/NFS4/AIRoadScoring.h"
+EXPORT int aiRoadScores(float const *rows,unsigned count,int const *context,float halfWidth,int avoidance,int *scores) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(count);
+    for(unsigned i=0;i<count;++i) {
+        auto &row=scene.rows[i]; auto const *p=rows+7*i;
+        row.leftLaneWidth=p[0]; row.rightLaneWidth=p[1]; row.leftLaneCount=int(p[2]); row.rightLaneCount=int(p[3]);
+        row.leftWall=p[4]; row.rightWall=p[5]; row.laneMask=unsigned(p[6]);
+    }
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    AIRoadLaneContext parameters{unsigned(context[0]),unsigned(context[1]),context[2],context[3],halfWidth,
+        context[4]!=0,context[5]!=0,context[6]!=0};
+    ScoreAIRoadLanes(policy,avoidance,scene,parameters);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+    return avoidance;
+}
+
+#include "../../src/Race/NFS4/AIDriverCaches.h"
+EXPORT void aiDriverCaches(unsigned char *car,float const *road) {
+    using namespace OpenNFS::NFS4;
+    OriginalBuffer c{car};
+    SimulationVehicle vehicle; auto &s=vehicle.state; auto &body=s.collision.body;
+    body.position=c.vector(8); body.velocity=c.vector(0x14); body.half=c.vector(0x90);
+    for(unsigned i=0;i<9;++i) { body.basis[i]=c.f(0x34+4*i); s.preparedRoad.frame.basis[i]=c.f(0xa4+4*i); s.road.handlingFrame[i]=c.f(0x148+4*i); }
+    RoadScene scene; scene.rows.resize(1); auto &row=scene.rows[0];
+    row.position={road[0],road[1],road[2]}; row.basis[6]=road[3]; row.basis[7]=road[4]; row.basis[8]=road[5];
+    row.leftLaneWidth=road[6]; row.rightLaneWidth=road[7];
+    AIDriverCaches cache; UpdateAIDriverCaches(cache,vehicle,scene,road[8]!=0);
+    c.put(0x214,cache.laneRadius); c.put(0x818,cache.physical.lateralOffset); c.put(0x5c4,cache.lane);
+    c.put(0x208,cache.physical.vehicleHeading); c.put(0x820,cache.physical.signedRoadSpeed); c.put(0x824,cache.physical.roadSpeed);
+    c.put(0x554,int(cache.facingAgainstRace));
+}
+
+#include "../../src/Race/NFS4/AIDriverTargets.h"
+#include "../../src/Race/NFS4/AIManeuverGates.h"
+EXPORT void aiDriverTargets(float const *p,int const *g,int const *neighbors,float const *cars,int *scores,int *output) {
+    using namespace OpenNFS::NFS4;
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ResolveAIShoulderScores(policy,g[0]!=0);
+    bool const start=IsAIStartRestricted(g[1],g[2]!=0,g[3],g[4]);
+    AITrafficObservation traffic;
+    std::array<AISlowVehicle,3> vehicles;
+    for(unsigned i=0;i<3;++i) {
+        vehicles[i]={unsigned(cars[2*i]),cars[2*i+1]};
+        if(neighbors[2*i]) traffic.ahead[i].vehicle=i;
+        traffic.ahead[i].rowDistance=neighbors[2*i+1];
+    }
+    output[0]=int(SelectAISlowTrafficRow(p[0],start,traffic,vehicles));
+    RoadRow road; road.leftLaneWidth=p[1]; road.rightLaneWidth=p[2];
+    output[1]=ShouldFollowAIRoadProfile(policy,road,g[5],g[6],p[3],p[4],g[7],start,g[8]!=0);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+}
+
+#include "../../src/Race/NFS4/AIManeuverScoring.h"
+EXPORT void aiManeuverScores(float const *roads,unsigned count,float const *p,int const *g,
+    float const *cars,int const *neighbors,int *scores) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(count);
+    for(unsigned i=0;i<count;++i) {
+        auto &r=scene.rows[i]; auto const *v=roads+8*i;
+        r.basis[6]=v[0]; r.basis[7]=v[1]; r.basis[8]=v[2];
+        r.leftLaneWidth=v[3]; r.rightLaneWidth=v[4]; r.leftLaneCount=int(v[5]); r.rightLaneCount=int(v[6]); r.laneMask=unsigned(v[7]);
+    }
+    AIManeuverParameters parameters;
+    auto &target=parameters.road; target.row=unsigned(g[0]); target.roadSpeed=p[0];
+    target.track=g[1]; target.oppositeDirection=g[2]!=0; target.reversedRace=g[3]!=0; target.reversing=g[4]!=0;
+    parameters.fieldSize=g[5]; parameters.progress=g[6]; parameters.roadOrderIndex=g[7]; parameters.speedClass=g[8];
+    parameters.blockingMode=g[9]; parameters.racerCount=g[10]; parameters.position=g[11];
+    parameters.signedSpeed=p[1]; parameters.halfWidth=p[2]; parameters.desiredSpeed=p[3]; parameters.halfLength=p[4];
+    AITrafficObservation traffic;
+    std::array<AIManeuverVehicle,6> vehicles;
+    for(unsigned i=0;i<6;++i) {
+        vehicles[i]={cars[3*i],cars[3*i+1],cars[3*i+2]!=0};
+        auto &neighbor=i<3 ? traffic.ahead[i] : traffic.behind[i-3];
+        if(neighbors[3*i]) neighbor.vehicle=i;
+        neighbor.rowDistance=neighbors[3*i+1]; neighbor.centered=neighbors[3*i+2]!=0;
+    }
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ScoreAIManeuvers(policy,scene,parameters,traffic,vehicles);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+}
+
+#include "../../src/Race/NFS4/AIManeuverGates.h"
+EXPORT void aiManeuverGates(float const *roads,unsigned count,float const *p,int const *g,int *output) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(count);
+    for(unsigned i=0;i<count;++i) {
+        auto &r=scene.rows[i]; auto const *v=roads+8*i;
+        r.basis[6]=v[0]; r.basis[7]=v[1]; r.basis[8]=v[2];
+        r.leftLaneWidth=v[3]; r.rightLaneWidth=v[4]; r.leftLaneCount=int(v[5]); r.rightLaneCount=int(v[6]); r.laneMask=unsigned(v[7]);
+    }
+    AIRoadTargetParameters target; target.row=unsigned(g[0]); target.roadSpeed=p[0];
+    target.track=g[1]; target.oppositeDirection=g[2]!=0; target.reversedRace=g[3]!=0; target.reversing=g[4]!=0;
+    output[0]=RestrictAIManeuvers(scene,target,p[1],p[2]);
+    output[1]=IsAIStartRestricted(g[5],g[3]!=0,g[6],g[7],g[8]);
+}
+
+#include "../../src/Race/NFS4/AIPreferredLane.h"
+EXPORT void aiPreferredLane(int const *p,int const *widths,unsigned char const *lanes,int *scores) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(64);
+    for(unsigned i=0;i<64;++i) {
+        scene.rows[i].leftLaneCount=widths[i*2]; scene.rows[i].rightLaneCount=widths[i*2+1];
+    }
+    AIRoadProfile profile{{},{lanes,64},p[10]!=0};
+    AIPreferredLaneParameters parameters{unsigned(p[0]),p[1],p[2],{p[3],p[4],p[5],false,p[6]},
+        p[7]!=0,p[8]!=0,(p[9]&4)!=0,(p[9]&512)!=0};
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ScoreAIPreferredLane(policy,scene,profile,parameters);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+}
+
+#include "../../src/Race/NFS4/AIFollowingPolicy.h"
+EXPORT void aiFollowingPolicy(float *p,int const *context,float const *cars,int const *neighbors,int *scores,int *requested) {
+    using namespace OpenNFS::NFS4;
+    std::array<AIFollowingVehicle,6> vehicles;
+    for(unsigned i=0;i<6;++i) {
+        auto const *v=cars+5*i;
+        vehicles[i]={v[0],v[1],v[2],v[3]!=0,v[4]!=0};
+    }
+    AITrafficObservation traffic;
+    for(unsigned i=0;i<6;++i) {
+        auto &neighbor=i<3 ? traffic.ahead[i] : traffic.behind[i-3];
+        if(neighbors[i*3]) neighbor.vehicle=i;
+        neighbor.rowDistance=neighbors[i*3+1]; neighbor.centered=neighbors[i*3+2]!=0;
+    }
+    AIFollowingParameters parameters{{p[0],p[1],p[2]},p[3],context[0],context[1],context[2]};
+    if(context[3]>=0) parameters.followTarget=std::size_t(context[3]);
+    p[3]=AdjustAIFollowingSpeed(parameters,traffic,vehicles);
+    *requested=RequestAICloseFollowing(*requested!=0,parameters,traffic,context[4]!=0,context[5]!=0);
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ScoreAIClearance(policy,p[2],traffic,vehicles);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
+}
+
+#include "../../src/Race/NFS4/AISpeedPolicy.h"
+EXPORT void aiSpeedPolicy(float const *f, int const *i, float *output) {
+    using namespace OpenNFS::NFS4;
+    AISpeedParameters p;
+    p.profileSpeed=f[0]; p.oppositeSpeed=f[1]; p.performanceSpeed=f[2]; p.raceSpeedFactor=f[3]; p.speedBoost=f[4];
+    p.driver={i[0],i[1],i[2],i[3]!=0,i[4]};
+    p.catchUp={i[5]!=0,i[6]!=0,i[7],i[8],i[9],i[10],i[11],i[12],f[5],f[6],f[7],f[8]};
+    p.raceTick=unsigned(i[13]); p.track=i[14]; p.gameMode=i[15]; p.surface=unsigned(i[16]); p.weather=unsigned(i[17]);
+    p.reversedRace=i[18]!=0; p.oppositeDirection=i[19]!=0; p.blendSurfaceGrip=i[20]!=0; p.disableSpeedScaling=i[21]!=0;
+    auto const result=CalculateAISpeed(p);
+    output[0]=result.desiredSpeed; output[1]=result.multiplier;
+}
+
+#include "../../src/Race/NFS4/AILanePlanner.h"
+EXPORT void aiLanePlan(float const *rows, float const *p, int const *cars, float const *speeds,
+    int const *placed, float const *moving, float const *physical, int *output, float *motion) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(64);
+    for (unsigned i=0;i<64;++i) {
+        auto &row=scene.rows[i]; auto const *v=rows+13*i;
+        row.position={v[0],v[1],v[2]}; row.basis[0]=v[3]; row.basis[1]=v[4]; row.basis[2]=v[5];
+        row.leftLaneWidth=v[6]; row.rightLaneWidth=v[7];
+        row.leftLaneCount=int(v[8]); row.rightLaneCount=int(v[9]);
+        row.leftWall=v[10]; row.rightWall=v[11]; row.laneMask=unsigned(v[12]);
+    }
+    std::array<AIObservedVehicle,8> vehicles;
+    std::array<AIPlacedHazard,8> fixed;
+    std::array<AIMovingHazard,8> mobile;
+    std::array<AIPhysicalObstacle,8> objects;
+    for (unsigned i=0;i<8;++i) {
+        auto const *v=cars+6*i; vehicles[i]={unsigned(v[0]),{v[1],v[2],v[3]},v[4]!=0,v[5]!=0};
+        fixed[i]={unsigned(placed[3*i]),placed[3*i+1],placed[3*i+2]!=0};
+        auto const *m=moving+5*i; mobile[i]={unsigned(m[0]),{m[1],m[2],m[3]},m[4]!=0};
+        auto const *o=physical+3*i; objects[i]={unsigned(o[0]),o[1],o[2]};
+    }
+    AILanePlanningParameters parameters{std::size_t(p[0]),p[1],p[2],p[3],p[4],p[5],p[6],p[7],
+        int(p[8]),int(p[9]),p[10]!=0,p[11]!=0,p[12]!=0,p[13]!=0,p[14]!=0,p[15]!=0,p[16]!=0};
+    auto const plan=PlanAILanes(scene,parameters,vehicles,{speeds,8},fixed,mobile,objects);
+    unsigned index=0;
+    output[index++]=plan.footprint.center; output[index++]=plan.footprint.left; output[index++]=plan.footprint.right;
+    output[index++]=plan.selectedLane; output[index++]=plan.avoidanceDirection;
+    for (auto const &group:plan.scores) for (int score:group) output[index++]=score;
+    for (auto const *neighbors:{&plan.traffic.ahead,&plan.traffic.behind})
+        for (auto const &neighbor:*neighbors) {
+            output[index++]=neighbor.vehicle ? int(*neighbor.vehicle) : -1;
+            output[index++]=neighbor.rowDistance; output[index++]=neighbor.centered;
+        }
+    output[index]=plan.traffic.priorityBehind;
+    motion[0]=plan.desiredSpeed; motion[1]=plan.lateralTarget;
+}
+
+#include "../../src/Race/NFS4/AIRaceDecision.h"
+EXPORT void aiRaceDecision(float const *rows, float const *p, int const *cars, float const *speeds,
+    int const *placed, float const *moving, float const *physical, float const *e, int *output, float *motion) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(64);
+    for (unsigned i=0;i<64;++i) {
+        auto &row=scene.rows[i]; auto const *v=rows+13*i;
+        row.position={v[0],v[1],v[2]}; row.basis[0]=v[3]; row.basis[1]=v[4]; row.basis[2]=v[5];
+        row.leftLaneWidth=v[6]; row.rightLaneWidth=v[7];
+        row.leftLaneCount=int(v[8]); row.rightLaneCount=int(v[9]);
+        row.leftWall=v[10]; row.rightWall=v[11]; row.laneMask=unsigned(v[12]);
+    }
+    std::array<AIObservedVehicle,8> vehicles;
+    std::array<AIPlacedHazard,8> fixed;
+    std::array<AIMovingHazard,8> mobile;
+    std::array<AIPhysicalObstacle,8> objects;
+    for (unsigned i=0;i<8;++i) {
+        auto const *v=cars+6*i; vehicles[i]={unsigned(v[0]),{v[1],v[2],v[3]},v[4]!=0,v[5]!=0};
+        fixed[i]={unsigned(placed[3*i]),placed[3*i+1],placed[3*i+2]!=0};
+        auto const *m=moving+5*i; mobile[i]={unsigned(m[0]),{m[1],m[2],m[3]},m[4]!=0};
+        auto const *o=physical+3*i; objects[i]={unsigned(o[0]),o[1],o[2]};
+    }
+    AILanePlanningParameters parameters{std::size_t(p[0]),p[1],p[2],p[3],p[4],p[5],p[6],p[7],
+        int(p[8]),int(p[9]),p[10]!=0,p[11]!=0,p[12]!=0,p[13]!=0,p[14]!=0,p[15]!=0,p[16]!=0};
+    AIRaceDecisionParameters context; context.lane=parameters;
+    context.speed.profileSpeed=e[1]; context.speed.oppositeSpeed=e[2]; context.speed.performanceSpeed=e[3];
+    context.speed.raceSpeedFactor=e[4]; context.speed.speedBoost=e[5];
+    context.speed.driver={int(e[6]),int(e[7]),int(e[8]),e[9]!=0,int(e[10])};
+    context.drivingStyle=int(e[9]); context.speed.gameMode=int(e[11]); context.speed.surface=unsigned(e[12]);
+    context.speed.weather=unsigned(e[13]); context.speed.blendSurfaceGrip=e[14]!=0;
+    context.speed.disableSpeedScaling=e[15]!=0; context.speed.raceTick=unsigned(e[16]);
+    context.fieldSize=int(e[17]); context.progress=int(e[18]); context.roadOrderIndex=int(e[19]);
+    context.blockingMode=int(e[20]); context.racerCount=int(e[21]); context.position=int(e[22]);
+    context.followState=int(e[23]); if(e[24]>=0) context.followTarget=std::size_t(e[24]);
+    context.stopRequested=e[25]!=0; context.profileFollowing=e[26]!=0; context.nearbyPursuit=e[27]!=0;
+    context.closeFollowingDisabled=e[28]!=0; context.remoteVehicle=e[29]!=0; context.previousSpeedMultiplier=e[30];
+    std::array<float,64> offsets; offsets.fill(e[0]);
+    std::array<std::uint8_t,64> profileLanes; profileLanes.fill(7<<4);
+    AIRoadProfile profile{offsets,profileLanes,e[31]!=0};
+    std::array<AIRaceVehicleSnapshot,8> snapshots;
+    for(unsigned i=0;i<8;++i) snapshots[i]={vehicles[i],speeds[i],std::abs(speeds[i]),2,false,false};
+    snapshots[parameters.self].absoluteSpeed=parameters.roadSpeed;
+    snapshots[parameters.self].playerVehicle=parameters.playerVehicle;
+    auto const decision=DecideAIRace(scene,profile,context,snapshots,fixed,mobile,objects);
+    auto const &plan=decision.lane;
+    unsigned index=0;
+    output[index++]=plan.footprint.center; output[index++]=plan.footprint.left; output[index++]=plan.footprint.right;
+    output[index++]=plan.selectedLane; output[index++]=plan.avoidanceDirection;
+    for (auto const &group:plan.scores) for (int score:group) output[index++]=score;
+    for (auto const *neighbors:{&plan.traffic.ahead,&plan.traffic.behind})
+        for (auto const &neighbor:*neighbors) {
+            output[index++]=neighbor.vehicle ? int(*neighbor.vehicle) : -1;
+            output[index++]=neighbor.rowDistance; output[index++]=neighbor.centered;
+        }
+    output[index++]=plan.traffic.priorityBehind;
+    output[index++]=int(decision.specifiedRow); output[index++]=decision.closeFollowing; output[index]=decision.profileFollowing;
+    motion[0]=plan.desiredSpeed; motion[1]=plan.lateralTarget; motion[2]=decision.speedMultiplier;
+}
+
+#include "../../src/Race/NFS4/AIHazardScoring.h"
+EXPORT void aiHazardScores(float const *rows,unsigned count,float *p,int const *placed,float const *moving,
+    float const *physical,int *scores) {
+    using namespace OpenNFS::NFS4;
+    RoadScene scene; scene.rows.resize(count);
+    for(unsigned i=0;i<count;++i) {
+        auto &row=scene.rows[i]; auto const *v=rows+8*i;
+        row.position={v[0],v[1],v[2]}; row.basis[0]=v[3]; row.basis[1]=v[4]; row.basis[2]=v[5];
+        row.leftLaneWidth=v[6]; row.rightLaneWidth=v[7];
+    }
+    AIHazardContext context{unsigned(p[0]),int(p[1]),p[2]!=0,p[3]!=0,p[4],p[5],p[6]!=0};
+    std::array<AIPlacedHazard,8> fixed;
+    std::array<AIMovingHazard,8> mobile;
+    std::array<AIPhysicalObstacle,8> objects;
+    for(unsigned i=0;i<8;++i) {
+        fixed[i]={unsigned(placed[3*i]),placed[3*i+1],placed[3*i+2]!=0};
+        auto const *m=moving+5*i; mobile[i]={unsigned(m[0]),{m[1],m[2],m[3]},m[4]!=0};
+        auto const *o=physical+3*i; objects[i]={unsigned(o[0]),o[1],o[2]};
+    }
+    AILaneScores policy;
+    for(unsigned i=0;i<45;++i) policy[i/3][i%3]=scores[i];
+    ScoreAIPlacedHazards(policy,p[7],count,context,fixed);
+    ScoreAIMovingHazards(policy,scene,context,mobile);
+    ScoreAIPhysicalObstacles(policy,p[7],scene,context,objects);
+    for(unsigned i=0;i<45;++i) scores[i]=policy[i/3][i%3];
 }

@@ -1,4 +1,5 @@
 #include "AIHandlingController.h"
+#include "AIRaceDecision.h"
 #include <bit>
 
 namespace OpenNFS::NFS4 {
@@ -7,60 +8,79 @@ namespace OpenNFS::NFS4 {
         constexpr float kLateralOffsetStep = .2f;
         constexpr float kHandlingSeconds = 1.0f / 32;
     }
-    AIControllerAction StepAIController(AIControllerState &s, VehicleHandlingState &h,
-        RoadScene const &scene, AIControllerParameters p, AIRoadProfile const &profile,
-        Matrix3 const &bodyBasis, Matrix3 const &roadBasis, AILaunchRandom &random) {
-        auto const dispatch = PrepareAIHandling(h,p.preparation,bodyBasis,roadBasis);
+    void ApplyAIRaceDecision(AIRaceDecision const &decision, AIControllerState &controller,
+                             AIControllerParameters &parameters) {
+        controller.lateral.requested = decision.lane.lateralTarget;
+        parameters.forces.driving.desiredSpeed = decision.lane.desiredSpeed;
+        parameters.forces.driving.acceleration.speedMultiplier = decision.speedMultiplier;
+        parameters.targets.lane = decision.lane.footprint.center;
+        parameters.targets.specifiedRow = decision.specifiedRow;
+        parameters.targets.followVehicle = decision.closeFollowing;
+        parameters.targets.followProfile = decision.profileFollowing;
+    }
+
+    AIControllerAction StepAIController(AIControllerState &controller, VehicleHandlingState &handling,
+        RoadScene const &scene, AIControllerParameters parameters, AIRoadProfile const &profile,
+        Matrix3 const &bodyBasis, Matrix3 const &roadBasis, AILaunchRandom &random,
+        AIRecoveryHandler const &recover) {
+        auto const dispatch = PrepareAIHandling(handling,parameters.preparation,bodyBasis,roadBasis);
         if (dispatch == AIHandlingDispatch::None) return AIControllerAction::Complete;
         if (dispatch == AIHandlingDispatch::MirrorVehicle) return AIControllerAction::MirrorVehicle;
         // The original checks signed float bits at this gate.
         if (std::bit_cast<std::int32_t>(bodyBasis[4]) < std::bit_cast<std::int32_t>(kMinimumBodyUp)) {
-            DampOverturnedMotion(h.input.velocity,h.input.angularVelocity,roadBasis,p.preparation.clearance,
-                                 p.preparation.friction,p.preparation.airborne,p.preparation.disabled);
+            DampOverturnedMotion(handling.input.velocity,handling.input.angularVelocity,roadBasis,parameters.preparation.clearance,
+                                 parameters.preparation.friction,parameters.preparation.airborne,parameters.preparation.disabled);
             return AIControllerAction::Complete;
         }
-        auto &d = p.forces.driving;
+        auto &driving = parameters.forces.driving;
         auto updateGears = [&] {
-            AIGearState gears{h.input.gears.gear,h.input.direction.requestedGear,h.powertrain.rpm,s.gearShiftTicks};
-            p.gears.desiredSpeed = d.desiredSpeed; p.gears.roadSpeed = d.acceleration.roadSpeed;
-            p.gears.reversing = s.reverse.reversing; p.gears.elapsedTicks = 1;
-            UpdateAIGears(gears,p.gears);
-            h.input.gears.gear = gears.gear; h.input.direction.requestedGear = gears.requestedGear;
-            h.powertrain.rpm = gears.rpm; s.gearShiftTicks = gears.shiftTicks;
+            AIGearState gears{handling.input.gears.gear,handling.input.direction.requestedGear,handling.powertrain.rpm,controller.gearShiftTicks};
+            parameters.gears.desiredSpeed = driving.desiredSpeed; parameters.gears.roadSpeed = driving.acceleration.roadSpeed;
+            parameters.gears.reversing = controller.reverse.reversing; parameters.gears.elapsedTicks = 1;
+            UpdateAIGears(gears,parameters.gears);
+            handling.input.gears.gear = gears.gear; handling.input.direction.requestedGear = gears.requestedGear;
+            handling.powertrain.rpm = gears.rpm; controller.gearShiftTicks = gears.shiftTicks;
         };
-        if (p.stopped) {
-            HoldStoppedAI(h,bodyBasis,p.preparation.airborne,p.preparation.roadAlignment,d.planarSpeed);
+        if (parameters.stopped) {
+            HoldStoppedAI(handling,bodyBasis,parameters.preparation.airborne,parameters.preparation.roadAlignment,driving.planarSpeed);
             updateGears();
             return AIControllerAction::Complete;
         }
         float profileOffset = 0;
-        if (p.targets.followProfile && !profile.disabled) {
+        if (parameters.targets.followProfile && !profile.disabled) {
             if (profile.offsets.size()!=scene.rows.size())
                 throw std::invalid_argument("NFS4 AI lateral profile must cover every road row");
-            if (p.road.row >= scene.rows.size())
+            if (parameters.road.row >= scene.rows.size())
                 throw std::out_of_range("NFS4 AI road row is outside the track");
-            profileOffset = profile.offsets[p.road.row];
+            profileOffset = profile.offsets[parameters.road.row];
         }
-        UpdateAILateralTarget(s.lateral,kLateralOffsetStep,p.targets.followProfile,profileOffset);
+        UpdateAILateralTarget(controller.lateral,kLateralOffsetStep,parameters.targets.followProfile,profileOffset);
         updateGears(); // Gear choice precedes expiry of timed reverse.
-        UpdateAIReverse(s.reverse,s.lateral.applied,p.driving.raceTick);
-        p.road.roadSpeed = d.acceleration.roadSpeed; p.road.reversing = s.reverse.reversing;
-        p.road.oppositeDirection = d.oppositeDirection; p.road.reversedRace = d.reversedRace;
-        p.targets.forwardSpeed = h.localVelocity.z; p.targets.currentOffset = d.lateralOffset;
-        p.targets.remote = p.preparation.remote;
-        s.targeting.appliedOffset = s.lateral.applied;
-        auto const target = ChooseAITarget(scene,p.road,s.targeting,p.targets,profile);
-        s.lateral.applied = s.targeting.appliedOffset;
-        if (target.direction) s.targetDirection = *target.direction;
-        if (target.requestRecovery) return AIControllerAction::RecoverVehicle;
+        UpdateAIReverse(controller.reverse,controller.lateral.applied,parameters.driving.raceTick);
+        parameters.road.roadSpeed = driving.acceleration.roadSpeed; parameters.road.reversing = controller.reverse.reversing;
+        parameters.road.oppositeDirection = driving.oppositeDirection; parameters.road.reversedRace = driving.reversedRace;
+        parameters.targets.forwardSpeed = handling.localVelocity.z; parameters.targets.currentOffset = driving.lateralOffset;
+        parameters.targets.remote = parameters.preparation.remote;
+        controller.targeting.appliedOffset = controller.lateral.applied;
+        auto const target = ChooseAITarget(scene,parameters.road,controller.targeting,parameters.targets,profile);
+        controller.lateral.applied = controller.targeting.appliedOffset;
+        if (target.direction) controller.targetDirection = *target.direction;
+        int const headingBeforeRecovery = parameters.vehicleHeading;
+        if (target.requestRecovery) {
+            if (!recover) return AIControllerAction::RecoverVehicle;
+            recover(parameters);
+        }
+        // The early attempts-exhausted branch in the executable reads an
+        // uninitialized target. Keep its absence explicit rather than using
+        // arbitrary stack bytes as a steering direction after recovery.
         if (!target.direction) return AIControllerAction::Complete;
-        s.heading = CalculateAIHeading(p.vehicleHeading,s.targetDirection);
-        d.headingError = s.heading.errorTurns; d.targetOffset = s.lateral.applied;
-        d.lookaheadLateralSpeed = AILookaheadLateralSpeed(h.input.velocity,scene,p.road.row,d.oppositeDirection,d.reversedRace);
-        p.driving.reversing = s.reverse.reversing;
-        p.driving.remoteController = dispatch == AIHandlingDispatch::Remote;
-        p.driving.seconds = kHandlingSeconds; p.driving.elapsedTicks = 1;
-        (void)StepAIDriving(h,p.forces,p.driving,scene.rows.at(p.road.row),bodyBasis,roadBasis,random);
+        controller.heading = CalculateAIHeading(headingBeforeRecovery,controller.targetDirection);
+        driving.headingError = controller.heading.errorTurns; driving.targetOffset = controller.lateral.applied;
+        driving.lookaheadLateralSpeed = AILookaheadLateralSpeed(handling.input.velocity,scene,parameters.road.row,driving.oppositeDirection,driving.reversedRace);
+        parameters.driving.reversing = controller.reverse.reversing;
+        parameters.driving.remoteController = dispatch == AIHandlingDispatch::Remote;
+        parameters.driving.seconds = kHandlingSeconds; parameters.driving.elapsedTicks = 1;
+        (void)StepAIDriving(handling,parameters.forces,parameters.driving,scene.rows.at(parameters.road.row),bodyBasis,roadBasis,random);
         return AIControllerAction::Complete;
     }
 }

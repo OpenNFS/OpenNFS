@@ -5,6 +5,56 @@
 #include <bit>
 
 namespace OpenNFS::NFS4 {
+    void MirrorSimulation(SimulationState &state, SimulationState const *target) {
+        if (!target) return;
+        auto &body = state.collision.body;
+        auto const &followed = target->collision.body;
+        body.position = followed.position;
+        body.basis = followed.basis;
+        body.angularVelocity = followed.angularVelocity;
+        body.velocity = followed.velocity;
+        state.handling.input.velocity = body.velocity;
+        state.handling.input.angularVelocity = body.angularVelocity;
+        state.raceProgress.completedLaps = target->raceProgress.completedLaps;
+        state.raceProgress.reverseCrossings = target->raceProgress.reverseCrossings;
+        // Original clears all 0x50 bytes before reading the target row. This
+        // order also preserves its self-target behavior (the row becomes zero).
+        state.preparedRoad.contact = {};
+        auto &contact = state.preparedRoad.contact;
+        contact.row = target->preparedRoad.contact.row;
+        state.raceProgress.totalRowsTravelled = target->raceProgress.totalRowsTravelled;
+        contact.block = contact.row / 8;
+        state.handling.input.direction.brakeInput = target->handling.input.direction.brakeInput;
+    }
+
+    namespace {
+        void PlaceRecoveredVehicle(SimulationVehicle &vehicle, RoadScene const &scene,
+            SimulationContext const &context, std::span<RecoveryOccupant const> occupants) {
+            auto &state = vehicle.state;
+            auto &body = state.collision.body;
+            auto const &initialRow = scene.rows.at(state.preparedRoad.contact.row);
+            RecoverySearchParameters search;
+            search.reverseSearch = context.reversedRace;
+            search.reversePlacement = context.reversedRace != vehicle.parameters.oppositeRecoveryDirection;
+            search.fallbackLateralOffset = context.reversedRace ? initialRow.reverseRecoveryOffset : initialRow.forwardRecoveryOffset;
+            auto const placement = FindRecoveryPosition(scene,state.preparedRoad.contact.row,search,occupants);
+            PlaceRecoveryBody(body,state.preparedRoad,state.road,scene,placement,state.collisionStep.active,
+                              context.weatherEnabled,context.trackWeather);
+            auto const &contact = state.preparedRoad.contact;
+            auto const &row = scene.rows.at(contact.row);
+            bool const polygonCeiling = contact.polygon >= 0 &&
+                (scene.blocks.at(contact.block).polygons.at(contact.polygon).flags & 0x20) != 0;
+            constexpr float kRecoveryLift = 1.5f;
+            constexpr int kRecoveryCooldown = 64;
+            body.position.y += HasCeiling(body.position,row,row.leftType,row.rightType,polygonCeiling) ?
+                kRecoveryLift * .5f : kRecoveryLift;
+            body.velocity = {};
+            state.handling.input.velocity = {};
+            ResetRecoveryMotion(state,scene,context.reversedRace);
+            state.collisionStep.cooldown = state.recoveryEffectCooldown = kRecoveryCooldown;
+        }
+    }
+
     bool RecoverSimulation(SimulationVehicle &vehicle, RoadScene const &scene,
         SimulationContext const &context, std::span<RecoveryOccupant const> occupants) {
         auto &state = vehicle.state;
@@ -17,26 +67,19 @@ namespace OpenNFS::NFS4 {
             bits(body.angularVelocity.z) < bits(1.0f) && state.preparedRoad.surface != 0 &&
             state.preparedRoad.surface != 14 && state.road.landing.airborneTicks <= 5 &&
             bits(body.clearance) < bits(.6f)) return false;
-        auto const &initialRow = scene.rows.at(state.preparedRoad.contact.row);
-        RecoverySearchParameters search;
-        search.reverseSearch = context.reversedRace;
-        search.reversePlacement = context.reversedRace != vehicle.parameters.oppositeRecoveryDirection;
-        search.fallbackLateralOffset = context.reversedRace ? initialRow.reverseRecoveryOffset : initialRow.forwardRecoveryOffset;
-        auto const placement = FindRecoveryPosition(scene,state.preparedRoad.contact.row,search,occupants);
-        PlaceRecoveryBody(body,state.preparedRoad,state.road,scene,placement,state.collisionStep.active,
-                          context.weatherEnabled,context.trackWeather);
-        auto const &contact = state.preparedRoad.contact;
-        auto const &row = scene.rows.at(contact.row);
-        bool const polygonCeiling = contact.polygon >= 0 &&
-            (scene.blocks.at(contact.block).polygons.at(contact.polygon).flags & 0x20) != 0;
-        constexpr float kRecoveryLift = 1.5f;
-        constexpr int kRecoveryCooldown = 64;
-        body.position.y += HasCeiling(body.position,row,row.leftType,row.rightType,polygonCeiling) ?
-            kRecoveryLift * .5f : kRecoveryLift;
-        body.velocity = {};
-        state.handling.input.velocity = {};
-        ResetRecoveryMotion(state,scene,context.reversedRace);
-        state.collisionStep.cooldown = state.recoveryEffectCooldown = kRecoveryCooldown;
+        PlaceRecoveredVehicle(vehicle,scene,context,occupants);
+        return true;
+    }
+
+    bool RecoverAISimulation(SimulationVehicle &vehicle, RoadScene const &scene,
+        SimulationContext const &context, AIRecoveryConditions const &conditions,
+        std::span<RecoveryOccupant const> occupants) {
+        auto &state = vehicle.state;
+        if (state.tireDisableTicks != 0 || conditions.stopped || !context.raceRunning) return false;
+        if (conditions.restrictedRace && (conditions.protectedVehicle || conditions.protectedFollowTarget)) return false;
+        PlaceRecoveredVehicle(vehicle,scene,context,occupants);
+        constexpr int kAITireDisableTicks = 32;
+        state.tireDisableTicks = kAITireDisableTicks;
         return true;
     }
 
@@ -249,6 +292,7 @@ namespace OpenNFS::NFS4 {
                     UpdateRaceProgress(state.raceProgress,int(state.preparedRoad.contact.row),int(scene.road.rows.size()),context.reversedRace);
                 }
             }
+            if (callbacks.prepareDrivers) callbacks.prepareDrivers(vehicles, scene.road, context);
             for (auto *vehicle : vehicles) {
                 if (callbacks.driver) vehicle->command = callbacks.driver(*vehicle, context);
                 auto &input = vehicle->state.handling.input;

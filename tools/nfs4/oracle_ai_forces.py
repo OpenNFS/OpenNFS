@@ -202,6 +202,23 @@ def main():
         expected=bytes(original.cpu.mem_read(CAR,len(car)))+bytes(original.cpu.mem_read(0x5b2c44,4))
         actual=native.raw[:len(car)]+struct.pack('<I',random_state[0])
         check('controller',expected,actual,case)
+        if case<2000:
+            # Off-road target computed before a recovery request rejected by
+            # the original tire-disable gate. The full controller must continue.
+            put(car,0x5a9,'B',0); put(car,0x5a8,'B',0); put(car,0x1f9,'B',0)
+            put(car,5,'B',0); put(car,0x1a4,'H',0); put(car,0x46f,'B',0)
+            put(car,0x80,'f',1); put(car,0x44,'f',1)
+            put(car,0x470,'i',32); put(car,0x838,'i',1001); put(car,0x5c4,'i',14)
+            original.put(0x853b58,'i',1); original.put(0x5b2c44,'I',seed)
+            original.cpu.mem_write(CAR,bytes(car))
+            original.call(0x40ff70,floating=False)
+            native=c.create_string_buffer(bytes(car)); random_state=(c.c_uint*2)(seed,multiplier)
+            action=cpp.aiController(native,c.create_string_buffer(bytes(perf)),g,c.create_string_buffer(bytes(road_rows)),24,reversed_,tick,1,random_state)
+            assert action==10,action
+            expected=bytes(original.cpu.mem_read(CAR,len(car)))+bytes(original.cpu.mem_read(0x5b2c44,4))
+            actual=native.raw[:len(car)]+struct.pack('<I',random_state[0])
+            check('rejected_recovery_continuation',expected,actual,case)
+
 
 
 

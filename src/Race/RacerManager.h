@@ -4,6 +4,7 @@
 #include "../Race/Agents/PlayerAgent.h"
 #include "../Race/Agents/RacerAgent.h"
 #include "../Scene/Track.h"
+#include "NFS4/AIRaceSimulation.h"
 
 #include <unordered_set>
 #include <vector>
@@ -25,5 +26,6 @@ namespace OpenNFS {
 
         std::shared_ptr<Track> m_currentTrack;
         std::vector<RacerData> m_racerData;
+        std::unique_ptr<NFS4::AIRaceSimulation> m_nfs4Race;
     };
 } // namespace OpenNFS

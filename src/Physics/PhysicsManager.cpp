@@ -97,7 +97,7 @@ namespace OpenNFS {
                     [this](NFS4::CollisionBody const &body, NFS4::RoadsideObject const &object) {
                         return m_nfs4RoadsideState.Resolve(body, object).response;
                     }};
-                NFS4::StepSimulation(vehicles, scene, m_nfs4Context, m_nfs4Random);
+                NFS4::StepSimulation(vehicles, scene, m_nfs4Context, m_nfs4Random, m_nfs4Callbacks);
                 m_nfs4Scenery.Advance(static_cast<int>(m_nfs4Context.tick));
                 for (auto const &car : m_activeVehicles) car->Update(m_pDynamicsWorld.get(), tick);
                 m_pDynamicsWorld->stepSimulation(tick, 0);

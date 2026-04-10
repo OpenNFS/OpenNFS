@@ -783,7 +783,7 @@ EXPORT void placeRecovery(float const *d,float const *rows,float const *bounds,f
     push(contact.rowChanged); push(contact.polygonChanged); push(float(contact.outsideSide));
 }
 
-EXPORT void recoverSimulation(float const *d,float const *rows,float const *bounds,float const *polygons,float *out) {
+void RecoverSimulationBridge(float const *d,float const *rows,float const *bounds,float const *polygons,float *out, bool ai) {
     using namespace OpenNFS::NFS4;
     auto scene=ReadRoadScene(rows,bounds,polygons,3,32);
     for (auto &row:scene.rows) {
@@ -804,9 +804,11 @@ EXPORT void recoverSimulation(float const *d,float const *rows,float const *boun
     s.collisionStep.active=d[2]!=0;
     s.recoveryRequests=unsigned(d[16]);
     s.raceProgress={int(d[17]),int(d[18]),int(d[19]),0};
-    vehicle.parameters.oppositeRecoveryDirection=d[21]!=0;
+    vehicle.parameters.oppositeRecoveryDirection=d[21]!=0 && (!ai || d[27]==2);
     SimulationContext context; context.reversedRace=d[1]!=0;
-    bool const placed=RecoverSimulation(vehicle,scene,context,{});
+    if (ai) { context.raceRunning=d[24]!=0; s.tireDisableTicks=int(d[25]); }
+    bool const placed=ai ? RecoverAISimulation(vehicle,scene,context,{d[26]!=0,d[27]==3,d[28]!=0,d[29]!=0},{}) :
+        RecoverSimulation(vehicle,scene,context,{});
     unsigned index=0;
     auto vector=[&](Vector3 const &v) { out[index++]=v.x; out[index++]=v.y; out[index++]=v.z; };
     vector(b.position); vector(b.velocity); vector(b.angularVelocity);
@@ -817,6 +819,13 @@ EXPORT void recoverSimulation(float const *d,float const *rows,float const *boun
          float(s.lane),float(s.raceProgress.previousRow),float(s.raceProgress.completedLaps),
          float(s.raceProgress.reverseCrossings),float(s.raceProgress.totalRowsTravelled),
          float(s.road.landing.airborneTicks),float(placed)}) out[index++]=value;
+    if (ai) out[index++]=float(s.tireDisableTicks);
+}
+EXPORT void recoverSimulation(float const *d,float const *rows,float const *bounds,float const *polygons,float *out) {
+    RecoverSimulationBridge(d,rows,bounds,polygons,out,false);
+}
+EXPORT void recoverAISimulation(float const *d,float const *rows,float const *bounds,float const *polygons,float *out) {
+    RecoverSimulationBridge(d,rows,bounds,polygons,out,true);
 }
 
 EXPORT void resetSearch(float *d,float const *rows,float const *bounds,float const *polygons,float const *lanes) {

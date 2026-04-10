@@ -87,3 +87,29 @@ EXPORT unsigned stepSimulationTrace(unsigned char *car,unsigned tick,unsigned th
     WriteSimulationTrace(car);
     return traceRandom.state;
 }
+
+EXPORT void mirrorSimulation(unsigned char *car,unsigned char *target,int targetKind) {
+    auto read=[](OriginalBuffer c) {
+        SimulationState state;
+        auto &body=state.collision.body;
+        body.position=c.vector(8); body.velocity=c.vector(0x14); body.angularVelocity=c.vector(0x58);
+        for(unsigned i=0;i<9;++i) body.basis[i]=c.f(0x34+4*i);
+        state.raceProgress={c.i(0xf0),c.i(0x1fc),c.i(0x200),c.i(0xf4)};
+        state.preparedRoad.contact.row=c.get<unsigned>(0xf8);
+        state.handling.input.direction.brakeInput=c.b(0x451);
+        return state;
+    };
+    OriginalBuffer c{car};
+    auto state=read(c),followed=read({target});
+    MirrorSimulation(state,targetKind==0 ? nullptr : targetKind==2 ? &state : &followed);
+    if(targetKind==0) return;
+    auto const &body=state.collision.body;
+    c.vector(8,body.position); c.vector(0x14,state.handling.input.velocity);
+    c.vector(0x58,state.handling.input.angularVelocity);
+    for(unsigned i=0;i<9;++i) c.put(0x34+4*i,body.basis[i]);
+    c.put(0xf0,state.raceProgress.previousRow); c.put(0xf4,state.raceProgress.totalRowsTravelled);
+    c.put(0x1fc,state.raceProgress.completedLaps); c.put(0x200,state.raceProgress.reverseCrossings);
+    WriteTraceContact(c,0xf8,state.preparedRoad.contact);
+    c.put(0x134,0u); // Cleared raw polygon index; typed empty contact uses polygon=-1.
+    c.put(0x451,state.handling.input.direction.brakeInput);
+}

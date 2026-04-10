@@ -5,6 +5,9 @@
 
 #include "../Loaders/CarLoader.h"
 #include "Agents/RacerAgent.h"
+#include "NFS4/AIRaceAssets.h"
+#include "../Physics/NFS4/NFS4CarpAdapter.h"
+#include "../Physics/NFS4/NFS4TrackAdapter.h"
 
 using json = nlohmann::json;
 
@@ -15,6 +18,30 @@ namespace OpenNFS {
         this->_LoadRacerData(RACER_NAME_PATH);
         this->_InitialisePlayerVehicle(playerAgent, physicsManager);
         this->_SpawnRacers(physicsManager);
+        if (playerAgent->vehicle->GetNFS4Simulation()) {
+            auto const &collision = *track->nfs4Collision;
+            auto const roads = NFS4::RoadsFromTrack(collision);
+            // Reproducible startup state from the original image's separate AI
+            // generator (0x005b2c44/48); race seed selection remains external.
+            constexpr NFS4::AILaunchRandom initialLaunchRandom{0xf874af01u,1};
+            m_nfs4Race = std::make_unique<NFS4::AIRaceSimulation>(
+                NFS4::RaceProfileFromTrack(collision.forwardSpeed,roads,false),
+                NFS4::RaceProfileFromTrack(collision.reverseSpeed,roads,true),initialLaunchRandom);
+            int const trackIndex = NFS4::OriginalTrackIndex(track->name);
+            for (std::size_t index=0; index<racers.size(); ++index) {
+                auto &car = *racers[index]->vehicle;
+                auto *simulation = car.GetNFS4Simulation();
+                if (!simulation) throw std::logic_error("NFS4 race contains an incompatible vehicle");
+                bool const player = racers[index] == playerAgent;
+                simulation->parameters.road.playerVehicle = player;
+                NFS4::AIRaceDecisionParameters policy;
+                policy.lane.track = trackIndex;
+                policy.fieldSize = policy.racerCount = int(racers.size());
+                m_nfs4Race->Register(*simulation,player ? std::nullopt :
+                    std::optional{NFS4::AIControllerFromCarp(car.assetData.physicsData)},policy);
+            }
+            physicsManager.SetNFS4RaceCallbacks(m_nfs4Race->Callbacks());
+        }
     }
 
     void RacerManager::Simulate() const {
@@ -52,7 +79,8 @@ namespace OpenNFS {
             m_racerData.push_back({"Unknown Racer", ""});
         }
 
-        std::shared_ptr<Car> racerVehicle{CarLoader::LoadCar(NFSVersion::NFS_3, "f355")};
+        auto racerVehicle = racers.front()->vehicle->GetNFS4Simulation() ? racers.front()->vehicle :
+            CarLoader::LoadCar(NFSVersion::NFS_3, "f355");
         float racerSpawnOffset{-0.25f};
         for (uint32_t racerIdx = 0; racerIdx < Config::get().nRacers; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();

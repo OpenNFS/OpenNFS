@@ -3,6 +3,7 @@
 #include "NFS4Simulation.h"
 #include "NFS4AIControl.h"
 #include "NFS4AIForces.h"
+#include "../../Race/NFS4/AIHandlingController.h"
 #include <Entities/Car.h>
 #include <algorithm>
 #include <cmath>
@@ -55,6 +56,20 @@ namespace OpenNFS::NFS4 {
         result.acceleration.driveFrontFraction=data.frontDriveRatio;
         result.acceleration.loadTransferScale=data.gTransferFactor;
         result.brakeStrength=data.maximumBrakingDeceleration;
+        return result;
+    }
+
+    inline AIControllerParameters AIControllerFromCarp(LibOpenNFS::Car::PhysicsData const &data,
+                                                      Transmission transmission = Transmission::Manual) {
+        auto const carp=AIParametersFromCarp(data,transmission);
+        AIControllerParameters result;
+        result.gears=carp.gears;
+        result.preparation.idleRPM=carp.gears.idleRPM;
+        result.forces.driving.acceleration=carp.acceleration;
+        result.forces.driving.brakeStrength=carp.brakeStrength;
+        result.forces.driving.lateralGripMultiplier=data.lateralAccelerationGripMultiplier;
+        result.forces.driving.understeerGradient=data.understeerGradient;
+        result.driving.turningCircleRadius=data.turningCircleRadius;
         return result;
     }
 

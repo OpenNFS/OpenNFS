@@ -3,6 +3,11 @@
 #include "../../src/Physics/NFS4/NFS4Recovery.h"
 #include "../../src/Physics/NFS4/NFS4Damage.h"
 #include "../../src/Physics/NFS4/NFS4AIDriving.h"
+#include "../../src/Race/NFS4/AIHandlingController.h"
+#include "../../src/Race/NFS4/AISimulationAdapter.h"
+#include "../../src/Race/NFS4/AIDriverCaches.h"
+#include "../../src/Race/NFS4/RaceVehicleOrder.h"
+#include "../../src/Race/NFS4/AIRaceSimulation.h"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -14,13 +19,13 @@ namespace {
         if (!condition) throw std::runtime_error(message);
     }
 
-    RoadScene StraightRoad() {
+    RoadScene StraightRoad(unsigned rowCount = 8) {
         RoadScene scene;
         RoadBlock block;
         block.minimum = {-100, 0, -100};
-        block.maximum = {100, 0, 7900};
-        block.rowCount = 8;
-        for (unsigned row = 0; row < 8; ++row) {
+        block.maximum = {100, 0, float(rowCount)*1000-100};
+        block.rowCount = rowCount;
+        for (unsigned row = 0; row < rowCount; ++row) {
             float const z = float(row) * 1000;
             scene.rows.push_back({{0, 0, z}});
             RoadPolygon polygon;
@@ -84,11 +89,64 @@ namespace {
 
 int main() {
     try {
+        {
+            std::array<RaceOrderVehicle,3> vehicles{{{5,10,-1},{5,10,-1},{2,20,-1}}};
+            std::array<unsigned,3> roadOrder{0,1,2}, progressOrder{1,0,2};
+            UpdateRaceVehicleOrder(vehicles,roadOrder,progressOrder,true);
+            Require(roadOrder == std::array<unsigned,3>{1,0,2} &&
+                    progressOrder == std::array<unsigned,3>{1,0,2} && vehicles[1].roadOrderIndex == 0,
+                    "reverse road ordering must reverse ties without reversing progress ordering");
+            UpdateRaceVehicleOrder(vehicles,roadOrder,progressOrder,true);
+            Require(roadOrder == std::array<unsigned,3>{0,1,2} && vehicles[0].roadOrderIndex == 0,
+                    "persistent equal-row cars must exchange order on successive reverse updates");
+            auto const previous = roadOrder;
+            progressOrder = {0,0,2};
+            bool rejected = false;
+            try { UpdateRaceVehicleOrder(vehicles,roadOrder,progressOrder,false); }
+            catch (std::invalid_argument const &) { rejected = true; }
+            Require(rejected && roadOrder == previous, "invalid permutations must be rejected before mutation");
+        }
         auto road = StraightRoad();
         for (auto &row : road.rows) {
             row.leftLaneWidth = row.rightLaneWidth = 4;
             row.leftLaneCount = row.rightLaneCount = 1;
             row.laneMask = 0xffff;
+        }
+        {
+            auto adapted=TestVehicle(road,{0,2,0});
+            auto &body=adapted.state.collision.body;
+            body.basis={0,0,-1,0,1,0,1,0,0}; body.velocity={30,2,-4}; body.angularVelocity={1,3,2};
+            adapted.state.road.handlingFrame=body.basis;
+            AIDriverCaches caches; caches.physical.blendSurfaceGrip=true;
+            UpdateAIDriverCaches(caches,adapted,road,false);
+            Require(caches.physical.signedRoadSpeed==-4 && caches.physical.roadSpeed==4 &&
+                    caches.physical.vehicleHeading==256 && caches.laneRadius==body.half.z && caches.facingAgainstRace,
+                    "driver caches use contact speed, handling heading and projected body extent independently");
+            Require(caches.physical.blendSurfaceGrip,"driver cache update preserves unrelated surface-blend state");
+            body.velocity={99,0,0};
+            UpdateAIDriverCaches(caches,adapted,road,true,false);
+            Require(caches.physical.signedRoadSpeed==-4 && caches.facingAgainstRace,
+                    "inactive driver cache updates preserve their previous values");
+            body.velocity={30,2,-4};
+            adapted.state.preparedRoad.surface=2; adapted.state.preparedRoad.weather=0;
+            adapted.state.damage.engine=.25f; adapted.state.damage.suspension={.1f,.2f,.3f,.4f};
+            adapted.state.road.roadOffset=999;
+            AIControllerParameters inputs; inputs.forces.driving.desiredSpeed=50;
+            inputs.driving.recoveryUntilTick=77; inputs.targets.followProfile=true;
+            SimulationContext context; context.tick=42;
+            RefreshAIPhysicalInputs(inputs,adapted,context,{2,29,29,256,false});
+            Require(inputs.forces.localLateralSpeed==4 && inputs.forces.driving.localForwardSpeed==30 &&
+                    inputs.forces.driving.localYawVelocity==3 && inputs.forces.driving.lateralOffset==2,
+                    "AI simulation adapter transforms live body motion and retains distinct driver caches");
+            Require(inputs.forces.driving.acceleration.surfaceGrip==.75f &&
+                    inputs.forces.driving.acceleration.engineDamage==.25f &&
+                    inputs.forces.driving.acceleration.rearSuspensionDamage[0]==.3f &&
+                    inputs.forces.driving.desiredSpeed==50 && inputs.driving.recoveryUntilTick==77 && inputs.targets.followProfile,
+                    "AI physical refresh supplies force grip and damage without replacing race policy");
+            ResetSimulation(adapted,road,{0,2,0},kIdentityBasis);
+            RefreshAIPhysicalInputs(inputs,adapted,context,{0,0,0,0,false});
+            Require(inputs.forces.driving.localForwardSpeed==0 && inputs.forces.localLateralSpeed==0 && inputs.vehicleHeading==0,
+                    "post-recovery AI refresh replaces stale physical motion and heading");
         }
         Require(RecoveryPositionClear(road, 0, 2, 0, {}), "an available flat lane should accept a reset candidate");
         std::array<RecoveryOccupant,1> occupant{{{7,7,true,false}}};
@@ -219,6 +277,71 @@ int main() {
                 "original AI forces must move the persistent simulation body without player throttle");
         Require(fallbackCar.state.collision.body.position.z>5,"declined custom handling must retain player physics for other vehicles");
 
+        {
+            auto raceRoad = StraightRoad(64);
+            for (auto &row : raceRoad.rows) {
+                row.leftLaneWidth = row.rightLaneWidth = 4;
+                row.leftLaneCount = row.rightLaneCount = 1;
+                row.laneMask = 0xffff;
+            }
+            SimulationScene raceScene{raceRoad,{},{},{}};
+            auto opponent = TestVehicle(raceRoad,{0,.5f,0});
+            auto player = TestVehicle(raceRoad,{40,.5f,0});
+            opponent.parameters.road.playerVehicle = false;
+            player.command = {255,0,2,0,false};
+            opponent.state.collision.id = 1;
+            player.state.collision.id = 2;
+            AIControllerParameters setup;
+            setup.gears = {7,800,8000,4,{-150,0,150,110,80,60,45,0},0,0,90};
+            setup.preparation.idleRPM = 800;
+            setup.forces.driving.acceleration.accelerationBySpeed.fill(10);
+            setup.forces.driving.acceleration.maximumSpeed = 90;
+            setup.forces.driving.acceleration.raceMode = 1;
+            setup.forces.driving.brakeStrength = 20;
+            setup.forces.driving.lateralGripMultiplier = 3.5f;
+            setup.forces.driving.understeerGradient = 1;
+            setup.driving.turningCircleRadius = 11;
+            AIRaceDecisionParameters policy;
+            policy.fieldSize = policy.racerCount = 2;
+            policy.speed.performanceSpeed = 90;
+            AIRaceProfile profile;
+            profile.offsets.resize(64);
+            profile.lanes.assign(64,0x70);
+            profile.speeds.assign(32,40);
+            AIRaceSimulation race(profile,profile,{1,257});
+            auto const driver = race.Register(opponent,setup,policy);
+            race.Register(player);
+            auto callbacks = race.Callbacks();
+            unsigned decisions = 0;
+            race.decide = [&](auto const &road, auto const &profile, auto const &parameters, auto vehicles,
+                              auto placed, auto moving, auto physical) {
+                ++decisions;
+                Require(parameters.speed.profileSpeed==40 && vehicles.size()==2,
+                        "the race must supply track speed bytes and the complete traffic snapshot");
+                return DecideAIRace(road,profile,parameters,vehicles,placed,moving,physical);
+            };
+            std::array<SimulationVehicle *,2> vehicles{&opponent,&player};
+            SimulationContext clock;
+            for (;clock.tick<256;++clock.tick) StepSimulation(vehicles,raceScene,clock,random,callbacks);
+            Require(decisions==128 && opponent.command.throttle==0 &&
+                    opponent.state.collision.body.position.z>5 && opponent.state.collision.body.velocity.z>2,
+                    "assembled race decisions and handling must drive a persistent body at 32 Hz without player input");
+            Require(player.state.collision.body.position.z>5,
+                    "race ownership must leave player vehicles on their original handling path");
+            Require(race.Driver(driver).handling->forces.vehicleIndex==0,
+                    "AI registration indices must not inherit collision IDs with their null sentinel");
+            // Replace decisions while preserving physical/controller ownership.
+            race.decide = [](auto const &, auto const &, auto const &, auto, auto, auto, auto) {
+                AIRaceDecision stopped;
+                stopped.lane.footprint.center = stopped.lane.selectedLane = 7;
+                return stopped;
+            };
+            float const previousSpeed = opponent.state.collision.body.velocity.z;
+            for (;clock.tick<384;++clock.tick) StepSimulation(vehicles,raceScene,clock,random,callbacks);
+            Require(std::abs(opponent.state.collision.body.velocity.z)<previousSpeed,
+                    "a replacement decision policy must affect the same original physical controller");
+        }
+
         // Keep this baseline settling test undamaged. A hard landing now
         // changes suspension response; damage is exercised separately below.
         car.parameters.handling.vehicle.powertrain.raceMode = 1;
@@ -248,9 +371,25 @@ int main() {
         first.state.collision.body.velocity.x = 5;
         second.state.collision.body.velocity.x = -5;
         std::array<SimulationVehicle *,2> pair{&first, &second};
-        unsigned controls = 0, impacts = 0;
+        unsigned controls = 0, impacts = 0, snapshots = 0;
+        std::array<AIDriverCaches,2> driverCaches;
+        first.state.lane = second.state.lane = -999;
         SimulationCallbacks callbacks;
+        callbacks.prepareDrivers = [&](std::span<SimulationVehicle *const> vehicles, RoadScene const &roads,
+                                       SimulationContext const &clock) {
+            Require(controls == 0 && vehicles.size() == 2 && vehicles[0] == &first && vehicles[1] == &second,
+                    "one shared snapshot must precede all drivers and preserve registration order");
+            for (std::size_t index = 0; index < vehicles.size(); ++index) {
+                auto const &vehicle = *vehicles[index];
+                Require(vehicle.state.lane != -999, "all lane updates must finish before the shared snapshot");
+                UpdateAIDriverCaches(driverCaches[index],vehicle,roads,clock.reversedRace,vehicle.state.collisionStep.active);
+                Require(driverCaches[index].lane == vehicle.state.lane,
+                        "driver snapshot and recovery must use the same freshly prepared road frame");
+            }
+            ++snapshots;
+        };
         callbacks.driver = [&](SimulationVehicle const &vehicle, SimulationContext const &) {
+            Require(snapshots == 1, "each driver must see the completed shared snapshot");
             ++controls;
             return vehicle.command;
         };
@@ -265,7 +404,7 @@ int main() {
                 "consumed collision events must not leak into the next handling tick");
         context.tick = 1;
         StepSimulation(pair, scene, context, random, callbacks);
-        Require(controls == 2, "controllers run at 32 Hz, not on the intervening motion tick");
+        Require(controls == 2 && snapshots == 1, "controllers and snapshots run at 32 Hz, not on the intervening motion tick");
         SceneryAnimation animation;
         animation.frames = {{{0,0,0}, {0,0,0,16384}}, {{65536,0,0}, {0,0,0,16384}}, {{0,0,0}, {0,0,0,16384}}};
         animation.delay = 4;
@@ -340,6 +479,100 @@ int main() {
         UpdateLapCrossing(recoveryState.raceProgress,0,8,false);
         Require(recoveryState.raceProgress.completedLaps == 3 && recoveryState.raceProgress.reverseCrossings == 0,
                 "backward then forward line crossing must not award another lap");
+        auto mirroredCar=TestVehicle(scene.road,{0,.5f,0});
+        auto followedCar=TestVehicle(scene.road,{2,.75f,1000});
+        followedCar.state.collision.body.velocity={1,2,3};
+        followedCar.state.collision.body.angularVelocity={4,5,6};
+        followedCar.state.raceProgress={1,3,2,42};
+        followedCar.state.handling.input.direction.brakeInput=93;
+        mirroredCar.state.handling.localVelocity={7,8,9};
+        mirroredCar.state.damage.engine=.4f;
+        auto const oldRoadFrame=mirroredCar.state.preparedRoad.frame.basis;
+        MirrorSimulation(mirroredCar.state,nullptr);
+        Require(mirroredCar.state.collision.body.position.x==0,"missing mirror target leaves pose unchanged");
+        MirrorSimulation(mirroredCar.state,&followedCar.state);
+        Require(mirroredCar.state.collision.body.position.x==2 &&
+                mirroredCar.state.handling.input.velocity.z==3 && mirroredCar.state.handling.input.angularVelocity.y==5 &&
+                mirroredCar.state.handling.input.direction.brakeInput==93 && mirroredCar.state.raceProgress.totalRowsTravelled==42,
+                "mirrored AI synchronizes world motion, brake and ordering progress");
+        Require(mirroredCar.state.preparedRoad.contact.polygon==-1 &&
+                mirroredCar.state.preparedRoad.contact.queryPosition.z==0 && mirroredCar.state.preparedRoad.frame.basis==oldRoadFrame &&
+                mirroredCar.state.handling.localVelocity.z==9 && mirroredCar.state.damage.engine==.4f &&
+                mirroredCar.state.raceProgress.previousRow==0,
+                "mirror invalidates only the road query, retaining local handling, damage and previous-row caches");
+        followedCar.state.collision.body.position.y=10;
+        SimulationCallbacks mirrorCallbacks;
+        bool mirrorDispatched=false;
+        mirrorCallbacks.handling=[&](SimulationVehicle &vehicle,RoadScene const &roads,
+                                      SimulationContext const &,VehicleHandlingState &handling) {
+            AIControllerState controller;
+            AIControllerParameters parameters;
+            parameters.preparation.raceRunning=true;
+            parameters.preparation.mirrorVehicle=true;
+            AILaunchRandom launch;
+            auto const action=StepAIController(controller,handling,roads,parameters,{},
+                vehicle.state.collision.body.basis,vehicle.state.preparedRoad.frame.basis,launch);
+            mirrorDispatched=action==AIControllerAction::MirrorVehicle;
+            if (mirrorDispatched) MirrorSimulation(vehicle.state,&followedCar.state);
+            return true;
+        };
+        std::array<SimulationVehicle *,1> mirrorVehicles{&mirroredCar};
+        StepSimulation(mirrorVehicles,scene,SimulationContext{},random,mirrorCallbacks);
+        Require(mirrorDispatched && mirroredCar.state.collision.body.velocity.z==3 &&
+                mirroredCar.state.collision.body.position.z==1000+3.0f/64,
+                "mirror action survives handling synchronization and advances at the 64 Hz motion priority");
+        auto aiRecoveryCar = TestVehicle(scene.road,{0,.5f,0});
+        aiRecoveryCar.state.recoveryRequests=9;
+        aiRecoveryCar.state.collision.body.velocity={2,0,3};
+        SimulationContext aiRecoveryContext;
+        AIRecoveryConditions aiRecoveryConditions;
+        Require(RecoverAISimulation(aiRecoveryCar,scene.road,aiRecoveryContext,aiRecoveryConditions,{}) &&
+                aiRecoveryCar.state.tireDisableTicks==32 && aiRecoveryCar.state.collisionStep.cooldown==64 &&
+                aiRecoveryCar.state.recoveryRequests==9 && aiRecoveryCar.state.collision.body.velocity.z==0,
+                "AI can recover upright without player reset statistics, then disables tires");
+        Require(!RecoverAISimulation(aiRecoveryCar,scene.road,aiRecoveryContext,aiRecoveryConditions,{}),
+                "AI cannot recover again during tire disable");
+        aiRecoveryCar.state.tireDisableTicks=0;
+        aiRecoveryConditions.restrictedRace=true;
+        aiRecoveryConditions.protectedFollowTarget=true;
+        Require(!RecoverAISimulation(aiRecoveryCar,scene.road,aiRecoveryContext,aiRecoveryConditions,{}),
+                "restricted race protects a followed controller from AI reset");
+        aiRecoveryConditions.restrictedRace=false;
+        aiRecoveryContext.raceRunning=false;
+        Require(!RecoverAISimulation(aiRecoveryCar,scene.road,aiRecoveryContext,aiRecoveryConditions,{}),
+                "AI recovery waits until the race is running");
+        // The target is selected before placement. Continue force evaluation
+        // afterward using the reset body's current motion and basis.
+        auto controllerRoad=scene.road;
+        controllerRoad.rows.resize(24,controllerRoad.rows.back());
+        auto controllerCar=TestVehicle(controllerRoad,{0,.5f,0});
+        AIControllerState controllerState;
+        controllerState.targeting.offRoadTicks=1001;
+        AIControllerParameters controllerParameters;
+        controllerParameters.preparation.raceRunning=true;
+        controllerParameters.targets.lane=14;
+        controllerParameters.road.roadRight={1,0,0};
+        controllerParameters.forces.driving.desiredSpeed=40;
+        controllerParameters.forces.driving.acceleration.maximumSpeed=90;
+        controllerParameters.forces.driving.acceleration.accelerationBySpeed.fill(10);
+        controllerParameters.gears.gearCount=7;
+        controllerParameters.gears.idleRPM=800;
+        controllerParameters.gears.redlineRPM=8000;
+        controllerParameters.gears.rpmPerSpeed={-150,0,150,110,80,60,45,0};
+        AILaunchRandom controllerRandom;
+        bool controllerRecovered=false;
+        auto const controllerAction=StepAIController(controllerState,controllerCar.state.handling,controllerRoad,
+            controllerParameters,{},controllerCar.state.collision.body.basis,
+            controllerCar.state.preparedRoad.frame.basis,controllerRandom,[&](AIControllerParameters &parameters) {
+                controllerRecovered=RecoverAISimulation(controllerCar,controllerRoad,SimulationContext{},AIRecoveryConditions{},{});
+                parameters.road.row=controllerCar.state.preparedRoad.contact.row;
+                parameters.road.position=controllerCar.state.collision.body.position;
+                parameters.vehicleHeading=256; // Reset heading must not replace this tick's captured heading.
+            });
+        Require(controllerRecovered && controllerAction==AIControllerAction::Complete &&
+                controllerCar.state.tireDisableTicks==32 && controllerState.heading.vehicleTurns==1 &&
+                controllerCar.state.handling.input.velocity.z>0,
+                "AI applies placement then continues driving using the heading captured before recovery");
         auto recoveryCar = TestVehicle(scene.road,{0,.5f,0});
         recoveryCar.state.collision.body.basis = {1,0,0,0,-1,0,0,0,-1};
         recoveryCar.state.collision.body.normalInBody.y = -1;
