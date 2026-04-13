@@ -7,9 +7,10 @@
 #include "Shaders/SkydomeShader.h"
 
 namespace OpenNFS {
+    class TrackSkyRenderer;
     class SkyRenderer {
       public:
-        explicit SkyRenderer();
+        explicit SkyRenderer(std::shared_ptr<LibOpenNFS::Shared::TrackSky const> const &sky = {});
         ~SkyRenderer();
         void Render(BaseCamera const &camera, GlobalLight const *light, float elapsedTime, float weatherMixFactor);
 
@@ -18,6 +19,7 @@ namespace OpenNFS {
 
         // Load cloud, sun, moon and tint textures
         void _LoadAssets();
+        std::unique_ptr<TrackSkyRenderer> m_trackSky;
         SkydomeShader m_skydomeShader;
         // Sphere model for skydome
         LibOpenNFS::CarGeometry m_skydomeGeom;

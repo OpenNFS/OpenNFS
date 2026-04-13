@@ -1,13 +1,14 @@
 #include "SkyRenderer.h"
+#include "TrackSkyRenderer.h"
 
 #define TINYOBJLOADER_IMPLEMENTATION
 #include <tinyobjloader/tiny_obj_loader.h>
 #include <glm/gtx/quaternion.hpp>
 
 namespace OpenNFS {
-    SkyRenderer::SkyRenderer() {
-        // Load track HRZ parameters into shader
-        this->_LoadAssets();
+    SkyRenderer::SkyRenderer(std::shared_ptr<LibOpenNFS::Shared::TrackSky const> const &sky) {
+        if (sky) m_trackSky = std::make_unique<TrackSkyRenderer>(*sky);
+        else this->_LoadAssets();
     }
 
     void SkyRenderer::_LoadAssets() {
@@ -65,6 +66,10 @@ namespace OpenNFS {
     }
 
     void SkyRenderer::Render(BaseCamera const &camera, GlobalLight const *light, float const elapsedTime, float const weatherMixFactor) {
+        if (m_trackSky) {
+            m_trackSky->Render(camera);
+            return;
+        }
         m_skydomeShader.use();
         m_skydomeShader.loadTextures(clouds1TextureID, clouds2TextureID, sunTextureID, moonTextureID, tintTextureID, tint2TextureID);
         m_skydomeShader.loadStarRotationMatrix(glm::toMat3(glm::normalize(glm::quat(glm::vec3(glm::pi<float>(), glm::pi<float>(), 0)))));

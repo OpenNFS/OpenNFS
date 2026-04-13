@@ -11,7 +11,7 @@ namespace OpenNFS {
                        std::vector<NfsAssetList> installedNFS, std::shared_ptr<Track> const &currentTrack,
                        std::shared_ptr<BulletDebugDrawer> const &debugDrawer)
         : m_window(window), m_logger(onfsLogger), m_nfsAssetList(std::move(installedNFS)), m_track(currentTrack),
-          m_debugRenderer(debugDrawer) {
+          m_skyRenderer(currentTrack->sky), m_debugRenderer(debugDrawer) {
         LOG(DEBUG) << "Renderer Initialised";
     }
 

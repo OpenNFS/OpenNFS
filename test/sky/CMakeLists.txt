@@ -1,0 +1,5 @@
+add_executable(TrackSkyTests TrackSkyTests.cpp)
+target_link_libraries(TrackSkyTests PRIVATE LibOpenNFS)
+add_test(NAME TrackSkyTests COMMAND TrackSkyTests)
+add_library(TrackSkyOracleBridge SHARED TrackSkyOracleBridge.cpp)
+target_link_libraries(TrackSkyOracleBridge PRIVATE glm)

@@ -77,6 +77,7 @@ set(SOURCE_FILES
         src/Renderer/ShadowMapRenderer.cpp
         src/Renderer/SkidMarkRenderer.cpp
         src/Renderer/SkyRenderer.cpp
+        src/Renderer/TrackSkyRenderer.cpp
         src/Renderer/GLTexture.cpp
         src/Renderer/TrackRenderer.cpp
         src/Renderer/Text3DRenderer.cpp
@@ -213,6 +214,7 @@ add_subdirectory(lib/googletest)
 enable_testing()
 add_subdirectory(test/nfs3)
 add_subdirectory(test/nfs4)
+add_subdirectory(test/sky)
 include_directories(lib/googletest/googletest/include)
 # Add test cpp files
 file(GLOB TEST_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp)
