@@ -1,0 +1,31 @@
+#include "AudioOutput.h"
+#include <miniaudio.h>
+#include <stdexcept>
+#include <string>
+
+namespace OpenNFS {
+    struct AudioOutput::Device {
+        ma_device device{};
+        bool initialized{};
+        ~Device() { if (initialized) ma_device_uninit(&device); }
+    };
+
+    AudioOutput::AudioOutput(AudioSource &source,std::uint32_t sampleRate) : m_device(std::make_unique<Device>()) {
+        auto config=ma_device_config_init(ma_device_type_playback);
+        config.playback.format=ma_format_f32;
+        config.playback.channels=2;
+        config.sampleRate=sampleRate;
+        config.pUserData=&source;
+        config.dataCallback=[](ma_device *device,void *output,void const *,ma_uint32 frames) {
+            static_cast<AudioSource *>(device->pUserData)->Render({static_cast<float *>(output),std::size_t(frames)*2});
+        };
+        auto result=ma_device_init(nullptr,&config,&m_device->device);
+        if (result!=MA_SUCCESS) throw std::runtime_error("Cannot initialize audio output: "+std::to_string(result));
+        m_device->initialized=true;
+        if (m_device->device.pContext->backend==ma_backend_null) throw std::runtime_error("No physical audio output backend available");
+        result=ma_device_start(&m_device->device);
+        if (result!=MA_SUCCESS) throw std::runtime_error("Cannot start audio output: "+std::to_string(result));
+    }
+
+    AudioOutput::~AudioOutput()=default;
+}

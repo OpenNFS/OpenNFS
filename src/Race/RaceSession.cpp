@@ -1,4 +1,5 @@
 #include "RaceSession.h"
+#include "../Audio/NFS4/MusicSelection.h"
 
 namespace OpenNFS {
     RaceSession::RaceSession(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
@@ -12,6 +13,23 @@ namespace OpenNFS {
           m_racerManager(m_playerAgent, m_physicsManager, m_track), m_inputManager(window) {
         m_userParams.showNFS4PhysicsDebug = Config::get().hsPhysics;
         m_userParams.drawNFS4PhysicsVectors = Config::get().hsPhysics;
+        if (!Config::get().noMusic) {
+            try {
+                StreamingMusic::Selection selectNext;
+                if (!Config::get().musicFile.empty()) selectNext=[path=Config::get().musicFile] { return path; };
+                else if (m_track->nfsVersion==NFSVersion::NFS_4) {
+                    auto const directory=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio"/"music";
+                    if (std::filesystem::is_directory(directory))
+                        selectNext=[directory,random=NFS4::MusicRandom{}]() mutable {
+                            return directory/("game"+std::to_string(NFS4::SelectRaceSong(random.Next()))+".asf");
+                        };
+                }
+                if (selectNext) {
+                    m_music=std::make_unique<StreamingMusic>(std::move(selectNext),static_cast<float>(Config::get().musicVolume));
+                    LOG(INFO) << "Started original race music";
+                }
+            } catch (std::exception const &error) { LOG(WARNING) << "Music unavailable: " << error.what(); }
+        }
     }
 
     void RaceSession::_UpdateCameras(float const deltaTime) {
@@ -48,6 +66,13 @@ namespace OpenNFS {
     void RaceSession::Update(float const deltaTime) {
         // Clear the screen for next input and grab focus
         m_inputManager.Scan();
+        if (m_music) {
+            auto const error=m_music->Error();
+            if (!error.empty()) {
+                LOG(WARNING) << "Music stopped: " << error;
+                m_music.reset();
+            }
+        }
 
         // Update Cameras
         this->_UpdateCameras(deltaTime);

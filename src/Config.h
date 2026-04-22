@@ -99,6 +99,9 @@ namespace OpenNFS {
         bool ui{true};
         bool hsPhysics{};
         bool nfs3Physics{};
+        bool noMusic{};
+        double musicVolume{0.35};
+        std::string musicFile;
         /* ------- Render Params ------- */
         bool vulkanRender{};
         float fov{DEFAULT_FOV};

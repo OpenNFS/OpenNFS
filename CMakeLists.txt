@@ -157,6 +157,9 @@ list(APPEND ONFS_LIBRARIES freetype)
 add_subdirectory(lib/LibOpenNFS)
 include_directories(lib/LibOpenNFS/include)
 list(APPEND ONFS_LIBRARIES LibOpenNFS)
+add_subdirectory(lib/miniaudio)
+add_subdirectory(src/Audio)
+list(APPEND ONFS_LIBRARIES OpenNFSAudio)
 
 #[[G3Log]]
 set(G3_SHARED_LIB OFF CACHE BOOL "Compile g3log as static library")
@@ -215,6 +218,7 @@ enable_testing()
 add_subdirectory(test/nfs3)
 add_subdirectory(test/nfs4)
 add_subdirectory(test/sky)
+add_subdirectory(test/audio)
 include_directories(lib/googletest/googletest/include)
 # Add test cpp files
 file(GLOB TEST_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp)

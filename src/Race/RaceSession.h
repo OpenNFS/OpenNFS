@@ -4,6 +4,7 @@
 #include <GLFW/glfw3.h>
 
 #include "../Camera/CarCamera.h"
+#include "../Audio/StreamingMusic.h"
 #include "../Camera/FreeCamera.h"
 #include "../Camera/HermiteCamera.h"
 #include "../Config.h"
@@ -58,5 +59,6 @@ namespace OpenNFS {
         uint64_t m_ticks{0}; // Engine ticks elapsed
         float m_totalTime{0};
         bool m_assetChanged{false};
+        std::unique_ptr<StreamingMusic> m_music;
     };
 } // namespace OpenNFS
