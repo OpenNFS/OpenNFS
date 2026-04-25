@@ -13,6 +13,26 @@ namespace OpenNFS {
           m_racerManager(m_playerAgent, m_physicsManager, m_track), m_inputManager(window) {
         m_userParams.showNFS4PhysicsDebug = Config::get().hsPhysics;
         m_userParams.drawNFS4PhysicsVectors = Config::get().hsPhysics;
+        if (!Config::get().noSound && currentCar->GetNFS4Simulation() && m_track->nfsVersion==NFSVersion::NFS_4) {
+            try {
+                auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->assetPath;
+                auto const fallback=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio"/"sfx";
+                m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback);
+                m_physicsManager.SetNFS4PostTick([this] {
+                    if (!m_engineAudio) return;
+                    auto const *vehicle=m_playerAgent->vehicle->GetNFS4Simulation();
+                    auto const &parameters=vehicle->parameters.handling.vehicle.powertrain;
+                    try {
+                        m_engineAudio->Update({vehicle->state.handling.powertrain.rpm,parameters.idleRPM,
+                                               parameters.gears.redlineRPM,vehicle->command.throttle});
+                    } catch (std::exception const &error) {
+                        LOG(WARNING)<<"Engine audio stopped: "<<error.what();
+                        m_engineAudio.reset();
+                    }
+                });
+                LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
+            } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
+        }
         if (!Config::get().noMusic) {
             try {
                 StreamingMusic::Selection selectNext;

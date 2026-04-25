@@ -100,6 +100,7 @@ namespace OpenNFS {
         bool hsPhysics{};
         bool nfs3Physics{};
         bool noMusic{};
+        bool noSound{};
         double musicVolume{0.35};
         std::string musicFile;
         /* ------- Render Params ------- */

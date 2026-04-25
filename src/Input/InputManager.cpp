@@ -25,7 +25,7 @@ namespace OpenNFS {
         bool const shiftDownCurrent = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_BRACKET) == GLFW_PRESS;
         shiftDown = shiftDownCurrent && !m_shiftDownKeyPrev;
         m_shiftDownKeyPrev = shiftDownCurrent;
-        reset = glfwGetKey(m_window.get(), GLFW_KEY_R) == GLFW_PRESS;
+        reset = glfwGetKey(m_window.get(), GLFW_KEY_BACKSPACE) == GLFW_PRESS;
         escape = glfwGetKey(m_window.get(), GLFW_KEY_ESCAPE) == GLFW_PRESS;
         camSpeedUp = glfwGetKey(m_window.get(), GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
 

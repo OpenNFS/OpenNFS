@@ -15,6 +15,7 @@ namespace OpenNFS {
         program.add_argument("--vulkan").help("Use the Vulkan renderer instead of GL default").flag().store_into(vulkanRender);
         program.add_argument("--no-ui").help("Skip the menu and launch directly into a race").flag().store_into(noUi);
         program.add_argument("--no-music").help("Disable race music").flag().store_into(noMusic);
+        program.add_argument("--no-sound").help("Disable engine and effect audio").flag().store_into(noSound);
         program.add_argument("--music").help("Play a specific EA ASF music file").store_into(musicFile);
         program.add_argument("--music-volume").help("Music volume from 0 to 1").default_value(0.35).store_into(musicVolume);
         program.add_argument("--hs").help("Enable the NFS4 High Stakes PC Physics model").flag().store_into(hsPhysics);

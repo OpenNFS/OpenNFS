@@ -5,6 +5,7 @@
 
 #include "../Camera/CarCamera.h"
 #include "../Audio/StreamingMusic.h"
+#include "../Audio/NFS4/EnginePlayback.h"
 #include "../Camera/FreeCamera.h"
 #include "../Camera/HermiteCamera.h"
 #include "../Config.h"
@@ -60,5 +61,6 @@ namespace OpenNFS {
         float m_totalTime{0};
         bool m_assetChanged{false};
         std::unique_ptr<StreamingMusic> m_music;
+        std::unique_ptr<NFS4::EnginePlayback> m_engineAudio;
     };
 } // namespace OpenNFS
