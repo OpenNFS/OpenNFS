@@ -1,5 +1,8 @@
 #include "RaceSession.h"
 #include "../Audio/NFS4/MusicSelection.h"
+#include "../Audio/NFS4/CameraListener.h"
+#include "../Audio/NFS4/NearbyVoice.h"
+#include <bit>
 
 namespace OpenNFS {
     RaceSession::RaceSession(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
@@ -18,18 +21,8 @@ namespace OpenNFS {
                 auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->assetPath;
                 auto const fallback=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio"/"sfx";
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback);
-                m_physicsManager.SetNFS4PostTick([this] {
-                    if (!m_engineAudio) return;
-                    auto const *vehicle=m_playerAgent->vehicle->GetNFS4Simulation();
-                    auto const &parameters=vehicle->parameters.handling.vehicle.powertrain;
-                    try {
-                        m_engineAudio->Update({vehicle->state.handling.powertrain.rpm,parameters.idleRPM,
-                                               parameters.gears.redlineRPM,vehicle->command.throttle});
-                    } catch (std::exception const &error) {
-                        LOG(WARNING)<<"Engine audio stopped: "<<error.what();
-                        m_engineAudio.reset();
-                    }
-                });
+                m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
+                m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) { _UpdateEngineAudio(context); });
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
@@ -49,6 +42,92 @@ namespace OpenNFS {
                     LOG(INFO) << "Started original race music";
                 }
             } catch (std::exception const &error) { LOG(WARNING) << "Music unavailable: " << error.what(); }
+        }
+    }
+
+    RaceSession::~RaceSession() {
+        m_physicsManager.SetNFS4PostTick({});
+        if (m_engineAudio) {
+            LOG(INFO) << "Race engine audio: " << m_engineAudio->AudibleFrames() << " audible frames, "
+                      << m_engineAudio->NearbyAudibleFrames() << " nearby-car frames, "
+                      << m_engineAudio->DroppedUpdates() << " dropped control updates";
+        }
+    }
+
+    void RaceSession::_UpdateEngineAudio(NFS4::SimulationContext const &context) {
+        // Physics integrates at 64 Hz; audio controls and handling advance at 32 Hz.
+        if (!m_engineAudio || (context.tick & 1u)) return;
+        auto const *vehicle=m_playerAgent->vehicle->GetNFS4Simulation();
+        auto const &parameters=vehicle->parameters.handling.vehicle.powertrain;
+        try {
+            NFS4::EngineAudioInput input{vehicle->state.handling.powertrain.rpm, parameters.idleRPM,
+                                        parameters.gears.redlineRPM, vehicle->command.throttle};
+            auto const &camera = _GetActiveCamera();
+            auto const listener = NFS4::ListenerFromView(camera.position, camera.viewMatrix);
+            auto const &body = vehicle->state.collision.body;
+            NFS4::AudioVector const source{body.position.x, body.position.y, body.position.z};
+            NFS4::AudioVector const sourceVelocity{body.velocity.x, body.velocity.y, body.velocity.z};
+            NFS4::AudioVector const sourceForward{body.basis[6], body.basis[7], body.basis[8]};
+            NFS4::AudioVector listenerVelocity{};
+            if (m_activeCameraMode == FOLLOW_CAR) {
+                auto const target = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
+                if (auto const *followed = target->GetNFS4Simulation()) {
+                    auto const &velocity = followed->state.collision.body.velocity;
+                    listenerVelocity = {velocity.x, velocity.y, velocity.z};
+                }
+            } else if (m_hasAudioCameraPosition && m_previousAudioCameraMode == m_activeCameraMode) {
+                // Original 00427320 uses 32 times the listener delta.
+                listenerVelocity = NFS4::OriginalAudioVector((camera.position - m_previousAudioCameraPosition) * 32.f);
+            }
+            m_previousAudioCameraPosition = camera.position;
+            m_previousAudioCameraMode = m_activeCameraMode;
+            m_hasAudioCameraPosition = true;
+            int const distance = NFS4::ListenerDistance(listener.position, source);
+            input.distanceControl = std::bit_cast<std::int32_t>(std::uint32_t(distance) * std::uint32_t(distance));
+            input.directionControl = distance ? NFS4::ListenerDirectionProjection(listener.position, source, sourceForward) / distance : 0;
+            input.panControl = NFS4::ListenerPan(listener.position, listener.right, listener.forward, source, false);
+            input.rateControl = NFS4::ListenerDoppler(listener.position, source, &sourceVelocity, &listenerVelocity);
+            m_nearbyAudioCandidates.clear();
+            for (std::size_t index = 0; index < m_racerManager.racers.size(); ++index) {
+                auto const &racer = m_racerManager.racers[index];
+                auto const *simulation = racer->vehicle->GetNFS4Simulation();
+                if (!simulation) continue;
+                auto const &position = simulation->state.collision.body.position;
+                m_nearbyAudioCandidates.push_back({static_cast<std::uint32_t>(index + 1),
+                    NFS4::ListenerDistance(listener.position, {position.x, position.y, position.z}),
+                    racer == m_playerAgent, false, true});
+            }
+            auto const nearby = NFS4::SelectNearbyCars(m_nearbyAudioCandidates, 1, 0, 4);
+            for (unsigned rank = 0; rank < nearby.count; ++rank) {
+                auto const &selected = nearby.slots[rank];
+                auto const *other = m_racerManager.racers[selected.id - 1]->vehicle->GetNFS4Simulation();
+                auto const &otherBody = other->state.collision.body;
+                NFS4::AudioVector const position{otherBody.position.x, otherBody.position.y, otherBody.position.z};
+                NFS4::AudioVector const velocity{otherBody.velocity.x, otherBody.velocity.y, otherBody.velocity.z};
+                auto &sound = input.nearby[rank];
+                sound.active = true;
+                sound.distanceSquared = selected.distanceSquared;
+                sound.pan = NFS4::ListenerPan(listener.position, listener.right, listener.forward, position, false);
+                sound.doppler = NFS4::ListenerDoppler(listener.position, position, &velocity, &listenerVelocity);
+                if (sound.doppler < 0) {
+                    sound.active = false;
+                    continue;
+                }
+                auto const redline = other->parameters.handling.vehicle.powertrain.gears.redlineRPM;
+                int const tick = std::bit_cast<std::int32_t>(context.tick);
+                if (tick < context.raceStartTick && rank < m_startingGridEngines.size()) {
+                    sound.pitch = NFS4::AdvanceStartingGridEngine(m_startingGridEngines[rank], rank, redline,
+                                                                 tick, context.raceStartTick, m_engineRandom);
+                } else if (std::int64_t(tick) < std::int64_t(context.raceStartTick) - 192) {
+                    sound.pitch = 54; // Original fourth-slot early-grid fallback: 64 - 10.
+                } else {
+                    sound.pitch = NFS4::NearbyEnginePitch(other->state.handling.powertrain.rpm, redline);
+                }
+            }
+            m_engineAudio->Update(input);
+        } catch (std::exception const &error) {
+            LOG(WARNING)<<"Engine audio stopped: "<<error.what();
+            m_engineAudio.reset();
         }
     }
 

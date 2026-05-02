@@ -101,7 +101,7 @@ namespace OpenNFS {
                 m_nfs4Scenery.Advance(static_cast<int>(m_nfs4Context.tick));
                 for (auto const &car : m_activeVehicles) car->Update(m_pDynamicsWorld.get(), tick);
                 m_pDynamicsWorld->stepSimulation(tick, 0);
-                if (m_nfs4PostTick) m_nfs4PostTick();
+                if (m_nfs4PostTick) m_nfs4PostTick(m_nfs4Context);
                 ++m_nfs4Context.tick;
                 m_nfs4Accumulator -= tick;
             }

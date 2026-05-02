@@ -6,6 +6,9 @@
 #include "../Camera/CarCamera.h"
 #include "../Audio/StreamingMusic.h"
 #include "../Audio/NFS4/EnginePlayback.h"
+#include "../Audio/NFS4/NearbyCars.h"
+#include "../Audio/NFS4/StartingGridEngine.h"
+#include "../Audio/NFS4/MusicSelection.h"
 #include "../Camera/FreeCamera.h"
 #include "../Camera/HermiteCamera.h"
 #include "../Config.h"
@@ -25,6 +28,7 @@ namespace OpenNFS {
         RaceSession(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
                     std::vector<NfsAssetList> const &installedNFS, std::shared_ptr<Track> const &currentTrack,
                     std::shared_ptr<Car> const &currentCar, AssetData &assetData);
+        ~RaceSession();
 
         // New state-friendly interface
         void Update(float deltaTime);
@@ -37,6 +41,7 @@ namespace OpenNFS {
     private:
         BaseCamera &_GetActiveCamera();
         void _UpdateCameras(float deltaTime);
+        void _UpdateEngineAudio(NFS4::SimulationContext const &context);
 
         AssetData &m_loadedAssets;
         CameraMode m_activeCameraMode{CameraMode::FREE_LOOK};
@@ -61,6 +66,12 @@ namespace OpenNFS {
         float m_totalTime{0};
         bool m_assetChanged{false};
         std::unique_ptr<StreamingMusic> m_music;
+        glm::vec3 m_previousAudioCameraPosition{};
+        CameraMode m_previousAudioCameraMode{CameraMode::FREE_LOOK};
+        bool m_hasAudioCameraPosition{};
+        std::vector<NFS4::NearbyCar> m_nearbyAudioCandidates;
+        std::array<NFS4::StartingGridEngine, 3> m_startingGridEngines{};
+        NFS4::MusicRandom m_engineRandom;
         std::unique_ptr<NFS4::EnginePlayback> m_engineAudio;
     };
 } // namespace OpenNFS

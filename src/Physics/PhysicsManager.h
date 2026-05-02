@@ -30,7 +30,7 @@ namespace OpenNFS {
         // Race/controller ownership remains outside physics. Captured owners
         // must remain alive while StepSimulation is called.
         void SetNFS4RaceCallbacks(NFS4::SimulationCallbacks callbacks) { m_nfs4Callbacks = std::move(callbacks); }
-        void SetNFS4PostTick(std::function<void()> callback) { m_nfs4PostTick=std::move(callback); }
+        void SetNFS4PostTick(std::function<void(NFS4::SimulationContext const &)> callback) { m_nfs4PostTick=std::move(callback); }
         [[nodiscard]] std::optional<Entity *> CheckForPicking(double x, double y, glm::mat4 const &viewMatrix,
                                                               glm::mat4 const &projectionMatrix) const;
         [[nodiscard]] btDiscreteDynamicsWorld *GetDynamicsWorld() const;
@@ -47,7 +47,7 @@ namespace OpenNFS {
         NFS4::SimulationContext m_nfs4Context;
         NFS4::OriginalRandom m_nfs4Random;
         NFS4::SimulationCallbacks m_nfs4Callbacks;
-        std::function<void()> m_nfs4PostTick;
+        std::function<void(NFS4::SimulationContext const &)> m_nfs4PostTick;
         std::vector<std::vector<NFS4::RoadsideObject>> m_nfs4RoadsideObjects;
         NFS4::RoadsideState m_nfs4RoadsideState;
         NFS4::AnimatedScenery m_nfs4Scenery;

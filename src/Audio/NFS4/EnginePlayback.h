@@ -2,13 +2,25 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <array>
 
 namespace OpenNFS::NFS4 {
+    struct NearbyEngineInput {
+        bool active{};
+        int pitch{}, distanceSquared{}, pan{}, doppler{65536};
+    };
     struct EngineAudioInput {
         int rpm{}, idleRPM{}, redlineRPM{};
         std::uint8_t throttle{};
         bool alternateScale{}, boosted{};
-        int slotGroupBlend{30}; // Original stationary/close-listener setting.
+        // Original fixed-point listener controls. Neutral defaults are useful
+        // for non-spatial playback; RaceSession supplies world-space conversion.
+        int distanceControl{}, directionControl{}, panControl{}, rateControl{65536};
+        bool splitScreen{};
+        int playerIndex{};
+        std::array<NearbyEngineInput, 4> nearby{};
+        // Host mix defaults; the original dispatcher applies these controls.
+        int effectsVolume{127}, otherEngineVolume{100};
     };
 
     class EnginePlayback {
@@ -19,6 +31,8 @@ namespace OpenNFS::NFS4 {
         void Update(EngineAudioInput const &input);
         std::uint64_t DroppedUpdates() const;
         std::uint64_t AudibleFrames() const;
+        std::uint64_t SpatialFrames() const;
+        std::uint64_t NearbyAudibleFrames() const;
 
       private:
         struct Playback;
