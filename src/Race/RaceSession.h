@@ -6,6 +6,7 @@
 #include "../Camera/CarCamera.h"
 #include "../Audio/StreamingMusic.h"
 #include "../Audio/NFS4/EnginePlayback.h"
+#include "../Audio/NFS4/TrackPlayback.h"
 #include "../Audio/NFS4/NearbyCars.h"
 #include "../Audio/NFS4/StartingGridEngine.h"
 #include "../Audio/NFS4/MusicSelection.h"
@@ -73,5 +74,7 @@ namespace OpenNFS {
         std::array<NFS4::StartingGridEngine, 3> m_startingGridEngines{};
         NFS4::MusicRandom m_engineRandom;
         std::unique_ptr<NFS4::EnginePlayback> m_engineAudio;
+        std::unique_ptr<NFS4::TrackPlayback> m_trackAudio;
+        NFS4::RoadContact m_audioRoadContact;
     };
 } // namespace OpenNFS

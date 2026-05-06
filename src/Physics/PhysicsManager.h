@@ -34,6 +34,7 @@ namespace OpenNFS {
         [[nodiscard]] std::optional<Entity *> CheckForPicking(double x, double y, glm::mat4 const &viewMatrix,
                                                               glm::mat4 const &projectionMatrix) const;
         [[nodiscard]] btDiscreteDynamicsWorld *GetDynamicsWorld() const;
+        [[nodiscard]] NFS4::RoadScene const *GetNFS4RoadScene() const { return m_nfs4Roads.get(); }
 
         std::shared_ptr<BulletDebugDrawer> debugDrawer;
 

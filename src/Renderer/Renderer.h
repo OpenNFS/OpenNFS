@@ -61,13 +61,15 @@ namespace OpenNFS {
         void _DrawDebugUI(ParamData &userParams, float deltaTime, BaseCamera const &camera);
         static void _DrawNFS4PhysicsDebug(std::vector<std::shared_ptr<CarAgent>> const &racers);
         static std::vector<uint32_t> _GetLocalTrackBlockIDs(std::shared_ptr<Track> const &track, BaseCamera const &camera);
-        static VisibleSet _FrustumCull(std::shared_ptr<Track> const &track, BaseCamera const &camera, GlobalLight const *globalLight,
-                                       std::shared_ptr<CarAgent> const &racer, ParamData const &userParams);
+        void _FrustumCull(BaseCamera const &camera, GlobalLight const *globalLight,
+                          std::shared_ptr<CarAgent> const &racer, ParamData const &userParams);
 
         std::shared_ptr<GLFWwindow> m_window;
         std::shared_ptr<Logger> m_logger;
         std::vector<NfsAssetList> m_nfsAssetList;
         std::shared_ptr<Track> m_track;
+        VisibleSet m_visibleSet;
+        std::vector<unsigned> m_cullStack;
         uint32_t m_cameraTargetVehicleID{0};
         uint32_t m_dbgVizShadowMapCascadeID{0};
         uint32_t m_numRacers{0};

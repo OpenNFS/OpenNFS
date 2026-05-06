@@ -17,6 +17,7 @@ namespace OpenNFS::NFS4 {
         std::int16_t modulationDepthCents = 0;
         std::int32_t randomPitchRange = 0;
         bool applyNoteDetune = false;
+        bool randomModulationPhase = false;
         std::vector<std::uint8_t> pitchCurve;
         std::vector<std::uint8_t> modulationCurve;
 
@@ -35,6 +36,7 @@ namespace OpenNFS::NFS4 {
             pitch.modulationDepthCents = WrapShort(header.SignedProperty(0x22));
             pitch.randomPitchRange = header.SignedProperty(0x11);
             pitch.applyNoteDetune = header.SignedProperty(0x24) != 0;
+            pitch.randomModulationPhase = header.SignedProperty(0x23) != 0;
             pitch.pitchCurve = bank.ControlData(slot, 0x17, 128, variant);
             auto const modulationLength = header.SignedProperty(0x21);
             if (modulationLength < 0 || modulationLength > 256)
@@ -47,16 +49,22 @@ namespace OpenNFS::NFS4 {
             return pitch;
         }
 
-        PlaybackRateState Rate(std::int16_t note, std::uint8_t control, std::size_t modulationPhase, std::uint16_t multiplier,
-                               std::int16_t randomOffset = 0, std::int16_t noteDetune = 0) const {
+        std::int16_t InitialCents(std::int16_t note, std::int16_t randomOffset = 0, std::int16_t noteDetune = 0) const {
+            return WrapShort(int(baseCents) + (int(note) - rootNote) * 100 + (applyNoteDetune ? noteDetune : 0) +
+                             (randomPitchRange ? randomOffset : 0));
+        }
+        PlaybackRateState RateFromBase(std::int16_t cents, std::uint8_t control, std::size_t modulationPhase,
+                                       std::uint16_t multiplier) const {
             if (control >= 128 || (!modulationCurve.empty() && modulationPhase >= modulationCurve.size()))
                 throw std::out_of_range("Bank pitch control outside curve");
             int const pitchValue = pitchCurve.empty() ? control : std::bit_cast<std::int8_t>(pitchCurve.at(control));
             int const modulation = modulationCurve.empty() ? 64 : std::bit_cast<std::int8_t>(modulationCurve[modulationPhase]);
-            auto const cents = WrapShort(int(baseCents) + (int(note) - rootNote) * 100 + (applyNoteDetune ? noteDetune : 0) +
-                                         (randomPitchRange ? randomOffset : 0));
             return UpdatePlaybackRate({}, cents, pitchDepthCents, pitchValue, modulationDepthCents, modulation, !modulationCurve.empty(),
                                       multiplier);
+        }
+        PlaybackRateState Rate(std::int16_t note, std::uint8_t control, std::size_t modulationPhase, std::uint16_t multiplier,
+                               std::int16_t randomOffset = 0, std::int16_t noteDetune = 0) const {
+            return RateFromBase(InitialCents(note, randomOffset, noteDetune), control, modulationPhase, multiplier);
         }
     };
 } // namespace OpenNFS::NFS4

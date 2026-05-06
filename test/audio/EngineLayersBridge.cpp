@@ -9,7 +9,269 @@
 #include "../../src/Audio/NFS4/VoiceDispatch.h"
 #include "../../src/Audio/NFS4/StartingGridEngine.h"
 #include "../../src/Audio/NFS4/MusicSelection.h"
+#include "../../src/Audio/NFS4/TrackEmitter.h"
+#include "../../src/Audio/NFS4/TrackListener.h"
+#include "../../src/Audio/NFS4/TrackEmitterTraversal.h"
+#include "../../src/Audio/NFS4/TrackAmbience.h"
+#include "../../src/Audio/NFS4/VoiceChannel.h"
+#include "../../src/Audio/NFS4/VoiceStart.h"
+#include "../../src/Audio/NFS4/VoiceOwnership.h"
+#include "../../src/Audio/NFS4/VoiceAllocation.h"
+#include "../../src/Audio/NFS4/VoiceGroups.h"
+#include "../../src/Audio/NFS4/BankVariants.h"
+#include "../../src/Audio/NFS4/SoundRandom.h"
+#include "../../src/Audio/NFS4/VoiceInitialization.h"
+#include "../../src/Audio/NFS4/BankParameters.h"
 #include <vector>
+
+extern "C" __declspec(dllexport) void bankParameters(int const *events, int eventCount, int variants, unsigned *state, int *output) {
+    using namespace OpenNFS::NFS4;
+    MusicRandom random;
+    std::copy_n(state, 6, random.state.begin());
+    BankParameters parameters;
+    int next = 0;
+    for (int variant = 0; variant < variants; ++variant) {
+        parameters.BeginVariant();
+        while (next < eventCount && events[next * 3] == variant) {
+            parameters.Apply(unsigned(events[next * 3 + 1]), events[next * 3 + 2], random);
+            ++next;
+        }
+        std::copy_n(parameters.values.begin(), 38, output + variant * 39);
+        output[variant * 39 + 38] = parameters.noteDetune;
+    }
+    std::copy_n(random.state.begin(), 6, state);
+}
+
+extern "C" __declspec(dllexport) void voiceInitialization(int const *properties, int const *input, unsigned *state, int *output) {
+    using namespace OpenNFS::NFS4;
+    VoiceInitializationParameters parameters{properties[12], properties[13], properties[37], properties[7], properties[16],
+        properties[17], properties[10], properties[14], properties[15], properties[36] != 0, properties[31] != 0,
+        properties[35] != 0, static_cast<unsigned>(properties[30]), static_cast<unsigned>(properties[33])};
+    MusicRandom random;
+    std::copy_n(state, 6, random.state.begin());
+    int const pan = PrepareVoicePan(parameters, random);
+    if (input[4]) {
+        auto const result = InitializeVoiceControls(parameters, pan, input[0], input[1], input[2], input[3], random);
+        int const values[]{result.basePan, result.pan, result.baseCents, result.bankVolume, result.pitchDepth,
+                           int(result.volumePhase), int(result.pitchPhase)};
+        std::copy_n(values, 7, output);
+    }
+    std::copy_n(random.state.begin(), 6, state);
+}
+
+extern "C" __declspec(dllexport) int soundRandomOffset(int range, unsigned *state) {
+    OpenNFS::NFS4::MusicRandom random;
+    std::copy_n(state, 6, random.state.begin());
+    int const result = OpenNFS::NFS4::RandomSoundOffset(range, random);
+    std::copy_n(random.state.begin(), 6, state);
+    return result;
+}
+
+extern "C" __declspec(dllexport) int bankVariants(int const *ranges, int count, int note, int velocity, int failVariant,
+                                                  int *group, int *output, int *events) {
+    using namespace OpenNFS::NFS4;
+    std::vector<BankVariantRange> variants;
+    for (int i = 0; i < count; ++i)
+        variants.push_back({ranges[i * 4], ranges[i * 4 + 1], ranges[i * 4 + 2], ranges[i * 4 + 3]});
+    VoiceAllocationSlots voices;
+    struct Backend {
+        VoiceAllocationSlots &voices; int failVariant; int *events;
+        void Prepare(unsigned) {}
+        int Start(unsigned i) {
+            events[++events[0]] = int(i);
+            if (int(i) == failVariant) return -9;
+            voices[i].handle = 32 + int(i); voices[i].status = 1;
+            return voices[i].handle;
+        }
+        void Stop(int handle) { events[++events[0]] = -handle; }
+    } backend{voices, failVariant, events};
+    events[0] = 0;
+    auto previous = static_cast<std::uint8_t>(*group);
+    int const result = StartBankVariants(variants, std::bit_cast<std::int8_t>(static_cast<std::uint8_t>(note)),
+        std::bit_cast<std::int8_t>(static_cast<std::uint8_t>(velocity)), voices, previous, backend);
+    *group = previous;
+    for (unsigned i = 0; i < voices.size(); ++i) {
+        output[i * 4] = voices[i].handle; output[i * 4 + 1] = voices[i].status;
+        output[i * 4 + 2] = voices[i].group; output[i * 4 + 3] = voices[i].groupTail;
+    }
+    return result;
+}
+
+extern "C" __declspec(dllexport) int voiceGroup(int *data, int operation, int slot, unsigned clock, int previous) {
+    using namespace OpenNFS::NFS4;
+    VoiceAllocationSlots voices;
+    for (unsigned i = 0; i < voices.size(); ++i) {
+        auto &voice = voices[i];
+        voice.handle = data[i * 5]; voice.status = static_cast<std::uint8_t>(data[i * 5 + 1]);
+        voice.group = static_cast<std::uint8_t>(data[i * 5 + 2]); voice.groupTail = static_cast<std::uint8_t>(data[i * 5 + 3]);
+        voice.timestamp = static_cast<unsigned>(data[i * 5 + 4]);
+    }
+    auto group = static_cast<std::uint8_t>(previous);
+    if (operation) CompleteVoiceSlot(voices, unsigned(slot), clock);
+    else NextVoiceGroup(voices, group);
+    for (unsigned i = 0; i < voices.size(); ++i) {
+        data[i * 5 + 1] = voices[i].status;
+        data[i * 5 + 4] = std::bit_cast<int>(voices[i].timestamp);
+    }
+    return group;
+}
+
+extern "C" __declspec(dllexport) int voiceAllocation(int *data, unsigned mask, int count, int limit, int priority,
+                                                       unsigned clock, unsigned *generation, int *handle, int failCall, int *events) {
+    using namespace OpenNFS::NFS4;
+    VoiceAllocationSlots slots;
+    for (unsigned i = 0; i < slots.size(); ++i) {
+        auto &slot = slots[i]; auto const *input = data + i * 10;
+        slot.handle = input[0]; slot.status = static_cast<std::uint8_t>(input[1]);
+        slot.group = static_cast<std::uint8_t>(input[2]); slot.timestamp = static_cast<unsigned>(input[3]);
+        slot.priority = static_cast<std::uint8_t>(input[4]); slot.ownerSlot = static_cast<std::uint8_t>(input[5]);
+        for (unsigned j = 0; j < 4; ++j) slot.children[j] = static_cast<std::uint8_t>(input[6 + j]);
+    }
+    struct Backend {
+        int *events; int failCall;
+        bool StopAndConfirm(int handle) {
+            events[++events[0]] = handle;
+            return events[0] != failCall;
+        }
+    } backend{events, failCall};
+    events[0] = 0;
+    int const result = AllocateVoiceSlots(slots, mask, count, limit, static_cast<std::uint8_t>(priority), clock,
+                                         *generation, *handle, backend);
+    for (unsigned i = 0; i < slots.size(); ++i) {
+        auto const &slot = slots[i]; auto *output = data + i * 10;
+        output[0] = slot.handle; output[1] = slot.status; output[2] = slot.group;
+        output[3] = std::bit_cast<int>(slot.timestamp); output[4] = slot.priority; output[5] = slot.ownerSlot;
+        for (unsigned j = 0; j < 4; ++j) output[6 + j] = slot.children[j];
+    }
+    return result;
+}
+
+extern "C" __declspec(dllexport) int voiceOwnership(int *data, int handle, int enabled, int fade, int target, int ticks, int *visited) {
+    using namespace OpenNFS::NFS4;
+    VoiceOwners owners;
+    for (unsigned i = 0; i < owners.size(); ++i)
+        owners[i] = {data[i * 6], static_cast<std::uint8_t>(data[i * 6 + 1]), static_cast<std::uint8_t>(data[i * 6 + 2])};
+    visited[0] = 0;
+    return VisitVoiceGroup(owners, handle, enabled != 0, [&](unsigned i) {
+        visited[1 + visited[0]++] = int(i);
+        if (fade) {
+            VoiceEnvelope envelope;
+            envelope.volume = data[i * 6 + 3];
+            RampVoiceVolume(envelope, target, ticks);
+            data[i * 6 + 4] = envelope.volumeTarget;
+            data[i * 6 + 5] = envelope.volumeStep;
+        }
+    });
+}
+
+extern "C" __declspec(dllexport) void voiceStart(int const *input, int *output) {
+    struct Backend {
+        int *output;
+        int result;
+        int Start(OpenNFS::NFS4::BankVoiceStart const &request) {
+            output[2] = 1;
+            int const controls[]{request.slot, request.bank, request.note, request.volume, request.pitch, request.rate, request.pan};
+            std::copy_n(controls, 7, output + 3);
+            return result;
+        }
+    } backend{output, input[9]};
+    output[2] = 0;
+    auto const result = OpenNFS::NFS4::StartBankVoice(input[0] != 0, input[1], input[2], input[3], input[4],
+                                                   input[5], input[6], input[7], input[8], backend);
+    output[0] = result.handle;
+    output[1] = result.accountingAdjustment;
+}
+
+extern "C" __declspec(dllexport) int voiceChannel(int *state, int const *input, int *events) {
+    struct Backend {
+        int *events;
+        int next{}, result;
+        void Record(int type, int a = 0, int b = 0, int c = 0, int d = 0, int e = 0) {
+            int const values[]{type, a, b, c, d, e};
+            std::copy_n(values, 6, events + 1 + next++ * 6);
+        }
+        int Start(OpenNFS::NFS4::VoiceDispatch const &request) {
+            Record(0, request.bank, request.slot, request.pitch, request.volume, request.pan);
+            return result;
+        }
+        void Stop(int handle) { Record(1, handle); }
+        void Release(int handle) { Record(2, handle); }
+        void SetVolume(int handle, int value) { Record(3, handle, value); }
+        void SetPitch(int handle, int value) { Record(4, handle, value); }
+        void SetPan(int handle, int value) { Record(5, handle, value); }
+    } backend{events, 0, input[16]};
+    OpenNFS::NFS4::VoiceChannel channel{state[0], state[1]};
+    OpenNFS::NFS4::VoiceMixSettings mix{input[7], input[8], input[9], input[10], input[11], input[12], input[13], input[14] != 0, input[15] != 0};
+    int const adjustment = input[5] ? OpenNFS::NFS4::ReleaseVoiceChannel(channel, input[6] != 0, backend) :
+        OpenNFS::NFS4::DispatchVoiceChannel(channel, input[0], input[1], input[2], input[3], input[4], mix, backend);
+    state[0] = channel.handle; state[1] = channel.selector;
+    events[0] = backend.next;
+    return adjustment;
+}
+
+extern "C" __declspec(dllexport) int trackAmbience(short const *neighbours, unsigned const *counts, int const *sources,
+                                                   unsigned blocks, float const *listener, int const *settings,
+                                                   unsigned frame, int *phase, unsigned *randomState, int *requests) {
+    using namespace OpenNFS::NFS4;
+    std::vector<StaticTrackEmitter> emitters;
+    for (unsigned i = 0; i < blocks; ++i)
+        emitters.push_back({{sources[i * 4], sources[i * 4 + 1], sources[i * 4 + 2]}, static_cast<unsigned>(sources[i * 4 + 3])});
+    TrackAmbienceView view{{listener[0], listener[1], listener[2]}, {listener[3], listener[4], listener[5]},
+                           {listener[6], listener[7], listener[8]}, settings[0], settings[1], settings[2] != 0,
+                           settings[3] != 0, settings[4] != 0, settings[5] != 0};
+    TrackAmbienceState state{*phase};
+    MusicRandom random;
+    std::copy_n(randomState, 6, random.state.begin());
+    int next = 0;
+    auto const result = AdvanceTrackAmbience({neighbours, 300}, {counts, blocks}, emitters, view, frame, state, random,
+        [&](TrackVoiceControls const &voice) {
+            int const data[]{voice.channel, voice.slot, voice.pitch, voice.volume, voice.pan};
+            std::copy_n(data, 5, requests + 1 + next * 5);
+            ++next;
+        });
+    requests[0] = next;
+    *phase = state.intermittentPhase;
+    std::copy(random.state.begin(), random.state.end(), randomState);
+    return result.stopChannel;
+}
+
+extern "C" __declspec(dllexport) int trackTraversal(short const *neighbours, unsigned const *counts,
+                                                    int const *returns, unsigned blocks, int skip, int player, int *visited) {
+    int next = 0;
+    auto const result = OpenNFS::NFS4::TraverseTrackEmitters({neighbours, 300}, {counts, blocks}, skip != 0, player,
+        [&](unsigned block, bool selected) {
+            visited[1 + next * 2] = static_cast<int>(block);
+            visited[2 + next * 2] = selected;
+            ++next;
+            return returns[block] != 0;
+        });
+    visited[0] = next;
+    return result.stopChannel;
+}
+
+extern "C" __declspec(dllexport) void trackListener(float const *listener, int const *source, int *output) {
+    auto const controls = OpenNFS::NFS4::PrepareTrackListener(
+        {listener[0], listener[1], listener[2]}, {listener[3], listener[4], listener[5]},
+        {listener[6], listener[7], listener[8]}, {source[0], source[1], source[2]});
+    output[0] = controls.distanceQ16; output[1] = controls.lateralQ16; output[2] = controls.forwardQ16;
+}
+
+extern "C" __declspec(dllexport) void trackEmitter(unsigned type, int distance, int lateral, int forward,
+                                                   unsigned frame, int phase, int selected, int mirrored, int *output) {
+    auto const request = OpenNFS::NFS4::PrepareTrackEmitter(type, distance, lateral, forward, frame, phase, selected != 0, mirrored != 0);
+    output[0] = request.play; output[1] = request.loopSelected; output[2] = request.randomizePhase;
+    output[3] = request.channel; output[4] = request.slot; output[5] = request.volume; output[6] = request.pan;
+}
+
+extern "C" __declspec(dllexport) void trackVoice(int const *input, unsigned *randomState, int *output) {
+    OpenNFS::NFS4::MusicRandom random;
+    std::copy_n(randomState, 6, random.state.begin());
+    auto const voice = OpenNFS::NFS4::PrepareTrackVoice(input[0], input[1], input[2], input[3], input[4], input[5],
+                                                       input[6], input[7] != 0, input[8] != 0, input[9], random);
+    output[0] = voice.play; output[1] = voice.channel; output[2] = voice.slot;
+    output[3] = voice.pitch; output[4] = voice.volume; output[5] = voice.pan;
+    std::copy(random.state.begin(), random.state.end(), randomState);
+}
 
 extern "C" __declspec(dllexport) int startingGridEngine(int *data, unsigned *randomState, unsigned slot,
                                                        int redline, int tick, int startTick) {

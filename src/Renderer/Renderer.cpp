@@ -95,7 +95,8 @@ namespace OpenNFS {
         m_numRacers = racers.size();
 
         // Perform frustum culling to get visible entities, from perspective of active camera
-        auto const [visibleEntities, visibleLights] = _FrustumCull(m_track, activeCamera, activeLight, racers[0], userParams);
+        _FrustumCull(activeCamera, activeLight, racers[0], userParams);
+        auto const &[visibleEntities, visibleLights] = m_visibleSet;
 
         if (userParams.drawHermiteFrustum) {
             m_debugRenderer.DrawFrustum(hermiteCamera);
@@ -195,9 +196,11 @@ namespace OpenNFS {
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
 
-    VisibleSet Renderer::_FrustumCull(std::shared_ptr<Track> const &track, BaseCamera const &camera, GlobalLight const *globalLight,
-                                      std::shared_ptr<CarAgent> const &racer, ParamData const &userParams) {
-        VisibleSet visibleSet;
+    void Renderer::_FrustumCull(BaseCamera const &camera, GlobalLight const *globalLight,
+                               std::shared_ptr<CarAgent> const &racer, ParamData const &userParams) {
+        auto &visibleSet = m_visibleSet;
+        visibleSet.entities.clear();
+        visibleSet.lights.clear();
         // The sun/moon should always contribute
         visibleSet.lights.push_back(globalLight);
         // As should the players car
@@ -206,23 +209,21 @@ namespace OpenNFS {
 
         if (userParams.useFrustumCull) {
             // Perform frustum culling on the current camera, on local trackblocks
-            for (auto &collision : track->cullTree.queryOverlaps(camera.viewFrustum)) {
+            m_track->cullTree.visitOverlaps(camera.viewFrustum, m_cullStack, [&](auto const &collision) {
                 auto entity{std::dynamic_pointer_cast<Entity>(collision)};
                 if (entity->Type() == EntityType::LIGHT) {
                     visibleSet.lights.emplace_back(entity->AsLight());
                 } else {
-                    visibleSet.entities.emplace_back(entity);
+                    visibleSet.entities.emplace_back(std::move(entity));
                 }
-            }
+            });
         } else {
-            std::vector<uint32_t> const localTrackBlockIDs{_GetLocalTrackBlockIDs(track, camera)};
+            std::vector<uint32_t> const localTrackBlockIDs{_GetLocalTrackBlockIDs(m_track, camera)};
             for (auto const &localTrackBlockID : localTrackBlockIDs) {
-                visibleSet.entities.insert(visibleSet.entities.end(), track->perTrackblockEntities.at(localTrackBlockID).begin(),
-                                           track->perTrackblockEntities.at(localTrackBlockID).end());
+                auto const &entities = m_track->perTrackblockEntities.at(localTrackBlockID);
+                visibleSet.entities.insert(visibleSet.entities.end(), entities.begin(), entities.end());
             }
         }
-
-        return visibleSet;
     }
 
     std::vector<uint32_t> Renderer::_GetLocalTrackBlockIDs(std::shared_ptr<Track> const &track, BaseCamera const &camera) {

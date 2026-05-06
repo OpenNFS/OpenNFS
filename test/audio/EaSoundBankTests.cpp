@@ -45,6 +45,12 @@ int main() {
                 controls.SignedProperty(0x13)==-3 && controls.SignedProperty(0x20,60)==60,
                 "Signed controls must retain encoded width without changing unsigned metadata");
         Require(controls.encodedProperties.at(0x17)==Bytes({1,2,3,4,5}),"Extended binary field was lost");
+        auto const repeated=LibOpenNFS::Shared::ParseEaAudioHeaders(Bytes{
+            'P','T',0,0,0x24,1,0x7f,0x24,1,0xff,0xfd,0x85,1,2,0xfe,0x24,0,0xfd,0x85,1,2,0xff});
+        Require(repeated[0].controlProperties.size()==2 && repeated[0].controlProperties[0].code==0x24 &&
+                repeated[0].controlProperties[0].value==127 && repeated[0].controlProperties[1].value==-1 &&
+                repeated[0].SignedProperty(0x24)==-1 && repeated[1].controlProperties.size()==1 &&
+                repeated[1].controlProperties[0].value==0,"Repeated controls or variant-local encoded order was lost");
         bool malformedLengthRejected=false;
         try { (void)LibOpenNFS::Shared::ParseEaAudioHeader(Bytes{'P','T',0,0,0x17,0xff,0,0}); }
         catch (std::runtime_error const &) { malformedLengthRejected=true; }

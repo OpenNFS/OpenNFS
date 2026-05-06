@@ -2,6 +2,7 @@
 #include "../Audio/NFS4/MusicSelection.h"
 #include "../Audio/NFS4/CameraListener.h"
 #include "../Audio/NFS4/NearbyVoice.h"
+#include "../Audio/NFS4/BankAssets.h"
 #include <bit>
 
 namespace OpenNFS {
@@ -26,6 +27,15 @@ namespace OpenNFS {
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
+        if (!Config::get().noSound && m_track->nfsVersion == NFSVersion::NFS_4 && m_physicsManager.GetNFS4RoadScene()) {
+            try {
+                auto scene = NFS4::TrackAudioFromAssets(*m_track);
+                auto const directory = std::filesystem::path(m_track->basePath).parent_path().parent_path() / "audio" / "sfx";
+                auto const bank = directory / NFS4::TrackSoundBankName(scene.originalTrack, false, false);
+                m_trackAudio = std::make_unique<NFS4::TrackPlayback>(std::move(scene), bank);
+                LOG(INFO) << "Started static track audio from " << bank.string();
+            } catch (std::exception const &error) { LOG(WARNING) << "Track audio unavailable: " << error.what(); }
+        }
         if (!Config::get().noMusic) {
             try {
                 StreamingMusic::Selection selectNext;
@@ -47,6 +57,11 @@ namespace OpenNFS {
 
     RaceSession::~RaceSession() {
         m_physicsManager.SetNFS4PostTick({});
+        if (m_trackAudio) {
+            auto const stats = m_trackAudio->Stats();
+            LOG(INFO) << "Race track audio: " << stats.audibleFrames << " audible frames, " << stats.requests << " requests, "
+                      << stats.starts << " starts, " << stats.failedStarts << " failed starts, " << stats.droppedUpdates << " dropped updates";
+        }
         if (m_engineAudio) {
             LOG(INFO) << "Race engine audio: " << m_engineAudio->AudibleFrames() << " audible frames, "
                       << m_engineAudio->NearbyAudibleFrames() << " nearby-car frames, "
@@ -179,6 +194,19 @@ namespace OpenNFS {
         // Set the active camera dependent upon user input and update Frustum
         auto &activeCamera{this->_GetActiveCamera()};
         activeCamera.UpdateFrustum();
+        if (m_trackAudio) {
+            if (m_trackAudio->Stats().failed) {
+                LOG(WARNING) << "Track audio stopped after a playback error";
+                m_trackAudio.reset();
+            } else {
+                auto const listener = NFS4::ListenerFromView(activeCamera.position, activeCamera.viewMatrix);
+                auto const &position = listener.position;
+                (void)NFS4::QueryRoad(*m_physicsManager.GetNFS4RoadScene(), {position[0], position[1], position[2]}, m_audioRoadContact);
+                NFS4::TrackAmbienceView view{listener.position, listener.right, listener.forward};
+                view.originalTrack = NFS4::OriginalTrackIndex(m_track->name);
+                m_trackAudio->Update(m_audioRoadContact.block, view, static_cast<std::uint32_t>(m_ticks));
+            }
+        }
 
         m_orbitalManager.Update(activeCamera, m_userParams.timeScaleFactor);
 

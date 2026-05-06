@@ -54,6 +54,24 @@ class AABBTree {
     void insertObject(std::shared_ptr<IAABB> const &object);
     void removeObject(std::shared_ptr<IAABB> const &object);
     void updateObject(std::shared_ptr<IAABB> const &object);
-    [[nodiscard]] std::forward_list<std::shared_ptr<IAABB>> queryOverlaps(Frustum const &frustum) const;
+    // Visit visible leaves in draw order. The caller can reuse the stack across frames.
+    template <class Visitor>
+    void visitOverlaps(Frustum const &frustum, std::vector<unsigned> &stack, Visitor &&visit) const {
+        stack.clear();
+        if (_rootNodeIndex == AABB_NULL_NODE) return;
+        stack.push_back(_rootNodeIndex);
+        while (!stack.empty()) {
+            auto const index = stack.back();
+            stack.pop_back();
+            auto const &node = _nodes[index];
+            if (!frustum.CheckIntersection(node.aabb)) continue;
+            if (node.isLeaf()) {
+                visit(node.object);
+            } else {
+                stack.push_back(node.rightNodeIndex);
+                stack.push_back(node.leftNodeIndex);
+            }
+        }
+    }
     [[nodiscard]] std::forward_list<std::shared_ptr<IAABB>> queryOverlaps(AABB const &bounds) const;
 };

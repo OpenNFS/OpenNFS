@@ -1,4 +1,5 @@
 #include "../../src/Audio/SampleVoice.h"
+#include "../../src/Audio/NFS4/BankSampleVoice.h"
 #include <array>
 #include <iostream>
 
@@ -42,6 +43,91 @@ int main() {
             rejected = true;
         }
         require(rejected, "Invalid loop accepted");
+        // Two voices share immutable bank data but advance and stop independently.
+        NFS4::BankSample sample{loop, {}, {}};
+        sample.volume.envelope = {{1, 127}};
+        NFS4::BankSampleVoice first, second;
+        NFS4::BankVoiceControls controls;
+        controls.volume = 127;
+        first.Start(sample, controls);
+        second.Start(sample, controls);
+        first.TickEnvelope();
+        require(first.Playing(), "Finite bank envelope ended before its final tick");
+        first.TickEnvelope();
+        require(!first.Playing() && second.Playing(), "Bank envelope state leaked between voices");
+        output.fill(0);
+        first.Mix(output, 22050, 1);
+        require(output == std::array<float, 16>{}, "Expired bank voice mixed audio");
+        first.Start(sample, controls);
+        std::array<float, 16> complete{}, partitioned{};
+        first.Mix(complete, 22050, 1);
+        second.Mix(std::span<float>(partitioned).first(6), 22050, 1);
+        second.Mix(std::span<float>(partitioned).subspan(6), 22050, 1);
+        require(complete == partitioned && complete[0] != 0, "Bank voice depends on audio callback block size");
+        controls.volume = 0;
+        first.SetControls(controls);
+        output.fill(0);
+        first.Mix(output, 22050, 1);
+        require(first.Playing() && output == std::array<float, 16>{}, "Muting a bank voice stopped it or left audible samples");
+        first.Stop();
+        controls.volume = 127;
+        first.SetControls(controls);
+        require(!first.Playing(), "Updating stopped bank voice restarted playback");
+        first.Start(sample, controls);
+        first.TickEnvelope();
+        require(first.Playing(), "Restart retained an expired bank envelope");
+        NFS4::BankSample sustained{loop, {}, {}};
+        controls.volume = 64;
+        first.Start(sustained, controls);
+        first.Release();
+        for (unsigned tick = 0; tick < 4; ++tick) {
+            first.TickEnvelope();
+            require(first.Playing(), "Channel release stopped before the five-tick ramp completed");
+        }
+        first.TickEnvelope();
+        require(!first.Playing(), "Channel release did not stop at negative volume");
+        first.Start(sustained, controls);
+        first.TickEnvelope();
+        require(first.Playing(), "Restart retained a release ramp");
+        controls.volume = 127;
+        NFS4::BankVoiceInitialization octave;
+        octave.note = 72;
+        first.Start(sustained, controls, octave);
+        complete.fill(0);
+        first.Mix(complete, 22050, 1);
+        first.Stop();
+        sustained.pitch.randomPitchRange = 1200;
+        NFS4::BankVoiceInitialization detuned;
+        detuned.randomPitch = 1200;
+        second.Start(sustained, controls, detuned);
+        partitioned.fill(0);
+        second.Mix(partitioned, 22050, 1);
+        require(complete == partitioned && complete[2] < 0, "Initial note and pitch offset did not reach the sample renderer");
+        second.Stop();
+        sustained.volume.randomVolumeRange = 127;
+        detuned.randomVolume = -127;
+        second.Start(sustained, controls, detuned);
+        output.fill(0);
+        second.Mix(output, 22050, 1);
+        require(second.Playing() && output == std::array<float, 16>{}, "Initial random volume did not reach the sample renderer");
+        second.Stop();
+        sustained.pitch.modulationCurve = {64, 64};
+        sustained.pitch.randomModulationPhase = true;
+        detuned.pitchPhase = 2;
+        second.Start(sustained, controls, detuned);
+        require(!second.Playing(), "Invalid initial pitch phase escaped callback validation");
+        sustained.pitch.modulationCurve.clear();
+        sustained.pitch.baseCents = 1200;
+        sustained.pitch.rootNote = 12;
+        sustained.volume.baseVolume = 0;
+        first.StartPrepared(sustained, controls, {1200, 127, 0, 0});
+        controls.volume = 100;
+        first.SetControls(controls);
+        controls.volume = 127;
+        first.SetControls(controls);
+        partitioned.fill(0);
+        first.Mix(partitioned, 22050, 1);
+        require(partitioned == complete, "Prepared bank voice reapplied asset note or volume initialization");
         std::cout << "Sample voice loop, pitch, stereo, completion and bounds tests passed\n";
         return 0;
     } catch (std::exception const &error) {

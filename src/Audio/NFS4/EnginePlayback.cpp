@@ -1,11 +1,8 @@
 #include "EnginePlayback.h"
 #include "../AudioOutput.h"
-#include "../SampleVoice.h"
-#include "BankPitch.h"
-#include "BankVolume.h"
+#include "BankSampleVoice.h"
 #include "BankAssets.h"
 #include "MiddlewareClock.h"
-#include "SpeakerLevels.h"
 #include "EngineInput.h"
 #include "EngineLayers.h"
 #include "EngineListener.h"
@@ -17,23 +14,14 @@ namespace OpenNFS::NFS4 {
     struct EnginePlayback::Playback final : AudioSource {
         static constexpr unsigned LayerCount = 16, NearbyCount = 4, VoiceCount = LayerCount + NearbyCount;
         static constexpr unsigned QueueSize = 64, OutputRate = 44100;
-        struct Control {
+        struct Control : BankVoiceControls {
             bool running{};
-            int volume{};
-            std::uint16_t rateMultiplier{4096};
-            std::uint8_t pitch{64};
-            std::uint16_t pan{};
         };
         using Frame = std::array<Control, VoiceCount>;
         std::array<LibOpenNFS::NFS4::EngineSoundTable, 2> tables;
-        std::array<std::shared_ptr<PcmSample const>, VoiceCount> samples;
-        std::array<BankPitch, VoiceCount> pitches;
-        std::array<BankVolume, VoiceCount> volumes;
-        std::array<VoiceEnvelope, VoiceCount> envelopes, initialEnvelopes;
-        std::array<std::uint16_t, VoiceCount> rates{};
-        std::array<int, VoiceCount> levels{};
+        std::array<std::shared_ptr<BankSample const>, VoiceCount> samples;
         Frame prepared{}, active{};
-        std::array<SampleVoice, VoiceCount> voices;
+        std::array<BankSampleVoice, VoiceCount> voices;
         std::array<Frame, QueueSize> queue;
         std::atomic<std::uint64_t> read{}, write{}, dropped{}, audibleFrames{}, spatialFrames{};
         std::atomic<std::uint64_t> nearbyAudibleFrames{};
@@ -56,26 +44,14 @@ namespace OpenNFS::NFS4 {
                 int const slot = tables[i / 8].layers[i % 8].bankSlot;
                 if (slot < 0)
                     continue;
-                samples[i] = std::make_shared<PcmSample const>(PcmSample::FromBank(bank, slot));
-                pitches[i] = BankPitch::Load(bank, slot);
-                volumes[i] = BankVolume::Load(bank, slot);
+                samples[i] = std::make_shared<BankSample const>(BankSample::Load(bank, slot));
             }
             // The original shares bank 1 across nearby racers. Current NFS4
             // races clone the selected car, so its ocareng bank is representative.
             LibOpenNFS::Shared::EaSoundBank opponents(ResolveCarSoundBank(car, fallback, SoundBank::OtherCars));
-            auto const sample = std::make_shared<PcmSample const>(PcmSample::FromBank(opponents, 0));
-            auto const pitch = BankPitch::Load(opponents, 0);
-            auto const volume = BankVolume::Load(opponents, 0);
+            auto const sample = std::make_shared<BankSample const>(BankSample::Load(opponents, 0));
             for (unsigned i = LayerCount; i < VoiceCount; ++i) {
                 samples[i] = sample;
-                pitches[i] = pitch;
-                volumes[i] = volume;
-            }
-            for (unsigned i = 0; i < VoiceCount; ++i) {
-                if (!samples[i]) continue;
-                initialEnvelopes[i] = volumes[i].InitialEnvelope(0);
-                initialEnvelopes[i].pitchModulation = !pitches[i].modulationCurve.empty();
-                initialEnvelopes[i].pitchPeriod = static_cast<std::uint8_t>(pitches[i].modulationCurve.size());
             }
             output = std::make_unique<AudioOutput>(*this, OutputRate);
         }
@@ -90,44 +66,18 @@ namespace OpenNFS::NFS4 {
             auto const frame = queue[next % QueueSize];
             for (unsigned i = 0; i < VoiceCount; ++i) {
                 if (frame[i].running && !active[i].running && samples[i]) {
-                    envelopes[i] = initialEnvelopes[i];
-                    envelopes[i].volume = frame[i].volume << 16;
-                    voices[i].Start(*samples[i]);
-                }
-                if (frame[i].volume != active[i].volume) {
-                    envelopes[i].volume = frame[i].volume << 16;
-                    envelopes[i].volumeStep = 0;
+                    voices[i].Start(*samples[i], frame[i]);
                 }
                 if (!frame[i].running)
                     voices[i].Stop();
+                voices[i].SetControls(frame[i]);
             }
             active = frame;
-            for (unsigned i = 0; i < VoiceCount; ++i)
-                RefreshVoice(i);
             read.store(next + 1, std::memory_order_release);
             return true;
         }
-        void RefreshVoice(unsigned i) noexcept {
-            if (!voices[i].Playing()) return;
-            try {
-                levels[i] = volumes[i].Level(envelopes[i]);
-                rates[i] = pitches[i].Rate(60, active[i].pitch, envelopes[i].pitchPhase, active[i].rateMultiplier).playbackRate;
-            } catch (...) {
-                // Invalid asset controls cannot unwind through the device callback.
-                voices[i].Stop();
-            }
-        }
         void TickEnvelopes() noexcept {
-            for (unsigned i = 0; i < VoiceCount; ++i) {
-                if (!voices[i].Playing()) continue;
-                try {
-                    auto const update = AdvanceVoiceEnvelope(envelopes[i], volumes[i].envelope);
-                    if (update.stopped) voices[i].Stop();
-                    else if (update.volumeChanged || update.pitchChanged) RefreshVoice(i);
-                } catch (...) {
-                    voices[i].Stop();
-                }
-            }
+            for (auto &voice : voices) voice.TickEnvelope();
         }
         void Render(std::span<float> stereo) noexcept override {
             std::fill(stereo.begin(), stereo.end(), 0.f);
@@ -152,9 +102,7 @@ namespace OpenNFS::NFS4 {
                 std::fill(nearbyBlock.begin(), nearbyBlock.end(), 0.f);
                 for (unsigned i = 0; i < VoiceCount; ++i) {
                     constexpr float OutputGain = .2f;
-                    auto const speakers = StereoSpeakerLevels(active[i].pan, static_cast<std::int8_t>(levels[i]));
-                    voices[i].Mix(i < LayerCount ? block : nearbyBlock, OutputRate, rates[i], OutputGain * speakers.left / 127.f,
-                                  OutputGain * speakers.right / 127.f);
+                    voices[i].Mix(i < LayerCount ? block : nearbyBlock, OutputRate, OutputGain);
                 }
                 for (std::size_t frame = 0; frame < count; ++frame) {
                     if (nearbyBlock[frame * 2] != 0 || nearbyBlock[frame * 2 + 1] != 0) ++nearbyFrames;

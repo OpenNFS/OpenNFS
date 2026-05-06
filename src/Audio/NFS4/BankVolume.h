@@ -73,16 +73,21 @@ namespace OpenNFS::NFS4 {
             return state;
         }
 
-        std::int8_t Level(VoiceEnvelope const &state, std::int8_t master = 127, int randomOffset = 0, int noteVolume = 127) const {
+        std::int8_t InitialLevel(int randomOffset = 0, int noteVolume = 127) const {
             auto const randomized = std::bit_cast<std::int32_t>(std::uint32_t(baseVolume) +
                 (randomVolumeRange ? std::uint32_t(randomOffset) : 0));
             auto const bank = std::clamp(randomized, -128, 127);
             if (noteVolume < 0 || noteVolume > 127) throw std::out_of_range("Bank note volume outside seven-bit range");
-            auto const scaledBank = static_cast<std::int8_t>(bank * noteVolume / 127);
+            return static_cast<std::int8_t>(bank * noteVolume / 127);
+        }
+        std::int8_t LevelFromBase(VoiceEnvelope const &state, std::int8_t bank, std::int8_t master = 127) const {
             std::optional<std::int8_t> modulation;
             if (!modulationCurve.empty()) modulation = modulationCurve.at(state.volumePhase);
-            return EvaluateVoiceVolume(master, static_cast<std::int16_t>(state.volume >> 16), scaledBank,
+            return EvaluateVoiceVolume(master, static_cast<std::int16_t>(state.volume >> 16), bank,
                                        static_cast<std::int16_t>(state.amplitude >> 16), modulation, volumeCurve);
+        }
+        std::int8_t Level(VoiceEnvelope const &state, std::int8_t master = 127, int randomOffset = 0, int noteVolume = 127) const {
+            return LevelFromBase(state, InitialLevel(randomOffset, noteVolume), master);
         }
     };
 } // namespace OpenNFS::NFS4
