@@ -3,11 +3,13 @@
 #include <filesystem>
 #include <memory>
 #include <array>
+#include <vector>
 
 namespace OpenNFS::NFS4 {
     struct NearbyEngineInput {
         bool active{};
         int pitch{}, distanceSquared{}, pan{}, doppler{65536};
+        unsigned carIndex{};
     };
     struct EngineAudioInput {
         int rpm{}, idleRPM{}, redlineRPM{};
@@ -25,7 +27,8 @@ namespace OpenNFS::NFS4 {
 
     class EnginePlayback {
       public:
-        EnginePlayback(std::filesystem::path const &carDirectory, std::filesystem::path const &fallbackDirectory);
+        EnginePlayback(std::filesystem::path const &carDirectory, std::filesystem::path const &fallbackDirectory,
+                       std::vector<std::filesystem::path> const &racerDirectories = {});
         ~EnginePlayback();
         // Single simulation-thread producer, once per 32 Hz physics tick.
         void Update(EngineAudioInput const &input);

@@ -16,10 +16,12 @@ namespace OpenNFS::NFS4 {
         static constexpr unsigned QueueSize = 64, OutputRate = 44100;
         struct Control : BankVoiceControls {
             bool running{};
+            unsigned carIndex{};
         };
         using Frame = std::array<Control, VoiceCount>;
         std::array<LibOpenNFS::NFS4::EngineSoundTable, 2> tables;
         std::array<std::shared_ptr<BankSample const>, VoiceCount> samples;
+        std::vector<std::shared_ptr<BankSample const>> opponentSamples;
         Frame prepared{}, active{};
         std::array<BankSampleVoice, VoiceCount> voices;
         std::array<Frame, QueueSize> queue;
@@ -36,7 +38,8 @@ namespace OpenNFS::NFS4 {
             auto const path = car / carName;
             return std::filesystem::is_regular_file(path) ? path : fallback / fallbackName;
         }
-        Playback(std::filesystem::path const &car, std::filesystem::path const &fallback) {
+        Playback(std::filesystem::path const &car, std::filesystem::path const &fallback,
+                 std::vector<std::filesystem::path> const &racers) {
             LibOpenNFS::Shared::EaSoundBank bank(ResolveCarSoundBank(car, fallback, SoundBank::Player));
             tables[0] = LibOpenNFS::NFS4::LoadEngineSoundTable(Select(car, fallback, "careng.ctb", "engine.ctb"));
             tables[1] = LibOpenNFS::NFS4::LoadEngineSoundTable(Select(car, fallback, "careng.ltb", "engine.ltb"));
@@ -46,12 +49,12 @@ namespace OpenNFS::NFS4 {
                     continue;
                 samples[i] = std::make_shared<BankSample const>(BankSample::Load(bank, slot));
             }
-            // The original shares bank 1 across nearby racers. Current NFS4
-            // races clone the selected car, so its ocareng bank is representative.
-            LibOpenNFS::Shared::EaSoundBank opponents(ResolveCarSoundBank(car, fallback, SoundBank::OtherCars));
-            auto const sample = std::make_shared<BankSample const>(BankSample::Load(opponents, 0));
-            for (unsigned i = LayerCount; i < VoiceCount; ++i) {
-                samples[i] = sample;
+            // Decode immutable car-specific samples before the device starts.
+            // Nearby rank can change without file access on the audio thread.
+            auto const directories = racers.empty() ? std::vector{car} : racers;
+            for (auto const &directory : directories) {
+                LibOpenNFS::Shared::EaSoundBank opponents(ResolveCarSoundBank(directory, fallback, SoundBank::OtherCars));
+                opponentSamples.push_back(std::make_shared<BankSample const>(BankSample::Load(opponents, 0)));
             }
             output = std::make_unique<AudioOutput>(*this, OutputRate);
         }
@@ -65,8 +68,10 @@ namespace OpenNFS::NFS4 {
                 return false;
             auto const frame = queue[next % QueueSize];
             for (unsigned i = 0; i < VoiceCount; ++i) {
-                if (frame[i].running && !active[i].running && samples[i]) {
-                    voices[i].Start(*samples[i], frame[i]);
+                auto const *sample = i < LayerCount ? samples[i].get() :
+                    opponentSamples[std::min<std::size_t>(frame[i].carIndex, opponentSamples.size()-1)].get();
+                if (frame[i].running && (!active[i].running || frame[i].carIndex != active[i].carIndex) && sample) {
+                    voices[i].Start(*sample, frame[i]);
                 }
                 if (!frame[i].running)
                     voices[i].Stop();
@@ -155,6 +160,7 @@ namespace OpenNFS::NFS4 {
                 auto const dispatch = PrepareVoiceDispatch(4 + rank, 0, nearby.pitch, nearby.volume, car.pan,
                                                            control.running ? 0 : -1, control.running, mix);
                 control.running = true;
+                control.carIndex = car.carIndex;
                 control.volume = dispatch.volume;
                 control.pitch = static_cast<std::uint8_t>(dispatch.pitch);
                 control.pan = static_cast<std::uint16_t>(dispatch.pan);
@@ -169,8 +175,9 @@ namespace OpenNFS::NFS4 {
             write.store(next + 1, std::memory_order_release);
         }
     };
-    EnginePlayback::EnginePlayback(std::filesystem::path const &car, std::filesystem::path const &fallback)
-        : m_playback(std::make_unique<Playback>(car, fallback)) {
+    EnginePlayback::EnginePlayback(std::filesystem::path const &car, std::filesystem::path const &fallback,
+                                   std::vector<std::filesystem::path> const &racers)
+        : m_playback(std::make_unique<Playback>(car, fallback, racers)) {
     }
     EnginePlayback::~EnginePlayback() = default;
     void EnginePlayback::Update(EngineAudioInput const &input) {

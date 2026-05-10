@@ -136,6 +136,42 @@
         "x": 4,
         "y": 276
       }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "musicSong",
+      "text": "Menu music",
+      "onClick": "onMusicSong",
+      "tabOrder": 3,
+      "position": {
+        "x": 4,
+        "y": 231
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "musicEligible",
+      "text": "Include in playlist",
+      "onClick": "onMusicEligible",
+      "tabOrder": 4,
+      "position": {
+        "x": 4,
+        "y": 186
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "opponentCars",
+      "text": "Rivals: Same class",
+      "onClick": "onOpponentCars",
+      "tabOrder": 6,
+      "position": {
+        "x": 232,
+        "y": 112
+      }
     }
   ]
 }

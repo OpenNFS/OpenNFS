@@ -6,6 +6,8 @@
 #include "../Loaders/CarLoader.h"
 #include "Agents/RacerAgent.h"
 #include "NFS4/AIRaceAssets.h"
+#include "OpponentRoster.h"
+#include <map>
 #include "../Physics/NFS4/NFS4CarpAdapter.h"
 #include "../Physics/NFS4/NFS4TrackAdapter.h"
 
@@ -79,11 +81,17 @@ namespace OpenNFS {
             m_racerData.push_back({"Unknown Racer", ""});
         }
 
-        auto racerVehicle = racers.front()->vehicle->GetNFS4Simulation() ? racers.front()->vehicle :
-            CarLoader::LoadCar(NFSVersion::NFS_3, "f355");
+        auto const &player = racers.front()->vehicle;
+        auto const catalog = LoadOpponentCatalog(player->assetData.tag);
+        auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().opponents, Config::get().nRacers);
+        std::map<std::string, std::shared_ptr<Car>> templates;
+        templates[player->assetData.id] = player;
         float racerSpawnOffset{-0.25f};
         for (uint32_t racerIdx = 0; racerIdx < Config::get().nRacers; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();
+            auto &racerVehicle = templates[roster[racerIdx]];
+            if (!racerVehicle) racerVehicle = CarLoader::LoadCar(player->assetData.tag, roster[racerIdx]);
+            LOG(INFO) << "Opponent " << racerIdx + 1 << ": " << roster[racerIdx];
             auto racer{std::make_shared<RacerAgent>(m_racerData[racerDataIdx], racerVehicle, m_currentTrack)};
             physicsManager.RegisterVehicle(racer->vehicle);
             racer->ResetToIndexInTrackblock(0, static_cast<int>(racerIdx + 1), racerSpawnOffset);

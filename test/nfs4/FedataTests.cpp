@@ -23,6 +23,9 @@ int main(int argc, char **argv) {
             std::vector<unsigned char> bytes(0x482);
             // Deliberately different bytes at file 0x3b9 and runtime+2 (0x3bb).
             bytes[0x3b9]=99; bytes[0x3bb]=static_cast<unsigned char>(location);
+            bytes[0x31e]=47;
+            bytes[0x37a]=0x12; bytes[0x37b]=0x40;
+            bytes[0x382]=3;
             bytes[0x3c8]=0x70; bytes[0x3c9]=4;
             bytes[0x43c]=0x80; bytes[0x43d]=4;
             bytes[0x470]='C'; bytes[0x480]='R';
@@ -33,6 +36,8 @@ int main(int argc, char **argv) {
             FedataFile data;
             if (!FedataFile::Load(path.string(),data) || data.engineLocation != location || data.menuName != "C")
                 throw std::runtime_error("Engine location must use file offset 0x3bb and preserve menu parsing");
+            if (data.serial != 47 || data.vehicleFlags != 0x4012 || data.vehicleClass != 3)
+                throw std::runtime_error("Opponent metadata must use file offsets, not runtime offsets");
         }
     } catch (std::exception const &error) {
         std::cerr << error.what() << '\n';

@@ -49,6 +49,22 @@ int main() {
                 return false;
             } catch (std::runtime_error const &) { return true; }
         };
+        Bytes pcm;
+        Chunk(pcm,"SCHl",{'P','T',0,0,0xfd,0x82,1,2,0x85,1,2,0xff});
+        Chunk(pcm,"SCDl",{2,0,0,0,0,128,255,127,255,255,1,0});
+        Chunk(pcm,"SCEl",{});
+        auto sections=pcm;
+        auto adpcm=Fixture();
+        sections.insert(sections.end(),adpcm.begin(),adpcm.end());
+        write(sections);
+        {
+            LibOpenNFS::Shared::EaAudioStream stream(path);
+            std::vector<std::int16_t> samples;
+            Require(stream.ReadBlock(samples) && samples==std::vector<std::int16_t>{-32768,32767,-1,1},"Signed stereo PCM");
+            Require(!stream.ReadBlock(samples) && stream.NextSection(),"Advance to second section");
+            Require(stream.ReadBlock(samples) && samples==std::vector<std::int16_t>{7,-8,-7,-8},"Section changes codec");
+            Require(!stream.ReadBlock(samples) && !stream.NextSection(),"Last section ends at EOF");
+        }
         Require(rejects(Fixture(1)),"Declared sample count must bound decoding");
         auto truncated=Fixture(); truncated.pop_back();
         Require(rejects(truncated),"Truncated end chunk must fail");

@@ -39,7 +39,7 @@ namespace OpenNFS {
                 blockOffset=0;
                 if (!stream->ReadBlock(block)) {
                     auto const rate=stream->Format().sampleRate;
-                    stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(selectNext());
+                    if (!stream->NextSection()) stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(selectNext());
                     if (stream->Format().sampleRate!=rate) throw std::runtime_error("Music playlist sample rates differ");
                     if (!stream->ReadBlock(block)) throw std::runtime_error("Empty music stream");
                 }

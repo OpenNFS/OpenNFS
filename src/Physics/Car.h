@@ -19,6 +19,7 @@
 #include "../Util/ImageLoader.h"
 #include "../Util/Utils.h"
 #include "PhysicsModels.h"
+#include "VehicleRenderPose.h"
 
 namespace OpenNFS {
     namespace NFS3 { class Simulation; struct RoadRow; struct CollisionVehicle; }
@@ -87,7 +88,9 @@ namespace OpenNFS {
         Car(LibOpenNFS::Car const &car, GLuint textureArrayID, std::string const &_assetPath); // Multitextured car
         ~Car();
         void Update(btDynamicsWorld const *dynamicsWorld, float dt);
-        void UpdateMeshesToTransform(btTransform const &trans, bool avoidPhysics = false);
+        void UpdateMeshesToTransform(btTransform const &trans, bool avoidPhysics = false,
+                                     VehicleRenderPose::Transforms const *renderPose = nullptr);
+        void InterpolateMeshes(float fraction);
         void SetPosition(glm::vec3 position, glm::quat orientation);
         void ApplyAccelerationForce(bool accelerate, bool reverse);
         void ApplyBrakingForce(bool apply);
@@ -158,6 +161,8 @@ namespace OpenNFS {
         void _GenRaycasts(btDynamicsWorld const *dynamicsWorld);
         void _SetModels(std::vector<LibOpenNFS::CarGeometry> &carGeometries);
         void _SetVehicleColour();
+        VehicleRenderPose::Transforms CaptureRenderPose() const;
+        VehicleRenderPose m_renderPose;
 
         // Base Physics objects for car
         std::unique_ptr<btDefaultMotionState> m_vehicleMotionState{}; // Retrieving vehicle location in world

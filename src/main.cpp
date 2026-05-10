@@ -58,6 +58,7 @@ class OpenNFSEngine {
                 .loadedAssets = {get_enum(Config::get().carTag), Config::get().car, get_enum(Config::get().trackTag), Config::get().track}};
 
             CHECK_F(context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
+            context.menuMusic = std::make_shared<MenuMusic>(RESOURCE_PATH, "menu-music-excluded.txt");
 
             // Create and register game states
             GameStateManager stateManager;
@@ -72,6 +73,7 @@ class OpenNFSEngine {
 
             // Main game loop
             double lastTime = glfwGetTime();
+            std::string lastMusicError;
 
             while (!stateManager.ShouldExit() && !glfwWindowShouldClose(window.get())) {
                 // Calculate delta time
@@ -83,6 +85,14 @@ class OpenNFSEngine {
 
                 // Update current state
                 stateManager.Update(deltaTime);
+                auto const state = stateManager.GetCurrentState();
+                context.menuMusic->Update(state == GameState::MainMenu || state == GameState::VehicleSelection ||
+                                          state == GameState::TrackSelection, Config::get().noMusic,
+                                          static_cast<float>(Config::get().musicVolume));
+                if (context.menuMusic->Error() != lastMusicError) {
+                    lastMusicError = context.menuMusic->Error();
+                    if (!lastMusicError.empty()) LOG(WARNING) << "Menu music: " << lastMusicError;
+                }
 
                 Renderer::EndFrame();
 

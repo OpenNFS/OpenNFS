@@ -148,7 +148,7 @@
       "id": "race",
       "position": {
         "x": 60,
-        "y": -700
+        "y": -735
       },
       "anchor": {
         "x": 0,
@@ -164,7 +164,7 @@
       "id": "modeHint",
       "position": {
         "x": 60,
-        "y": -736
+        "y": -771
       },
       "anchor": {
         "x": 0,
@@ -178,7 +178,7 @@
       "id": "carName",
       "position": {
         "x": 60,
-        "y": -798
+        "y": -833
       },
       "anchor": {
         "x": 0,
@@ -192,7 +192,7 @@
       "id": "trackName",
       "position": {
         "x": 60,
-        "y": -828
+        "y": -863
       },
       "anchor": {
         "x": 0,
@@ -234,6 +234,22 @@
       "tabOrder": 95,
       "width": 75,
       "textScale": 0.65
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "opponentCars",
+      "text": "Rivals: Same class",
+      "onClick": "onOpponentCars",
+      "tabOrder": 6,
+      "position": {
+        "x": 48,
+        "y": -662
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
     }
   ]
 }

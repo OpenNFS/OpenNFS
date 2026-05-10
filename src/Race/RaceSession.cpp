@@ -21,7 +21,10 @@ namespace OpenNFS {
             try {
                 auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->assetPath;
                 auto const fallback=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio"/"sfx";
-                m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback);
+                std::vector<std::filesystem::path> racerDirectories;
+                for (auto const &racer : m_racerManager.racers)
+                    racerDirectories.push_back(std::filesystem::path(CAR_PATH)/"NFS_4"/racer->vehicle->assetPath);
+                m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
                 m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) { _UpdateEngineAudio(context); });
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
@@ -121,6 +124,7 @@ namespace OpenNFS {
                 NFS4::AudioVector const velocity{otherBody.velocity.x, otherBody.velocity.y, otherBody.velocity.z};
                 auto &sound = input.nearby[rank];
                 sound.active = true;
+                sound.carIndex = selected.id - 1;
                 sound.distanceSquared = selected.distanceSquared;
                 sound.pan = NFS4::ListenerPan(listener.position, listener.right, listener.forward, position, false);
                 sound.doppler = NFS4::ListenerDoppler(listener.position, position, &velocity, &listenerVelocity);
@@ -188,11 +192,19 @@ namespace OpenNFS {
             }
         }
 
-        // Update Cameras
+        // Controllers and tyre trails see completed simulation poses. Only the
+        // renderer and its camera use the interpolated presentation pose.
+        m_physicsManager.RestoreSimulationMeshes();
+        if (m_userParams.simulateCars) m_racerManager.Simulate();
+        m_physicsManager.StepSimulation(deltaTime, m_racerManager.GetRacerResidentTrackblocks());
+        m_skidMarkSystem.Update(deltaTime, m_racerManager.racers);
+        m_physicsManager.InterpolateVehicleMeshes();
+
+        // Select and update the camera after the car pose for this frame.
+        auto &activeCamera{this->_GetActiveCamera()};
         this->_UpdateCameras(deltaTime);
 
         // Set the active camera dependent upon user input and update Frustum
-        auto &activeCamera{this->_GetActiveCamera()};
         activeCamera.UpdateFrustum();
         if (m_trackAudio) {
             if (m_trackAudio->Stats().failed) {
@@ -218,16 +230,6 @@ namespace OpenNFS {
                 m_targetedEntity = targetedEntity;
             }
         }
-
-        if (m_userParams.simulateCars) {
-            m_racerManager.Simulate();
-        }
-
-        // Step the physics simulation
-        m_physicsManager.StepSimulation(deltaTime, m_racerManager.GetRacerResidentTrackblocks());
-
-        // Update skid mark system after physics step
-        m_skidMarkSystem.Update(deltaTime, m_racerManager.racers);
 
         if (m_userParams.physicsDebugView) {
             m_physicsManager.GetDynamicsWorld()->debugDrawWorld();

@@ -40,6 +40,11 @@ namespace OpenNFS {
                 m_pendingPage = "settings";
             }},
             {"onSettings", [this] { m_pendingPage = "settings"; }},
+            {"onMusicSong", [this] { m_musicSelection = m_uiManager->GetSelection("musicSong"); RefreshSummary(); }},
+            {"onMusicEligible", [this] {
+                if (m_context.menuMusic) m_context.menuMusic->SetEligible(m_musicSelection, m_uiManager->GetSelection("musicEligible") == 0);
+                RefreshSummary();
+            }},
             {"onQuit", [this] { m_pendingPage = "quit"; }},
             {"onExit", [this] { m_nextState = GameState::Exit; }},
             {"onBack", [this] { m_pendingPage = "mainMenu"; }},
@@ -47,7 +52,14 @@ namespace OpenNFS {
             {"onCollection", [this] { m_context.showroomOnly = true; m_nextState = GameState::VehicleSelection; }},
             {"onTrackSelect", [this] { m_nextState = GameState::TrackSelection; }},
             {"onStartRace", [this] { OnStartRaceClicked(); }},
-            {"onOpponents", [this] { Config::get().nRacers = m_uiManager->GetSelection("opponents"); RefreshSummary(); }}
+            {"onOpponents", [this] { Config::get().nRacers = m_uiManager->GetSelection("opponents"); RefreshSummary(); }},
+            {"onOpponentCars", [this] {
+                int const choice = m_uiManager->GetSelection("opponentCars");
+                if (choice < 0 || choice >= static_cast<int>(m_opponentChoices.size())) return;
+                auto &settings = Config::get().opponents;
+                settings.mode = choice < 3 ? static_cast<OpponentMode>(choice) : OpponentMode::SpecificCar;
+                settings.car = m_opponentChoices[choice];
+            }}
         };
         m_uiManager = std::make_unique<UIManager>(m_context.MenuLayoutPath(m_context.menuPage), m_callbacks);
         RefreshSummary();
@@ -61,7 +73,41 @@ namespace OpenNFS {
     }
 
     void MainMenuState::RefreshSummary() {
+        if (m_context.menuMusic) {
+            auto const &songs = m_context.menuMusic->Songs();
+            std::vector<std::string> titles;
+            for (auto const &song : songs) titles.push_back(song.title);
+            m_uiManager->SetOptions("musicSong", std::move(titles), m_musicSelection);
+            bool const valid = m_musicSelection >= 0 && m_musicSelection < static_cast<int>(songs.size());
+            m_uiManager->SetOptions("musicEligible", {"Include in playlist", "Exclude from playlist"},
+                                    valid && !songs[m_musicSelection].eligible ? 1 : 0);
+            m_uiManager->SetEnabled("musicEligible", valid);
+            m_uiManager->SetEnabled("musicSong", !songs.empty());
+        }
         auto const &selection = m_context.loadedAssets;
+        if (m_uiManager->GetElementWithID("opponentCars")) {
+            if (m_opponentCatalogVersion != selection.carTag) {
+                m_opponentCatalog = LoadOpponentCatalog(selection.carTag);
+                m_opponentCatalogVersion = selection.carTag;
+            }
+            std::vector<std::string> names{"Rivals: Same class", "Rivals: Mixed", "Rivals: Same car"};
+            m_opponentChoices.assign(3, "");
+            auto const &settings = Config::get().opponents;
+            int selected = settings.mode == OpponentMode::SpecificCar ? 0 : static_cast<int>(settings.mode);
+            for (auto const &car : m_opponentCatalog) {
+                auto const roster = SelectOpponentRoster(m_opponentCatalog, selection.car,
+                                                         {OpponentMode::SpecificCar, car->id}, 1);
+                if (roster.front() != car->id) continue;
+                if (settings.mode == OpponentMode::SpecificCar && settings.car == car->id) selected = static_cast<int>(names.size());
+                names.push_back(car->carName);
+                m_opponentChoices.push_back(car->id);
+            }
+            m_uiManager->SetOptions("opponentCars", std::move(names), selected);
+            if (selected == 0 && settings.mode == OpponentMode::SpecificCar) {
+                Config::get().opponents.mode = OpponentMode::SameClass;
+                Config::get().opponents.car.clear();
+            }
+        }
         std::string carName = selection.car;
         bool carFound = false, trackFound = false;
         for (auto const &assets : m_context.installedNFS) {

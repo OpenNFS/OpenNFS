@@ -19,5 +19,8 @@ namespace OpenNFS {
         std::string id;
         std::string carName;
         std::vector<std::string> colorNames; 
+        uint32_t vehicleClass{}, vehicleFlags{};
+        int32_t serial{};
+        bool availableToAI{}, police{}, bonus{};
     };
 } // namespace OpenNFS

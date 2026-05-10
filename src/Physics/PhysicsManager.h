@@ -26,6 +26,8 @@ namespace OpenNFS {
         explicit PhysicsManager(std::shared_ptr<Track> const &track);
         ~PhysicsManager();
         void StepSimulation(float dt, std::vector<uint32_t> const &racerResidentTrackblockIDs);
+        void RestoreSimulationMeshes();
+        void InterpolateVehicleMeshes();
         void RegisterVehicle(std::shared_ptr<Car> const &car);
         // Race/controller ownership remains outside physics. Captured owners
         // must remain alive while StepSimulation is called.

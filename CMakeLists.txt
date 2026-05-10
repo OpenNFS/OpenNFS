@@ -64,6 +64,7 @@ set(SOURCE_FILES
         src/Race/OrbitalManager.cpp
         src/Race/RaceSession.cpp
         src/Race/RacerManager.cpp
+        src/Race/OpponentRoster.cpp
         src/Race/SkidMarkSystem.cpp
         src/Race/Agents/CarAgent.cpp
         src/Race/Agents/PlayerAgent.cpp
@@ -219,6 +220,7 @@ add_subdirectory(test/nfs3)
 add_subdirectory(test/nfs4)
 add_subdirectory(test/sky)
 add_subdirectory(test/audio)
+add_subdirectory(test/render)
 include_directories(lib/googletest/googletest/include)
 # Add test cpp files
 file(GLOB TEST_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp)

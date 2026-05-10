@@ -83,6 +83,19 @@ namespace OpenNFS {
         }
     }
 
+    void PhysicsManager::RestoreSimulationMeshes() {
+        for (auto const &car : m_activeVehicles) car->InterpolateMeshes(1.f);
+    }
+
+    void PhysicsManager::InterpolateVehicleMeshes() {
+        for (auto const &car : m_activeVehicles) {
+            if (car->physicsModel == PhysicsModel::NFS4_PC)
+                car->InterpolateMeshes(static_cast<float>(m_nfs4Accumulator / NFS4::kPositionStepSeconds));
+            else if (car->physicsModel == PhysicsModel::NFS3_PC)
+                car->InterpolateMeshes(static_cast<float>(m_nfs3Accumulator / NFS3::kPositionStepSeconds));
+        }
+    }
+
     void PhysicsManager::StepSimulation(float const dt, std::vector<uint32_t> const &racerResidentTrackblockIDs) {
         if (m_nfs4Roads) {
             m_nfs4Accumulator += std::max(0.0f, dt);

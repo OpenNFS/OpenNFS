@@ -8,6 +8,8 @@
 #include "../UI/UIManager.h"
 #include "../Util/Logger.h"
 #include "GameState.h"
+#include "../Audio/MenuMusic.h"
+#include "../Race/OpponentRoster.h"
 
 namespace OpenNFS {
     class Car;
@@ -26,6 +28,7 @@ namespace OpenNFS {
         std::shared_ptr<Car> menuCar;
         std::string menuCarKey;
         std::shared_ptr<TrackPreviewCache> trackPreviews;
+        std::shared_ptr<MenuMusic> menuMusic;
         std::shared_ptr<Car> LoadMenuCar();
         std::string MenuLayoutPath(std::string const &page) const {
             return "../resources/ui/menu/layout/" + std::string(classicMenu ? "classic/" : "") + page + ".json";
@@ -52,6 +55,10 @@ namespace OpenNFS {
         std::string m_pendingPage;
         std::shared_ptr<VehicleSelection> m_showroom;
         float m_sirenTime{0};
+        int m_musicSelection{};
+        NFSVersion m_opponentCatalogVersion{NFSVersion::UNKNOWN};
+        OpponentCatalog m_opponentCatalog;
+        std::vector<std::string> m_opponentChoices;
         UILayoutLoader::CallbackRegistry m_callbacks;
         void ShowPage(std::string const &page);
         void RefreshSummary();

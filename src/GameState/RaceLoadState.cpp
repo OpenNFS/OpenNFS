@@ -5,6 +5,7 @@ namespace OpenNFS {
     }
 
     void RaceLoadState::OnEnter() {
+        if (m_context.menuMusic) m_context.menuMusic->Update(false, false, 0);
         // Validate asset data
         CHECK_F(m_context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
         CHECK_F(m_context.loadedAssets.carTag != NFSVersion::UNKNOWN, "Unknown car type!");

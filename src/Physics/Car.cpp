@@ -96,6 +96,7 @@ namespace OpenNFS {
                 m_vehicle->updateWheelTransform(wheel, false);
             }
             UpdateMeshesToTransform(transform);
+            m_renderPose.Commit(CaptureRenderPose());
             break;
         }
         case PhysicsModel::NFS4_PC: {
@@ -120,6 +121,7 @@ namespace OpenNFS {
                 m_vehicle->updateWheelTransform(wheel, false);
             }
             UpdateMeshesToTransform(transform);
+            m_renderPose.Commit(CaptureRenderPose());
             break;
         }
         }
@@ -274,6 +276,7 @@ namespace OpenNFS {
 
         // Update mesh positions to match new chassis transform
         this->UpdateMeshesToTransform(positionTransform);
+        m_renderPose.Reset(CaptureRenderPose());
     }
 
     float Car::GetCarBodyOrientation() const {
@@ -287,7 +290,21 @@ namespace OpenNFS {
         return m_vehicle->getCurrentSpeedKmHour();
     }
 
-    void Car::UpdateMeshesToTransform(btTransform const &trans, bool const avoidPhysics) {
+    VehicleRenderPose::Transforms Car::CaptureRenderPose() const {
+        VehicleRenderPose::Transforms pose;
+        pose[0] = m_carChassis->getWorldTransform();
+        for (int i = 0; i < 4; ++i) pose[i+1] = m_vehicle->getWheelInfo(i).m_worldTransform;
+        return pose;
+    }
+
+    void Car::InterpolateMeshes(float fraction) {
+        if (!m_renderPose.Ready() || (physicsModel != PhysicsModel::NFS3_PC && physicsModel != PhysicsModel::NFS4_PC)) return;
+        auto const pose = m_renderPose.Sample(fraction);
+        UpdateMeshesToTransform(pose[0], false, &pose);
+    }
+
+    void Car::UpdateMeshesToTransform(btTransform const &trans, bool const avoidPhysics,
+                                     VehicleRenderPose::Transforms const *renderPose) {
         carBodyModel.position =
             Utils::bulletToGlm(trans.getOrigin()) + (carBodyModel.initialPosition * glm::inverse(Utils::bulletToGlm(trans.getRotation())));
         carBodyModel.orientation = Utils::bulletToGlm(trans.getRotation());
@@ -329,8 +346,8 @@ namespace OpenNFS {
 
         // Update headlight direction vectors to match car body
         glm::quat const carRotation{Utils::bulletToGlm(trans.getRotation())};
-        leftHeadLight.direction = Utils::bulletToGlm(m_vehicle->getForwardVector());
-        rightHeadLight.direction = Utils::bulletToGlm(m_vehicle->getForwardVector());
+        leftHeadLight.direction = Utils::bulletToGlm(trans.getBasis().getColumn(2));
+        rightHeadLight.direction = leftHeadLight.direction;
         leftHeadLight.position = Utils::bulletToGlm(trans.getOrigin()) + (carRotation * leftHeadLight.initialPosition);
         rightHeadLight.position = Utils::bulletToGlm(trans.getOrigin()) + (carRotation * rightHeadLight.initialPosition);
         leftTailLight.position = Utils::bulletToGlm(trans.getOrigin()) + (carRotation * leftTailLight.initialPosition);
@@ -338,8 +355,8 @@ namespace OpenNFS {
 
         // Lets go update wheel geometry positions based on physics feedback
         for (auto wheelIdx = 0; wheelIdx < m_vehicle->getNumWheels(); ++wheelIdx) {
-            m_vehicle->updateWheelTransform(wheelIdx, true);
-            btTransform wheelTrans = m_vehicle->getWheelInfo(wheelIdx).m_worldTransform;
+            if (!renderPose) m_vehicle->updateWheelTransform(wheelIdx, true);
+            btTransform const wheelTrans = renderPose ? (*renderPose)[wheelIdx+1] : m_vehicle->getWheelInfo(wheelIdx).m_worldTransform;
             GLCarModel *wheelToUpdate{nullptr};
             switch (wheelIdx) {
             case FRONT_LEFT:

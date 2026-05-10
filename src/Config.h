@@ -8,6 +8,7 @@
 
 #include "Common/NFSVersion.h"
 #include "Util/Logger.h"
+#include "Race/OpponentSettings.h"
 
 namespace OpenNFS {
     /* --------------- ONFS Compile time parameters here -----------------*/
@@ -96,6 +97,7 @@ namespace OpenNFS {
         std::string carTag{};
         std::string trackTag{};
         uint32_t nRacers{DEFAULT_NUM_RACERS};
+        OpponentSettings opponents;
         bool ui{true};
         bool hsPhysics{};
         bool nfs3Physics{};

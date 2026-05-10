@@ -1,0 +1,3 @@
+add_executable(VehicleRenderPoseTests VehicleRenderPoseTests.cpp)
+target_link_libraries(VehicleRenderPoseTests PRIVATE LinearMath)
+add_test(NAME VehicleRenderPoseTests COMMAND VehicleRenderPoseTests)

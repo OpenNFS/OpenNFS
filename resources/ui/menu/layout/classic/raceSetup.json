@@ -140,6 +140,18 @@
         "x": 242,
         "y": 130
       }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "opponentCars",
+      "text": "Rivals: Same class",
+      "onClick": "onOpponentCars",
+      "tabOrder": 6,
+      "position": {
+        "x": 4,
+        "y": 188
+      }
     }
   ]
 }
