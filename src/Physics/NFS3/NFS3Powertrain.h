@@ -55,9 +55,13 @@ namespace OpenNFS::NFS3 {
     // intentionally left to the engine. Returns whether a shift occurred.
     [[nodiscard]] bool SelectAutomaticGear(PowertrainParameters const &parameters, PowertrainDerived const &derived,
                                           PowertrainState &state, float signedPlanarSpeed, float slipRatio, float throttle);
-    // Manual-transmission path of 0x004aaed1, including the original 0x004a9769
+    // Gear-request portion of 0x004a9bc4. Automatic requests select R/N/Drive;
+    // forward shifts belong to the powertrain, not the driver's request.
+    void ApplyGearRequest(PowertrainParameters const &parameters, PowertrainDerived const &derived,
+                          PowertrainState &state, float forwardVelocity, bool automatic, int raceTick);
+    // Untuned 0x004aaed1, including automatic shifting or the manual 0x004a9769
     // low-speed gear correction. Returns longitudinal acceleration before wheel
-    // distribution. Automatic shifting and tuning are not implemented here.
+    // distribution.
     [[nodiscard]] float StepPowertrain(PowertrainParameters const &parameters, PowertrainDerived const &derived,
-                                      PowertrainState &state, PowertrainEnvironment const &environment);
+                                      PowertrainState &state, PowertrainEnvironment const &environment, bool automatic = false);
 }

@@ -65,8 +65,8 @@
       "type": "button",
       "id": "back",
       "position": {
-        "x": 60,
-        "y": -700
+        "x": 650,
+        "y": -800
       },
       "anchor": {
         "x": 0,
@@ -210,6 +210,38 @@
       "position": {
         "x": 650,
         "y": -660
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "raceHud",
+      "text": "Race HUD: On",
+      "onClick": "onRaceHud",
+      "tabOrder": 7,
+      "position": {
+        "x": 48,
+        "y": -700
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "hudUnits",
+      "text": "Speed: km/h",
+      "onClick": "onHudUnits",
+      "tabOrder": 8,
+      "position": {
+        "x": 48,
+        "y": -770
       },
       "anchor": {
         "x": 0,

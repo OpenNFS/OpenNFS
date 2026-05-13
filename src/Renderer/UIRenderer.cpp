@@ -68,7 +68,7 @@ namespace OpenNFS {
         UIShape const background(ShapeType::Rectangle, button->backgroundColour, button->size.x, button->size.y,
                                  button->scale, button->layer, button->location);
         if (button->backgroundColour.a > 0 && (button->focused || button->hovered || button->selected) && button->enabled) {
-            glm::vec4 const border = button->selected ? glm::vec4(0.95f) : glm::vec4(0.85f, 0.92f, 0.33f, 1);
+            glm::vec4 const border = button->selected ? glm::vec4(0.95f) : button->textHoverColour;
             UIShape const outline(ShapeType::Rectangle, border, button->size.x + 4, button->size.y + 4,
                                   button->scale, button->layer, button->location - glm::vec2(2 * button->scale));
             RenderShape(&outline);
@@ -96,15 +96,36 @@ namespace OpenNFS {
 
     void UIRenderer::RenderDropdownPopup(UIDropdown const *dropdown) const {
         if (!dropdown->isOpened || !dropdown->enabled || !dropdown->isVisible) return;
+        if (dropdown->popupBorderColour.a > 0) {
+            UIShape const border(ShapeType::Rectangle, dropdown->popupBorderColour, dropdown->entryWidth + 2,
+                                 dropdown->entryHeight * dropdown->visibleRows + 2, dropdown->scale, 0,
+                                 dropdown->popupLocation - glm::vec2(dropdown->scale));
+            RenderShape(&border);
+        }
         UIShape const panel(ShapeType::Rectangle, dropdown->popupColour, dropdown->entryWidth,
                             dropdown->entryHeight * dropdown->visibleRows, dropdown->scale, 0, dropdown->popupLocation);
         RenderShape(&panel);
         for (int row = 0; row < dropdown->visibleRows; ++row) {
             int const index = dropdown->firstVisible + row;
             auto const position = dropdown->EntryLocation(index);
+            if (index == dropdown->highlighted && dropdown->popupHighlightColour.a > 0) {
+                UIShape const highlight(ShapeType::Rectangle, dropdown->popupHighlightColour, dropdown->entryWidth,
+                                        dropdown->entryHeight, dropdown->scale, 0, position);
+                RenderShape(&highlight);
+            }
             auto const colour = index == dropdown->highlighted ? dropdown->textHoverColour : dropdown->originalTextColour;
             RenderText(dropdown->entries[index], dropdown->fontName, 0, position.x + dropdown->textOffset.x,
                        position.y + dropdown->textOffset.y, dropdown->scale * dropdown->textScale, colour, true);
+        }
+        if (dropdown->visibleRows < static_cast<int>(dropdown->entries.size()) && dropdown->popupBorderColour.a > 0) {
+            float const height = dropdown->entryHeight * dropdown->visibleRows;
+            float const thumbHeight = height * dropdown->visibleRows / dropdown->entries.size();
+            float const offset = (height - thumbHeight) * dropdown->firstVisible /
+                                 (dropdown->entries.size() - dropdown->visibleRows);
+            UIShape const thumb(ShapeType::Rectangle, dropdown->popupBorderColour, 3, thumbHeight,
+                                dropdown->scale, 0, dropdown->popupLocation +
+                                glm::vec2((dropdown->entryWidth - 4) * dropdown->scale, (height - thumbHeight - offset) * dropdown->scale));
+            RenderShape(&thumb);
         }
     }
 

@@ -90,7 +90,7 @@ namespace OpenNFS {
     bool Renderer::Render(float const totalTime, float const deltaTime, BaseCamera const &activeCamera, HermiteCamera const &hermiteCamera,
                           GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                           std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> const targetedEntity,
-                          SkidMarkSystem const *skidMarkSystem) {
+                          SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
 
@@ -116,7 +116,7 @@ namespace OpenNFS {
             }
         }
 
-        if (userParams.drawNFS4PhysicsVectors) {
+        if (Config::get().debugOverlay && userParams.drawNFS4PhysicsVectors) {
             for (auto const &racer : racers) {
                 m_debugRenderer.DrawNFS4PhysicsDebug(racer->vehicle);
             }
@@ -162,6 +162,12 @@ namespace OpenNFS {
             }
         }
 
+        if (ImGui::IsKeyPressed(ImGuiKey_F1)) Config::get().debugOverlay = !Config::get().debugOverlay;
+        if (Config::get().raceHud && (loadedAssets.carTag == NFSVersion::NFS_4 ||
+                                      loadedAssets.carTag == NFSVersion::NFS_3) && !racers.empty())
+            m_raceHudRenderer.Draw(ReadRaceTelemetry(*racers.front()->vehicle), loadedAssets.carTag, Config::get().metricHud, standing);
+
+        if (!Config::get().debugOverlay) return newAssetSelected;
         if (this->_DrawMenuBar(loadedAssets)) {
             newAssetSelected = true;
         }
@@ -366,6 +372,12 @@ namespace OpenNFS {
     bool Renderer::_DrawMenuBar(AssetData &loadedAssets) const {
         bool assetChange = false;
         if (ImGui::BeginMainMenuBar()) {
+            if (ImGui::BeginMenu("HUD")) {
+                ImGui::Checkbox("Show race HUD", &Config::get().raceHud);
+                ImGui::Checkbox("Speed in km/h", &Config::get().metricHud);
+                ImGui::TextUnformatted("F1: show / hide debug controls");
+                ImGui::EndMenu();
+            }
             if (ImGui::BeginMenu("Track")) {
                 for (auto &installedNFS : m_nfsAssetList) {
                     if (ImGui::BeginMenu(magic_enum::enum_name(installedNFS.tag).data())) {

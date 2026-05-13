@@ -83,6 +83,7 @@ namespace OpenNFS {
     };
 
     class Car {
+        bool m_automaticTransmission{};
       public:
         explicit Car(LibOpenNFS::Car car, std::string const &_assetPath);
         Car(LibOpenNFS::Car const &car, GLuint textureArrayID, std::string const &_assetPath); // Multitextured car
@@ -105,8 +106,8 @@ namespace OpenNFS {
 
         // Physics Engine registration
         void SetPhysicsVehicle(std::unique_ptr<btRaycastVehicle> &&vehicle);
-        void SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads);
-        void SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads);
+        void SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads, bool automatic = false);
+        void SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads, bool automatic = false);
         void PrepareNFS4Input();
         [[nodiscard]] NFS4::SimulationVehicle *GetNFS4Simulation() const { return m_nfs4Simulation.get(); }
         [[nodiscard]] NFS3::Simulation const *GetNFS3Simulation() const { return m_nfs3Simulation.get(); }

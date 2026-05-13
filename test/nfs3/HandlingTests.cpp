@@ -71,6 +71,25 @@ int main() {
         Require(SelectAutomaticGear(parameters, derived, engine, 10, 0, 0), "coasting automatic downshift");
         Require(engine.gear == 2 && engine.shiftedDown, "automatic downshift direction");
 
+        engine = {};
+        ApplyGearRequest(parameters, derived, engine, 0, true, 512);
+        Require(engine.gear == 2 && engine.requestedGear == 2, "automatic race launch selects Drive");
+        engine.gear = 3;
+        engine.shiftTicks = 0;
+        ApplyGearRequest(parameters, derived, engine, 40, true, 600);
+        Require(engine.gear == 3 && engine.shiftTicks == 0, "Drive request preserves automatic forward gear");
+        engine.requestedGear = 0;
+        ApplyGearRequest(parameters, derived, engine, 0, true, 600);
+        Require(engine.gear == 0 && !engine.shiftedDown, "automatic reverse request");
+        engine = {};
+        engine.gear = engine.requestedGear = 2;
+        engine.rpm = 6500;
+        environment.forwardVelocity = environment.signedPlanarSpeed = 32;
+        (void)StepPowertrain(parameters, derived, engine, environment, true);
+        Require(engine.gear == 3 && engine.shiftTicks == 6, "powertrain invokes automatic shift when grounded");
+        ApplyGearRequest(parameters, derived, engine, 32, true, 600);
+        Require(engine.gear == 3 && engine.shiftTicks == 5, "next input tick preserves shift and counts delay");
+
         MotionState motion{};
         MotionEnvironment motionEnvironment{};
         motion.velocity = {10, 0, 10};

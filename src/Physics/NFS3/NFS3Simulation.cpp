@@ -193,6 +193,7 @@ namespace OpenNFS::NFS3 {
     }
     void Simulation::BeginTick(DriverInput const &input, int requestedGear, bool handbrake) {
         if ((m_tick & 1) == 0) {
+            m_environment.tick = 512 + static_cast<int>(std::min(m_tick, std::uint64_t{0x7fffffff - 512}));
             UpdateContact();
             RoadResponse();
             m_environment.airborne = m_airborne != 0;
@@ -202,7 +203,7 @@ namespace OpenNFS::NFS3 {
             m_state.powertrain.requestedGear = std::clamp(requestedGear, 0, m_parameters.powertrain.gearCount - 1);
             m_state.powertrain.handbrake = handbrake;
             if (m_alignment >= 0.9f) {
-                StepManualHandling(m_parameters, m_powertrain, m_state, m_environment, input);
+                StepHandling(m_parameters, m_powertrain, m_state, m_environment, input);
             } else {
                 m_state.slipRatio = m_state.tires.frontSkid = m_state.tires.rearSkid = 0;
                 m_state.powertrain.rpm = m_state.powertrain.rpm > m_parameters.powertrain.minimumRPM + 500

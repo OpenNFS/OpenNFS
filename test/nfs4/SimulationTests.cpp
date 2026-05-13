@@ -674,6 +674,26 @@ int main() {
         Require(damagedVehicle.state.damage.suspension == retainedDamage.suspension &&
                 damagedVehicle.state.damage.wheels == retainedDamage.wheels,
                 "respawning must not repair collision damage");
+        auto clockVehicle = TestVehicle(scene.road,{0,.5f,0});
+        clockVehicle.state.collision.body.velocity.z = 64;
+        std::array<SimulationVehicle *,1> clockCars{&clockVehicle};
+        SimulationCallbacks clockCallbacks;
+        int callbackStage{};
+        float statisticsPosition{};
+        clockCallbacks.statistics = [&](RoadScene const &, SimulationContext const &tickContext) {
+            Require(callbackStage == 0 && tickContext.tick == 1, "statistics must run at the current simulation tick");
+            statisticsPosition = clockVehicle.state.collision.body.position.z;
+            callbackStage = 1;
+        };
+        clockCallbacks.finishTick = [&](SimulationContext const &tickContext) {
+            Require(callbackStage == 1 && tickContext.tick == 1 &&
+                    clockVehicle.state.collision.body.position.z > statisticsPosition,
+                    "ranking callback must follow position integration and statistics");
+            callbackStage = 2;
+        };
+        context = {}; context.tick = 1;
+        StepSimulation(clockCars,scene,context,random,clockCallbacks);
+        Require(callbackStage == 2, "race callbacks must run on 64 Hz ticks without a handling step");
         std::cout << "NFS4 simulation integration tests passed\n";
         return 0;
     } catch (std::exception const &error) {

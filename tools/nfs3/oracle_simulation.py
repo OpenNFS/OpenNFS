@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--roll", type=float, default=0, help="Initial roll in turns")
     parser.add_argument("--ceiling", type=float, default=0, help="Tunnel height; zero disables the ceiling")
     parser.add_argument("--object-z", type=float, help="Place a solid one-metre-radius object on the centreline")
+    parser.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
     original = Oracle(args.executable)
     cpp = c.CDLL(str(args.bridge.resolve()))
@@ -37,6 +38,8 @@ def main():
                                    c.POINTER(Vector), c.POINTER(c.c_float), c.POINTER(c.c_int)]
     rng = random.Random(0x4C48D0)
     p = VehicleParameters()
+    p.automatic = args.automatic
+    original.put(0x6FD548, "i", int(args.automatic))
     p.powertrain.mass, p.powertrain.maximumVelocity, p.powertrain.gasOffFactor = 1625, 93.055557, 0.35
     p.powertrain.minimumRPM, p.powertrain.redlineRPM, p.powertrain.gearCount = 1030, 7300, 7
     p.powertrain.shiftDelay, p.powertrain.serialNumber = 6, 16

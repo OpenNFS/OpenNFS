@@ -16,6 +16,34 @@ namespace OpenNFS::NFS3 {
                     (v.x * m[3] + v.y * m[4]) + v.z * m[5],
                     (v.x * m[6] + v.y * m[7]) + v.z * m[8]};
         }
+        // 0x004a97cb: automatic pedal direction and near-stop neutral selection.
+        void UpdateDrivingDirection(VehicleParameters const &p, VehicleState &s, DriverInput &input, int tick) {
+            constexpr int kDirectionAssistStartTick = 572;
+            constexpr float kDirectionChangeSpeed = .5f;
+            if (!p.automatic || tick < kDirectionAssistStartTick) { s.reversePedals = false; return; }
+            auto &g = s.powertrain;
+            if (g.gear != 0) s.reversePedals = false;
+            if (g.requestedGear != g.gear) { s.reversePedals = false; return; }
+            auto &v = s.motion.localVelocity;
+            bool const slow = std::sqrt((v.x * v.x + v.y * v.y) + v.z * v.z) < kDirectionChangeSpeed;
+            if (slow && input.brake > 128 && s.inputs.throttle == 0 &&
+                (g.gear == 2 || g.gear == 1) && !s.reversePedals) {
+                g.requestedGear = 0;
+                s.reversePedals = true;
+            } else if ((slow && ((input.throttle > 128 && g.gear == 0) || (input.throttle != 0 && g.gear == 1)) &&
+                        s.inputs.throttle == 0 && ((g.gear == 0 && s.reversePedals) || (g.gear == 1 && !s.reversePedals))) ||
+                       (input.throttle != 0 && g.gear == 1 && s.inputs.throttle == 0)) {
+                g.requestedGear = 2;
+                s.reversePedals = false;
+            } else if (slow && s.inputs.throttle == 0 && !s.reversePedals && input.throttle < 8 &&
+                       (g.gear == 0 || g.gear == 2) && g.rpm < p.powertrain.minimumRPM + 50) {
+                g.requestedGear = 1;
+                s.reversePedals = false;
+                s.inputs.brake = 255;
+                v = {};
+            }
+            if (s.reversePedals && g.gear == 0) std::swap(input.throttle, input.brake);
+        }
         void IntegrateVelocity(Vector3 &velocity, Vector3 const &acceleration) {
             velocity.x = acceleration.x * kTickSeconds + velocity.x;
             velocity.y = acceleration.y * kTickSeconds + velocity.y;
@@ -23,7 +51,7 @@ namespace OpenNFS::NFS3 {
         }
     }
 
-    void StepManualHandling(VehicleParameters const &p, PowertrainDerived const &d,
+    void StepHandling(VehicleParameters const &p, PowertrainDerived const &d,
                             VehicleState &s, VehicleEnvironment const &e, DriverInput const &input,
                             std::array<WheelForces, 4> *wheelOutput) {
         if (e.defaultSurface >= kSurfaceGrip.size() || p.lateralGripMultiplier <= 0) {
@@ -52,14 +80,10 @@ namespace OpenNFS::NFS3 {
                 w.longitudinalDemand = velocityDemand.z;
             }
         }
-        StepInputs(s.inputs, p.inputs, input.throttle, input.brake, input.steering);
-        if (s.powertrain.shiftTicks > 0) --s.powertrain.shiftTicks;
-        if (s.powertrain.requestedGear != s.powertrain.gear) {
-            s.powertrain.shiftedDown = s.powertrain.requestedGear < s.powertrain.gear && s.powertrain.requestedGear > 1;
-            s.powertrain.previousGear = s.powertrain.gear;
-            s.powertrain.gear = s.powertrain.requestedGear;
-            s.powertrain.shiftTicks = p.powertrain.shiftDelay;
-        }
+        auto pedals = input;
+        UpdateDrivingDirection(p, s, pedals, e.tick);
+        StepInputs(s.inputs, p.inputs, pedals.throttle, pedals.brake, pedals.steering);
+        ApplyGearRequest(p.powertrain, d, s.powertrain, motion.localVelocity.z, p.automatic, e.tick);
         float const steer = SteeringTurns(s.inputs.steering, motion.localVelocity.z, s.slipRatio,
                                           p.minimumSteeringAcceleration, s.powertrain.handbrake, e.airborne);
         MotionEnvironment me{s.inputs.normalizedThrottle, s.inputs.normalizedBrake, s.slipRatio,
@@ -68,7 +92,7 @@ namespace OpenNFS::NFS3 {
         DampNearStop(motion, me);
         PowertrainEnvironment const pe{motion.localVelocity.z, s.signedPlanarSpeed, s.slipRatio,
                                        s.inputs.normalizedThrottle, s.inputs.throttle, s.inputs.brake, e.airborne, e.weather};
-        float const traction = StepPowertrain(p.powertrain, d, s.powertrain, pe);
+        float const traction = StepPowertrain(p.powertrain, d, s.powertrain, pe, p.automatic);
         float const frontTraction = traction * p.frontDriveRatio;
         if (e.airborne || e.handlingDisabled || e.roadNormalY < 0.5f) {
             s.tires.frontSkid = s.tires.rearSkid = 0;

@@ -65,6 +65,11 @@ namespace OpenNFS::NFS4 {
     };
 
     struct SimulationCallbacks {
+        // Race statistics: priority 25 in the 64 Hz queue, before integration.
+        std::function<void(RoadScene const &, SimulationContext const &)> statistics;
+        // Ranking follows the completed tick. The supplied context still names
+        // the tick just completed; the race observes tick+1 like the original.
+        std::function<void(SimulationContext const &)> finishTick;
         // One shared race snapshot after all road/lap updates, before any
         // driver runs. The race may refresh its own caches and ranking here;
         // vehicle registration and physical state must remain unchanged.

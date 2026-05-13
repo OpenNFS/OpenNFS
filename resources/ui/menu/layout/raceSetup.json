@@ -114,7 +114,7 @@
       "id": "sirenRed",
       "position": {
         "x": 5,
-        "y": -756
+        "y": -816
       },
       "anchor": {
         "x": 0,
@@ -131,7 +131,7 @@
       "id": "sirenBlue",
       "position": {
         "x": 135,
-        "y": -756
+        "y": -816
       },
       "anchor": {
         "x": 0,
@@ -148,7 +148,7 @@
       "id": "race",
       "position": {
         "x": 60,
-        "y": -735
+        "y": -795
       },
       "anchor": {
         "x": 0,
@@ -164,7 +164,7 @@
       "id": "modeHint",
       "position": {
         "x": 60,
-        "y": -771
+        "y": -831
       },
       "anchor": {
         "x": 0,
@@ -177,8 +177,8 @@
       "type": "textfield",
       "id": "carName",
       "position": {
-        "x": 60,
-        "y": -833
+        "x": 650,
+        "y": -800
       },
       "anchor": {
         "x": 0,
@@ -191,8 +191,8 @@
       "type": "textfield",
       "id": "trackName",
       "position": {
-        "x": 60,
-        "y": -863
+        "x": 650,
+        "y": -830
       },
       "anchor": {
         "x": 0,
@@ -245,6 +245,22 @@
       "position": {
         "x": 48,
         "y": -662
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "transmission",
+      "text": "Transmission: Manual",
+      "onClick": "onTransmission",
+      "tabOrder": 7,
+      "position": {
+        "x": 48,
+        "y": -722
       },
       "anchor": {
         "x": 0,

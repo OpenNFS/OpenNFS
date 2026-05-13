@@ -1,4 +1,4 @@
-"""Differential tests for the original manual powertrain and digital input path."""
+"""Differential tests for the original manual/automatic powertrain and digital input path."""
 import argparse
 import ctypes as c
 import json
@@ -58,6 +58,10 @@ def main():
     cpp.prepare.restype = None
     cpp.powertrain.argtypes = [c.POINTER(Parameters), c.POINTER(Derived), c.POINTER(State), c.POINTER(Environment)]
     cpp.powertrain.restype = c.c_float
+    cpp.powertrainAutomatic.argtypes = cpp.powertrain.argtypes
+    cpp.powertrainAutomatic.restype = c.c_float
+    cpp.gearRequest.argtypes = [c.POINTER(Parameters), c.POINTER(Derived), c.POINTER(State), c.c_float, c.c_bool, c.c_int]
+    cpp.gearRequest.restype = None
     cpp.inputs.argtypes = [c.POINTER(InputState), c.POINTER(InputParameters), c.c_int, c.c_int, c.c_int]
     cpp.inputs.restype = None
     cpp.automatic.argtypes = [c.POINTER(Parameters), c.POINTER(Derived), c.POINTER(State), c.c_float, c.c_float, c.c_float]
@@ -98,7 +102,13 @@ def main():
         check("effectiveRatio", original.get(CAR + 0x56C + gear * 4), derived.effectiveRatio[gear], gear)
     check("dragCoefficient", original.get(CAR + 0x58C), derived.dragCoefficient, 0)
 
-    for case in range(10000):
+    # Suppress only local-player sound by choosing an original non-local car.
+    original.put(0x6FD3B0, "i", 2)
+    original.put(0x6FD4F4, "i", 1)
+    original.put(CAR + 0x1F0, "i", 0)
+    for case in range(20000):
+        automatic = case >= 10000
+        original.put(0x6FD548, "i", int(automatic))
         gear = rng.randrange(p.gearCount)
         state = State(rng.randrange(0, 11000), gear, gear, gear, rng.choice([0, 0, 0, 1, 5]),
                       rng.randrange(2), rng.randrange(2), False, rng.randrange(385))
@@ -116,9 +126,10 @@ def main():
         description = dict(state={n: getattr(state, n) for n, _ in State._fields_},
                            environment={n: getattr(environment, n) for n, _ in Environment._fields_})
         expected = original.call(0x4AAED1)
-        actual = cpp.powertrain(p, derived, state, environment)
+        actual = (cpp.powertrainAutomatic if automatic else cpp.powertrain)(p, derived, state, environment)
         check("acceleration", expected, actual, description)
         for name, offset, fmt in [("rpm", 0x590, "i"), ("gear", 0x50B, "B"), ("previousGear", 0x50A, "B"),
+                                  ("shiftedDown", 0x50C, "B"), ("shiftTicks", 0x510, "h"),
                                   ("handbrake", 0x50D, "B"), ("wheelspin", 0x594, "i"), ("handbrakeTicks", 0x514, "i")]:
             check(name, original.get(CAR + offset, fmt), getattr(state, name), description)
 
@@ -144,6 +155,27 @@ def main():
                                   ("shiftedDown", 0x50C, "B"), ("shiftTicks", 0x510, "h")]:
             check("automatic_" + name, original.get(CAR + offset, fmt), getattr(state, name),
                   dict(gear=gear, speed=speed, slip=slip, throttle=throttle))
+    # Exercise complete input routine, comparing its extracted gear-request stage.
+    original.put(0x7D3680, "i", 1)
+    for offset in [0x200, 0x2E4]: original.put(CAR + offset, "i", 0)
+    for case in range(4000):
+        automatic = bool(case % 2)
+        tick = rng.choice([512, 571, 572, 1000])
+        state = State(5000, rng.randrange(p.gearCount), rng.randrange(p.gearCount),
+                      rng.randrange(p.gearCount), rng.randrange(8), bool(rng.randrange(2)))
+        speed = f32(rng.uniform(-30, 130))
+        original.put(0x6FD548, "i", int(automatic))
+        original.put(0x7D3684, "i", tick)
+        original.put(CAR + 0x50A, "BBB", state.previousGear, state.gear, state.shiftedDown)
+        original.put(CAR + 0x506, "B", state.requestedGear)
+        original.put(CAR + 0x510, "h", state.shiftTicks)
+        original.put(CAR + 0x4F4, "f", speed)
+        original.call(0x4A9BC4, floating=False)
+        cpp.gearRequest(p, derived, state, speed, automatic, tick)
+        for name, offset, fmt in [("gear", 0x50B, "B"), ("previousGear", 0x50A, "B"),
+                                  ("requestedGear", 0x506, "B"), ("shiftedDown", 0x50C, "B"), ("shiftTicks", 0x510, "h")]:
+            check("request_" + name, original.get(CAR + offset, fmt), getattr(state, name), case)
+    original.put(0x6FD548, "i", 0)
     original.put(0x6FD3B0, "i", 0)
 
     # Manual gear unchanged, race running, no assists: execute the entire original

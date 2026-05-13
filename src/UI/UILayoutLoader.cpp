@@ -339,6 +339,8 @@ namespace OpenNFS {
                         dropdown->textScale = elemJson.value("textScale", 1.0f);
                         dropdown->maxVisibleRows = elemJson.value("maxVisibleRows", 8);
                         dropdown->popupColour = ParseColour(elemJson.value("popupColour", "#000080"));
+                        dropdown->popupHighlightColour = ParseColour(elemJson.value("popupHighlightColour", "#00000000"));
+                        dropdown->popupBorderColour = ParseColour(elemJson.value("popupBorderColour", "#00000000"));
                         if (dropdown->entryWidth <= 0 || dropdown->entryHeight <= 0)
                             throw std::runtime_error("Invalid dropdown row dimensions");
                     }

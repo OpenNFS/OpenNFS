@@ -1,3 +1,8 @@
 add_executable(VehicleRenderPoseTests VehicleRenderPoseTests.cpp)
 target_link_libraries(VehicleRenderPoseTests PRIVATE LinearMath)
 add_test(NAME VehicleRenderPoseTests COMMAND VehicleRenderPoseTests)
+add_executable(HudLayoutTests HudLayoutTests.cpp ../../src/UI/HudLayout.cpp)
+add_test(NAME HudLayoutTests COMMAND HudLayoutTests)
+add_library(HudGaugeBridge SHARED HudGaugeBridge.cpp)
+add_executable(HudGaugeTests HudGaugeTests.cpp)
+add_test(NAME HudGaugeTests COMMAND HudGaugeTests)

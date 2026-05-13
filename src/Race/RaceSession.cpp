@@ -236,7 +236,8 @@ namespace OpenNFS {
         }
 
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_hermiteCamera, m_orbitalManager.GetActiveGlobalLight(),
-                                           m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem);
+                                           m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
+                                           m_racerManager.PlayerStanding());
 
         // Draw the Game UI
         m_uiManager.Update(m_inputManager);

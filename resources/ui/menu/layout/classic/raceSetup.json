@@ -152,6 +152,18 @@
         "x": 4,
         "y": 188
       }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "transmission",
+      "text": "Transmission: Manual",
+      "onClick": "onTransmission",
+      "tabOrder": 7,
+      "position": {
+        "x": 4,
+        "y": 143
+      }
     }
   ]
 }

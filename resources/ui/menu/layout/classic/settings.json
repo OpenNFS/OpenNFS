@@ -31,7 +31,7 @@
       "onClick": "onBack",
       "position": {
         "x": 35,
-        "y": 104
+        "y": 44
       },
       "tabOrder": 1
     },
@@ -119,7 +119,7 @@
       "type": "textfield",
       "style": "small",
       "id": "note",
-      "text": "Race display and camera options are available in-game.",
+      "text": "F1     Show / hide race debug controls",
       "position": {
         "x": 232,
         "y": 80
@@ -171,6 +171,30 @@
       "position": {
         "x": 232,
         "y": 112
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "raceHud",
+      "text": "Race HUD: On",
+      "onClick": "onRaceHud",
+      "tabOrder": 7,
+      "position": {
+        "x": 4,
+        "y": 141
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "hudUnits",
+      "text": "Speed: km/h",
+      "onClick": "onHudUnits",
+      "tabOrder": 8,
+      "position": {
+        "x": 4,
+        "y": 96
       }
     }
   ]

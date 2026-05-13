@@ -10,7 +10,7 @@
       "resource": "none",
       "font": "Modern",
       "colour": "#E9E9E6",
-      "hoverColour": "#D8EA53",
+      "hoverColour": "#CDD2D8",
       "layer": 10,
       "width": 310,
       "height": 48,
@@ -24,7 +24,7 @@
       "resource": "none",
       "font": "Modern",
       "colour": "#16181B",
-      "hoverColour": "#505720",
+      "hoverColour": "#30343B",
       "backgroundColour": "#EEEFEA",
       "layer": 10,
       "width": 240,
@@ -61,7 +61,7 @@
       "entryResource": "none",
       "font": "Modern",
       "colour": "#E9E9E6",
-      "hoverColour": "#FFFF00",
+      "hoverColour": "#FFFFFF",
       "layer": 10,
       "width": 310,
       "height": 48,
@@ -73,7 +73,9 @@
       "entryWidth": 340,
       "entryHeight": 48,
       "maxVisibleRows": 8,
-      "popupColour": "#000080"
+      "popupColour": "#202329",
+      "popupHighlightColour": "#343A43",
+      "popupBorderColour": "#626B78"
     }
   },
   "elements": [
@@ -170,7 +172,7 @@
       },
       "width": 48,
       "height": 2,
-      "colour": "#D8EA53",
+      "colour": "#CDD2D8",
       "layer": 10
     },
     {

@@ -5,6 +5,7 @@
 #include "../Race/Agents/RacerAgent.h"
 #include "../Scene/Track.h"
 #include "NFS4/AIRaceSimulation.h"
+#include "NFS4/RaceRules.h"
 
 #include <unordered_set>
 #include <vector>
@@ -16,6 +17,9 @@ namespace OpenNFS {
                               std::shared_ptr<Track> const &track);
         void Simulate() const;
         [[nodiscard]] std::vector<uint32_t> GetRacerResidentTrackblocks() const;
+        [[nodiscard]] std::optional<RaceStanding> PlayerStanding() const {
+            return m_nfs4Rules ? std::optional{m_nfs4Rules->Standing(0)} : std::nullopt;
+        }
 
         std::vector<std::shared_ptr<CarAgent>> racers;
 
@@ -27,5 +31,6 @@ namespace OpenNFS {
         std::shared_ptr<Track> m_currentTrack;
         std::vector<RacerData> m_racerData;
         std::unique_ptr<NFS4::AIRaceSimulation> m_nfs4Race;
+        std::unique_ptr<NFS4::RaceRules> m_nfs4Rules;
     };
 } // namespace OpenNFS

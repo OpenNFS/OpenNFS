@@ -22,6 +22,7 @@ namespace OpenNFS::NFS3 {
         auto &p = result.powertrain;
         copy(data.torqueCurve, p.torque);
         bool const automatic = transmission == Transmission::Automatic;
+        result.automatic = automatic;
         copy(automatic ? data.velocityToRpmRatioAutomatic : data.velocityToRpmRatioManual, p.velocityToRPM);
         copy(automatic ? data.gearEfficiencyAutomatic : data.gearEfficiencyManual, p.efficiency);
         copy(data.shiftBlipInRpm, p.shiftBlip);

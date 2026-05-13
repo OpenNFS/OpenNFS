@@ -40,6 +40,9 @@ namespace OpenNFS {
                 m_pendingPage = "settings";
             }},
             {"onSettings", [this] { m_pendingPage = "settings"; }},
+            {"onTransmission", [this] { Config::get().automaticTransmission = m_uiManager->GetSelection("transmission") == 1; }},
+            {"onRaceHud", [this] { Config::get().raceHud = m_uiManager->GetSelection("raceHud") == 0; }},
+            {"onHudUnits", [this] { Config::get().metricHud = m_uiManager->GetSelection("hudUnits") == 0; }},
             {"onMusicSong", [this] { m_musicSelection = m_uiManager->GetSelection("musicSong"); RefreshSummary(); }},
             {"onMusicEligible", [this] {
                 if (m_context.menuMusic) m_context.menuMusic->SetEligible(m_musicSelection, m_uiManager->GetSelection("musicEligible") == 0);
@@ -73,6 +76,9 @@ namespace OpenNFS {
     }
 
     void MainMenuState::RefreshSummary() {
+        m_uiManager->SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, Config::get().automaticTransmission ? 1 : 0);
+        m_uiManager->SetOptions("raceHud", {"Race HUD: On", "Race HUD: Off"}, Config::get().raceHud ? 0 : 1);
+        m_uiManager->SetOptions("hudUnits", {"Speed: km/h", "Speed: mph"}, Config::get().metricHud ? 0 : 1);
         if (m_context.menuMusic) {
             auto const &songs = m_context.menuMusic->Songs();
             std::vector<std::string> titles;
@@ -85,6 +91,9 @@ namespace OpenNFS {
             m_uiManager->SetEnabled("musicSong", !songs.empty());
         }
         auto const &selection = m_context.loadedAssets;
+        m_uiManager->SetEnabled("transmission",
+            (Config::get().nfs3Physics && selection.carTag == NFSVersion::NFS_3) ||
+            (Config::get().hsPhysics && selection.carTag == NFSVersion::NFS_4));
         if (m_uiManager->GetElementWithID("opponentCars")) {
             if (m_opponentCatalogVersion != selection.carTag) {
                 m_opponentCatalog = LoadOpponentCatalog(selection.carTag);

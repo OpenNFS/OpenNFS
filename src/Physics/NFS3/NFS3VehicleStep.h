@@ -19,6 +19,7 @@ namespace OpenNFS::NFS3 {
         float loadTransferFactor{};
         float turningCircleRadius{};
         bool abs{};
+        bool automatic{};
     };
 
     struct VehicleState {
@@ -34,6 +35,7 @@ namespace OpenNFS::NFS3 {
         float signedPlanarSpeed{};
         float loadTransfer{};
         float roadSurfaceGrip{};
+        bool reversePedals{};
     };
 
     struct VehicleEnvironment {
@@ -57,10 +59,10 @@ namespace OpenNFS::NFS3 {
         int steering{};
     };
 
-    // Recovery of 0x004ad7a3's active-race, untuned manual path. Updates
+    // Recovery of 0x004ad7a3's active-race, untuned handling path. Updates
     // velocities, not position/orientation or collision contacts. Those are
     // separate original simulation stages and must not be substituted silently.
-    void StepManualHandling(VehicleParameters const &parameters, PowertrainDerived const &derived,
+    void StepHandling(VehicleParameters const &parameters, PowertrainDerived const &derived,
                             VehicleState &state, VehicleEnvironment const &environment, DriverInput const &input,
                             std::array<WheelForces, 4> *wheelOutput = nullptr);
 }

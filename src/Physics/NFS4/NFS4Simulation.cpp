@@ -370,6 +370,7 @@ namespace OpenNFS::NFS4 {
             }
         }
         // The 64 Hz queue follows the entire 32 Hz queue, including collisions.
+        if (callbacks.statistics) callbacks.statistics(scene.road, context);
         for (auto *vehicle : vehicles) {
             auto &state = vehicle->state;
             if (!state.collisionStep.active) continue;
@@ -380,5 +381,6 @@ namespace OpenNFS::NFS4 {
                 body.normalInBody = RoadNormalInBody(body.basis, RoadNormal(state.preparedRoad));
             }
         }
+        if (callbacks.finishTick) callbacks.finishTick(context);
     }
 }

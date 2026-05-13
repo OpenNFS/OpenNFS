@@ -104,8 +104,26 @@ namespace OpenNFS::NFS3 {
         return false;
     }
 
+    void ApplyGearRequest(PowertrainParameters const &p, PowertrainDerived const &d, PowertrainState &s,
+                          float forwardVelocity, bool automatic, int raceTick) {
+        if (s.shiftTicks > 0) --s.shiftTicks;
+        constexpr int kAutomaticLaunchEndTick = 572; // Original race starts at tick 512.
+        if (automatic && raceTick < kAutomaticLaunchEndTick) s.requestedGear = kFirst;
+        if (s.requestedGear == s.gear) return;
+        int selected = s.requestedGear;
+        if (automatic && selected >= kFirst) {
+            if (selected != kFirst || s.gear >= kFirst) return;
+            for (int gear = kFirst; gear < p.gearCount; ++gear)
+                if (p.redlineRPM * d.rpmToVelocity[gear] < forwardVelocity) selected = gear;
+        }
+        s.shiftedDown = !automatic && selected < s.gear && selected > kNeutral;
+        s.previousGear = s.gear;
+        s.gear = selected;
+        s.shiftTicks = p.shiftDelay;
+    }
+
     float StepPowertrain(PowertrainParameters const &p, PowertrainDerived const &d, PowertrainState &s,
-                         PowertrainEnvironment const &e) {
+                         PowertrainEnvironment const &e, bool automatic) {
         if (s.gear < 0 || s.gear >= p.gearCount || s.requestedGear < 0 || s.requestedGear >= p.gearCount) {
             throw std::invalid_argument("NFS3 gear outside configured transmission");
         }
@@ -142,7 +160,9 @@ namespace OpenNFS::NFS3 {
             }
             s.wheelspin = false;
         } else {
-            if (e.forwardVelocity < p.redlineRPM * d.rpmToVelocity[kFirst] && s.gear > 4) {
+            if (automatic) {
+                (void)SelectAutomaticGear(p, d, s, e.signedPlanarSpeed, e.slipRatio, e.throttle);
+            } else if (e.forwardVelocity < p.redlineRPM * d.rpmToVelocity[kFirst] && s.gear > 4) {
                 s.gear = 4;
                 s.previousGear = 3;
             }

@@ -56,6 +56,7 @@ namespace OpenNFS {
     }
 
     void UIDropdown::MoveHighlight(int direction) {
+        m_scrollDirection = 0;
         if (entries.empty()) return;
         highlighted = std::clamp(highlighted + direction, 0, static_cast<int>(entries.size()) - 1);
         int const rows = std::max(1, visibleRows);
@@ -78,8 +79,26 @@ namespace OpenNFS {
         hovered = Contains(cursor);
         if (isOpened) {
             int const entry = EntryAt(cursor);
+            // Dwell at an edge to reveal long lists without requiring a wheel.
+            // Row-sized steps keep labels readable and never commit a choice.
+            int direction = 0;
+            if (entry >= 0 && !click && visibleRows < static_cast<int>(entries.size())) {
+                if (entry == firstVisible && firstVisible > 0) direction = -1;
+                else if (entry == firstVisible + visibleRows - 1 && firstVisible + visibleRows < static_cast<int>(entries.size())) direction = 1;
+            }
+            auto const now = std::chrono::steady_clock::now();
+            constexpr auto edgeDelay = std::chrono::milliseconds(350);
+            constexpr auto scrollInterval = std::chrono::milliseconds(120);
+            if (direction != m_scrollDirection) {
+                m_scrollDirection = direction;
+                m_nextScroll = now + edgeDelay;
+            } else if (direction && now >= m_nextScroll) {
+                firstVisible += direction;
+                highlighted = EntryAt(cursor);
+                m_nextScroll = now + scrollInterval;
+            }
             if (entry >= 0) {
-                if (moved || click) highlighted = entry;
+                if (moved || click) highlighted = EntryAt(cursor);
                 if (click) Commit();
             } else if (click) isOpened = false;
         } else if (hovered && click) Open();

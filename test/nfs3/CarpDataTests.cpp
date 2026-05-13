@@ -30,7 +30,7 @@ int main() {
         auto const physics = LibOpenNFS::Shared::ToPhysicsData(carp);
         auto const manual = OpenNFS::NFS3::ParametersFromCarp(physics, OpenNFS::NFS3::Transmission::Manual, 0.0005f);
         auto const automatic = OpenNFS::NFS3::ParametersFromCarp(physics, OpenNFS::NFS3::Transmission::Automatic, 0.0005f);
-        if (manual.powertrain.torque[40] != 140 || manual.powertrain.velocityToRPM[2] != 244 ||
+        if (manual.automatic || !automatic.automatic || manual.powertrain.torque[40] != 140 || manual.powertrain.velocityToRPM[2] != 244 ||
             automatic.powertrain.velocityToRPM[2] != 245 || automatic.powertrain.efficiency[2] != 0.9f ||
             manual.powertrain.maximumVelocity != 93 || manual.inputs.brakeDecrease[7] != 32) {
             throw std::runtime_error("NFS3 parameter adapter changed original data");

@@ -26,13 +26,13 @@ class VehicleParameters(c.Structure):
     _fields_ = [("powertrain", Parameters), ("inputs", InputParameters)] + [
         (name, c.c_float) for name in ("inverseYawInertia", "frontDriveRatio", "maximumBrakingDeceleration",
         "frontBrakeBias", "frontGripBias", "lateralGripMultiplier", "minimumSteeringAcceleration",
-        "downforceMultiplier", "loadTransferFactor", "turningCircleRadius")] + [("abs", c.c_bool)]
+        "downforceMultiplier", "loadTransferFactor", "turningCircleRadius")] + [("abs", c.c_bool), ("automatic", c.c_bool)]
 
 
 class VehicleState(c.Structure):
     _fields_ = [("motion", Motion), ("inputs", InputState), ("powertrain", State), ("tires", TireState),
                 ("roadGrip", RoadGrip), ("localAcceleration", Vector), ("acceleration", Vector), ("angularAcceleration", Vector)] + [
-        (name, c.c_float) for name in ("slipRatio", "signedPlanarSpeed", "loadTransfer", "roadSurfaceGrip")]
+        (name, c.c_float) for name in ("slipRatio", "signedPlanarSpeed", "loadTransfer", "roadSurfaceGrip")] + [("reversePedals", c.c_bool)]
 
 
 class Environment(c.Structure):
@@ -51,6 +51,7 @@ def main():
     parser.add_argument("bridge", type=Path)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--cases", type=int, default=5000)
+    parser.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
     original = Oracle(args.executable)
     cpp = c.CDLL(str(args.bridge.resolve()))
@@ -75,6 +76,8 @@ def main():
                 failures.append(dict(field=name, expected=expected, actual=actual, case=case))
 
     p = VehicleParameters()
+    p.automatic = args.automatic
+    original.put(0x6FD548, "i", int(args.automatic))
     p.powertrain.mass, p.powertrain.maximumVelocity, p.powertrain.gasOffFactor = 1625, 93.055557, 0.35
     p.powertrain.minimumRPM, p.powertrain.redlineRPM, p.powertrain.gearCount = 1030, 7300, 7
     p.powertrain.shiftDelay, p.powertrain.serialNumber = 6, 16

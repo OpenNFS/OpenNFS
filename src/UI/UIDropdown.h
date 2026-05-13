@@ -2,6 +2,7 @@
 
 #include <vector>
 #include <string>
+#include <chrono>
 
 #include "UIElement.h"
 #include "UIResource.h"
@@ -28,6 +29,8 @@ namespace OpenNFS {
 
         glm::vec2 size;
         glm::vec4 popupColour{0.0f, 0.0f, 0.5f, 1.0f};
+        glm::vec4 popupHighlightColour{0.0f};
+        glm::vec4 popupBorderColour{0.0f};
         glm::vec2 popupLocation{}; // bottom-left of the visible list
         float entryWidth{}, entryHeight{}, textScale{1};
         int maxVisibleRows{8}, visibleRows{}, firstVisible{}, highlighted{-1};
@@ -46,5 +49,8 @@ namespace OpenNFS {
         std::vector<std::string> entries;
         int selectedEntry = -1;
         bool isVisible = true;
+      private:
+        int m_scrollDirection{};
+        std::chrono::steady_clock::time_point m_nextScroll{};
     };
 } // namespace OpenNFS

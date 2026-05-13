@@ -21,6 +21,7 @@ namespace OpenNFS {
         this->_InitialisePlayerVehicle(playerAgent, physicsManager);
         this->_SpawnRacers(physicsManager);
         if (playerAgent->vehicle->GetNFS4Simulation()) {
+            m_nfs4Rules = std::make_unique<NFS4::RaceRules>(2);
             auto const &collision = *track->nfs4Collision;
             auto const roads = NFS4::RoadsFromTrack(collision);
             // Reproducible startup state from the original image's separate AI
@@ -36,13 +37,21 @@ namespace OpenNFS {
                 if (!simulation) throw std::logic_error("NFS4 race contains an incompatible vehicle");
                 bool const player = racers[index] == playerAgent;
                 simulation->parameters.road.playerVehicle = player;
+                m_nfs4Rules->Register(*simulation);
                 NFS4::AIRaceDecisionParameters policy;
                 policy.lane.track = trackIndex;
                 policy.fieldSize = policy.racerCount = int(racers.size());
                 m_nfs4Race->Register(*simulation,player ? std::nullopt :
                     std::optional{NFS4::AIControllerFromCarp(car.assetData.physicsData)},policy);
             }
-            physicsManager.SetNFS4RaceCallbacks(m_nfs4Race->Callbacks());
+            auto callbacks = m_nfs4Race->Callbacks();
+            callbacks.statistics = [this](auto const &road, auto const &context) { m_nfs4Rules->RecordStatistics(road, context); };
+            callbacks.finishTick = [this](auto const &context) {
+                m_nfs4Rules->FinishTick(context);
+                for (unsigned i = 0; i < racers.size(); ++i)
+                    m_nfs4Race->Driver(i).decision.position = m_nfs4Rules->Standing(i).position;
+            };
+            physicsManager.SetNFS4RaceCallbacks(std::move(callbacks));
         }
     }
 

@@ -204,7 +204,7 @@ namespace OpenNFS {
                 }
                 UpdateNFS4SceneryModels();
             }
-            car->SetNFS4Roads(m_nfs4Roads);
+            car->SetNFS4Roads(m_nfs4Roads, m_activeVehicles.empty() && Config::get().automaticTransmission);
             auto &collision = car->GetNFS4Simulation()->state.collision;
             collision.id = static_cast<std::uint32_t>(m_activeVehicles.size() + 1);
             collision.playerIndex = static_cast<std::uint32_t>(m_activeVehicles.size());
@@ -212,7 +212,7 @@ namespace OpenNFS {
         if (car->physicsModel == PhysicsModel::NFS3_PC) {
             if (!m_track->nfs3Collision) throw std::invalid_argument("NFS3 physics requires an NFS3 PC track");
             if (!m_nfs3Roads) m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->nfs3Collision));
-            car->SetNFS3Roads(m_nfs3Roads);
+            car->SetNFS3Roads(m_nfs3Roads, m_activeVehicles.empty() && Config::get().automaticTransmission);
         }
         car->SetRaycaster(std::make_unique<btDefaultVehicleRaycaster>(m_pDynamicsWorld.get()));
         // Bullet model gets the vanilla raycaster. Custom models require our overridden implementation for raycast access outside simulation steps

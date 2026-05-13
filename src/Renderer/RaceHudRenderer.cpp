@@ -1,0 +1,145 @@
+#include "RaceHudRenderer.h"
+#include "../Config.h"
+#include "../UI/HudGauges.h"
+#include <Shared/FSH/FshArchive.h>
+#include <algorithm>
+#include <cmath>
+
+namespace OpenNFS {
+    namespace {
+        GLuint Upload(int width, int height, std::vector<uint8_t> const &pixels) {
+            GLuint texture{};
+            GLint previous{};
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+            glGenTextures(1, &texture);
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glBindTexture(GL_TEXTURE_2D, previous);
+            return texture;
+        }
+    }
+
+    RaceHudRenderer::~RaceHudRenderer() { Clear(); }
+
+    void RaceHudRenderer::Clear() {
+        glDeleteTextures(1, &m_atlas);
+        glDeleteTextures(1, &m_tachometer);
+        glDeleteTextures(1, &m_fontTexture);
+        m_atlas = m_tachometer = m_fontTexture = 0;
+        m_loaded = false;
+    }
+
+    void RaceHudRenderer::Load(NFSVersion version, int redlineRpm) {
+        Clear();
+        m_attempted = true;
+        m_version = version;
+        bool const highStakes = version == NFSVersion::NFS_4;
+        m_face = HudGauges::TachometerFace(redlineRpm);
+        auto const directory = std::filesystem::path(RESOURCE_PATH) / (highStakes ? "NFS_4/data/gameart" : "NFS_3/gamedata/dashhud");
+        m_layout = HudLayout::Load(directory / (highStakes ? "hud0.pos" : "edef.pos"), highStakes ?
+            HudRectangleEncoding::PositionAndSize : HudRectangleEncoding::Corners);
+        LibOpenNFS::Shared::FshArchive archive;
+        if (!archive.Load((directory / (highStakes ? "hud98.qfs" : "hud98.fsh")).string())) throw std::runtime_error(archive.LastError());
+        auto const *atlas = archive.GetTexture("4444");
+        auto const *tachometer = archive.GetTexture(std::to_string(m_face) + "H");
+        if (!atlas || !tachometer) throw std::runtime_error("Missing original gauge texture");
+        m_font = UIBitmapFont::Load((directory / (highStakes ? "640s.ffn" : "cp16bi.ffn")).string());
+        std::vector<uint8_t> fontPixels(m_font.coverage.size() * 4, 255);
+        for (size_t i = 0; i < m_font.coverage.size(); ++i) fontPixels[i * 4 + 3] = m_font.coverage[i];
+        m_atlas = Upload(atlas->Width(), atlas->Height(), atlas->ToRGBA());
+        m_tachometer = Upload(tachometer->Width(), tachometer->Height(), tachometer->ToRGBA());
+        m_fontTexture = Upload(m_font.width, m_font.height, fontPixels);
+        m_loaded = true;
+        LOG(INFO) << "Loaded original " << (highStakes ? "High Stakes" : "NFS3") << " HUD instruments, tachometer face " << m_face;
+    }
+
+    void RaceHudRenderer::DrawLabel(ImDrawList &draw, std::string const &text, ImVec2 position, float scale, ImU32 colour) const {
+        float width{};
+        for (unsigned char code : text) {
+            auto const glyph = std::find_if(m_font.glyphs.begin(), m_font.glyphs.end(), [code](auto const &g) { return g.code == code; });
+            if (glyph != m_font.glyphs.end()) width += glyph->advance * scale;
+        }
+        position.x -= width * .5f;
+        for (unsigned char code : text) {
+            auto const glyph = std::find_if(m_font.glyphs.begin(), m_font.glyphs.end(), [code](auto const &g) { return g.code == code; });
+            if (glyph == m_font.glyphs.end()) continue;
+            ImVec2 const start{position.x + glyph->left * scale, position.y + glyph->top * scale};
+            draw.AddImage(m_fontTexture, start, {start.x + glyph->width * scale, start.y + glyph->height * scale},
+                          {float(glyph->x) / m_font.width, float(glyph->y) / m_font.height},
+                          {float(glyph->x + glyph->width) / m_font.width, float(glyph->y + glyph->height) / m_font.height}, colour);
+            position.x += glyph->advance * scale;
+        }
+    }
+
+    bool RaceHudRenderer::Draw(RaceTelemetry const &telemetry, NFSVersion version, bool metric,
+                               std::optional<RaceStanding> const &standing) {
+        bool const highStakes = version == NFSVersion::NFS_4;
+        if (!m_attempted || m_version != version || (m_loaded && m_face != HudGauges::TachometerFace(telemetry.redlineRpm))) {
+            try { Load(version, telemetry.redlineRpm); }
+            catch (std::exception const &error) { Clear(); LOG(WARNING) << "HUD: " << error.what(); }
+        }
+        if (!m_loaded) return false;
+        auto &draw = *ImGui::GetBackgroundDrawList();
+        auto const display = ImGui::GetIO().DisplaySize;
+        // Keep the original 640x480 gauge proportions on widescreen displays.
+        float const scale = std::min(display.x / 640.f, display.y / 480.f);
+        for (bool tachometer : {false, true}) {
+            auto const *rectangle = m_layout.Find(highStakes ? (tachometer ? "Tachometer" : "Speedometer") :
+                                                  (tachometer ? "RacerAnalogTachometer" : "RacerAnalogSpeedometer"));
+            if (!rectangle) continue;
+            ImVec2 const centre{(rectangle->x + rectangle->width * .5f) * display.x,
+                                (rectangle->y + rectangle->height * .5f) * display.y};
+            ImVec2 const start{centre.x - 32.f * scale, centre.y - 32.f * scale};
+            ImVec2 const end{centre.x + 32.f * scale, centre.y + 32.f * scale};
+            if (tachometer) {
+                draw.AddImage(m_tachometer, start, end, {0, 0}, {.5f, 1});
+            } else {
+                float const top = metric ? .25f : 0.f;
+                draw.AddImage(m_atlas, start, end, {.5f / 256.f, top + .5f / 256.f},
+                              {63.5f / 256.f, top + 63.5f / 256.f});
+            }
+            if (!tachometer || telemetry.hasPowertrain) {
+                auto const kind = tachometer ? HudGauges::GaugeKind::Tachometer : HudGauges::GaugeKind::Speedometer;
+                float const reading = tachometer ? float(std::clamp(telemetry.rpm, 0, telemetry.redlineRpm)) : telemetry.speedMetresPerSecond;
+                auto const needle = highStakes ? HudGauges::HighStakesNeedle(kind, reading, start.x, start.y, end.x, end.y) :
+                                                HudGauges::HotPursuitNeedle(kind, reading, start.x, start.y, end.x, end.y);
+                draw.AddTriangleFilled({needle[0].x, needle[0].y - 1}, {needle[1].x, needle[1].y - 1},
+                                       {needle[2].x, needle[2].y - 1}, IM_COL32(32,32,32,255));
+                draw.AddTriangleFilled({needle[0].x, needle[0].y}, {needle[1].x, needle[1].y},
+                                       {needle[2].x, needle[2].y}, IM_COL32(255,0,0,255));
+            }
+            std::string const label = tachometer ? (telemetry.hasPowertrain ?
+                (telemetry.gear < 0 ? "R" : telemetry.gear == 0 ? "N" : std::to_string(telemetry.gear)) : "--") :
+                std::to_string(std::lround(telemetry.speedMetresPerSecond * (metric ? 3.6f : 2.2369f)));
+            DrawLabel(draw, label, {centre.x, end.y + 2 * scale}, scale, IM_COL32(240,240,240,255));
+        }
+        if (standing && highStakes) {
+            auto clock = [](int ticks) {
+                auto const hundredths = std::int64_t(std::max(ticks, 0)) * 100 / 64;
+                return std::format("{}:{:02}.{:02}", hundredths / 6000, (hundredths / 100) % 60, hundredths % 100);
+            };
+            auto const *times = m_layout.Find("Times");
+            if (times) {
+                float const x = (times->x + times->width * .5f) * display.x;
+                float const y = times->y * display.y;
+                DrawLabel(draw, standing->finished ? "FINISH" : "LAP", {x, y + 3 * scale}, scale * .65f, IM_COL32(192,192,192,255));
+                DrawLabel(draw, clock(standing->finished ? standing->elapsedTicks : standing->currentLapTicks),
+                          {x, y + 17 * scale}, scale * .65f, IM_COL32(255,255,255,255));
+                DrawLabel(draw, "BEST", {x, y + 40 * scale}, scale * .65f, IM_COL32(192,192,192,255));
+                DrawLabel(draw, standing->bestLapTicks ? clock(*standing->bestLapTicks) : "--:--.--",
+                          {x, y + 54 * scale}, scale * .65f, IM_COL32(255,255,255,255));
+            }
+            if (auto const *laps = m_layout.Find("Laps"))
+                DrawLabel(draw, std::format("LAP {}/{}", standing->lap, standing->lapCount),
+                          {(laps->x + laps->width * .5f) * display.x, laps->y * display.y}, scale * .8f, IM_COL32(255,255,255,255));
+            if (auto const *position = m_layout.Find("Position"); position && standing->position > 0)
+                DrawLabel(draw, std::format("{}/{}", standing->position, standing->fieldSize),
+                          {position->x * display.x + 32 * scale, position->y * display.y}, scale, IM_COL32(255,255,255,255));
+        }
+        return true;
+    }
+}

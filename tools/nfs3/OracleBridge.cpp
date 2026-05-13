@@ -143,6 +143,14 @@ EXPORT float powertrain(PowertrainParameters const *parameters, PowertrainDerive
                         PowertrainState *state, PowertrainEnvironment const *environment) {
     return StepPowertrain(*parameters, *derived, *state, *environment);
 }
+EXPORT float powertrainAutomatic(PowertrainParameters const *parameters, PowertrainDerived const *derived,
+                                 PowertrainState *state, PowertrainEnvironment const *environment) {
+    return StepPowertrain(*parameters, *derived, *state, *environment, true);
+}
+EXPORT void gearRequest(PowertrainParameters const *parameters, PowertrainDerived const *derived,
+                        PowertrainState *state, float speed, bool automatic, int tick) {
+    ApplyGearRequest(*parameters, *derived, *state, speed, automatic, tick);
+}
 EXPORT void wheel(WheelForces *wheel, TireState *state, TireEnvironment const *environment) {
     ModelWheel(*wheel, *state, *environment);
 }
@@ -187,7 +195,7 @@ EXPORT float bodyPlane(Vector3 *position, MotionState *motion, Matrix3 const *ba
 }
 EXPORT void vehicleStep(VehicleParameters const *p, PowertrainDerived const *d, VehicleState *s,
                         VehicleEnvironment const *e, DriverInput const *i, std::array<WheelForces, 4> *w) {
-    StepManualHandling(*p, *d, *s, *e, *i, w);
+    StepHandling(*p, *d, *s, *e, *i, w);
 }
 EXPORT void motion(int stage, MotionState *s, MotionEnvironment const *e) {
     switch (stage) {
