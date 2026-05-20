@@ -82,8 +82,9 @@ namespace OpenNFS::NFS3 {
         }
         auto pedals = input;
         UpdateDrivingDirection(p, s, pedals, e.tick);
-        StepInputs(s.inputs, p.inputs, pedals.throttle, pedals.brake, pedals.steering);
-        ApplyGearRequest(p.powertrain, d, s.powertrain, motion.localVelocity.z, p.automatic, e.tick);
+        bool const raceRunning = e.tick >= 512;
+        StepInputs(s.inputs, p.inputs, pedals.throttle, pedals.brake, pedals.steering, raceRunning);
+        ApplyGearRequest(p.powertrain, d, s.powertrain, motion.localVelocity.z, p.automatic, e.tick, raceRunning);
         float const steer = SteeringTurns(s.inputs.steering, motion.localVelocity.z, s.slipRatio,
                                           p.minimumSteeringAcceleration, s.powertrain.handbrake, e.airborne);
         MotionEnvironment me{s.inputs.normalizedThrottle, s.inputs.normalizedBrake, s.slipRatio,

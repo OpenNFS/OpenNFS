@@ -51,9 +51,9 @@ namespace OpenNFS::NFS3 {
         bool digitalSteering{true};
         bool digitalBrake{true};
     };
-    // Input ramping portion of 0x004a9bc4; gear changes and race state are separate.
+    // Input ramping and pre-start brake override from 0x004a9bc4.
     void StepInputs(InputState &state, InputParameters const &parameters,
-                    std::uint8_t throttle, std::uint8_t brake, int steering);
+                    std::uint8_t throttle, std::uint8_t brake, int steering, bool raceRunning = true);
     // 0x004ae5c2: longitudinal load transfer is asymmetric under braking.
     [[nodiscard]] float DampLoadTransfer(float transfer, bool wheelspin, Weather weather);
 

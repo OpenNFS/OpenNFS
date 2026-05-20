@@ -64,6 +64,10 @@ def main():
     cpp.gearRequest.restype = None
     cpp.inputs.argtypes = [c.POINTER(InputState), c.POINTER(InputParameters), c.c_int, c.c_int, c.c_int]
     cpp.inputs.restype = None
+    cpp.inputsRaceState.argtypes = cpp.inputs.argtypes + [c.c_bool]
+    cpp.inputsRaceState.restype = None
+    cpp.gearRequestRaceState.argtypes = cpp.gearRequest.argtypes + [c.c_bool]
+    cpp.gearRequestRaceState.restype = None
     cpp.automatic.argtypes = [c.POINTER(Parameters), c.POINTER(Derived), c.POINTER(State), c.c_float, c.c_float, c.c_float]
     cpp.automatic.restype = None
     rng = random.Random(0x4AABED1)
@@ -160,7 +164,9 @@ def main():
     for offset in [0x200, 0x2E4]: original.put(CAR + offset, "i", 0)
     for case in range(4000):
         automatic = bool(case % 2)
-        tick = rng.choice([512, 571, 572, 1000])
+        tick = rng.choice([0, 320, 511, 512, 571, 572, 1000])
+        running = tick >= 512
+        original.put(0x7D3680, "i", int(running))
         state = State(5000, rng.randrange(p.gearCount), rng.randrange(p.gearCount),
                       rng.randrange(p.gearCount), rng.randrange(8), bool(rng.randrange(2)))
         speed = f32(rng.uniform(-30, 130))
@@ -171,20 +177,22 @@ def main():
         original.put(CAR + 0x510, "h", state.shiftTicks)
         original.put(CAR + 0x4F4, "f", speed)
         original.call(0x4A9BC4, floating=False)
-        cpp.gearRequest(p, derived, state, speed, automatic, tick)
+        cpp.gearRequestRaceState(p, derived, state, speed, automatic, tick, running)
         for name, offset, fmt in [("gear", 0x50B, "B"), ("previousGear", 0x50A, "B"),
                                   ("requestedGear", 0x506, "B"), ("shiftedDown", 0x50C, "B"), ("shiftTicks", 0x510, "h")]:
             check("request_" + name, original.get(CAR + offset, fmt), getattr(state, name), case)
     original.put(0x6FD548, "i", 0)
     original.put(0x6FD3B0, "i", 0)
 
-    # Manual gear unchanged, race running, no assists: execute the entire original
+    # Manual gear unchanged, before and after GO, no assists: execute the entire original
     # input routine, then compare only the extracted input-ramping state.
     original.put(0x7D3680, "i", 1)
     original.put(0x7D3684, "i", 1000)
     for offset, fmt, value in [(0x506, "B", 2), (0x50B, "B", 2), (0x200, "i", 0), (0x2E4, "i", 0)]:
         original.put(CAR + offset, fmt, value)
     for case in range(3000):
+        running = bool(case % 2)
+        original.put(0x7D3680, "i", int(running))
         inputs = InputParameters()
         inputs.brakeIncrease[:] = [64, 32, 16, 8, 4, 2, 1, 1]
         inputs.brakeDecrease[:] = [32] * 8
@@ -202,7 +210,7 @@ def main():
         original.put(CAR + 0x504, "BB", *requested[:2])
         original.put(CAR + 0x518, "ii", requested[2], state.steering)
         original.call(0x4A9BC4, floating=False)
-        cpp.inputs(state, inputs, *requested)
+        cpp.inputsRaceState(state, inputs, *requested, running)
         for name, offset, fmt in [("throttle", 0x508, "B"), ("brake", 0x509, "B"), ("steering", 0x51C, "i"),
                                   ("normalizedThrottle", 0x5F0, "f"), ("normalizedBrake", 0x5EC, "f"), ("steeringMagnitude", 0x5E8, "f")]:
             check("input_" + name, original.get(CAR + offset, fmt), getattr(state, name), case)

@@ -13,12 +13,14 @@ namespace OpenNFS::NFS3 {
         float const yawInertia = MultiplyOriginalConstant(mass, 0.0833333) * (half.z * half.z + half.x * half.x);
         return {half, mass, 1.0f / mass, std::sqrt((half.x * half.x + half.y * half.y) + half.z * half.z), 1.0f / yawInertia};
     }
-    Simulation::Simulation(VehicleParameters parameters, BodyParameters body, std::shared_ptr<std::vector<RoadRow> const> roads)
+    Simulation::Simulation(VehicleParameters parameters, BodyParameters body, std::shared_ptr<std::vector<RoadRow> const> roads,
+                           bool includeCountdown)
         : m_parameters(std::move(parameters)), m_powertrain(PreparePowertrain(m_parameters.powertrain)), m_body(body),
           m_roads(std::move(roads)) {
         if (!m_roads || m_roads->empty())
             throw std::invalid_argument("NFS3 physics requires original track collision data");
         m_parameters.inverseYawInertia = body.inverseYawInertia;
+        m_tick = includeCountdown ? 0 : 512;
     }
     void Simulation::Reset(Vector3 const &position, Matrix3 const &basis) {
         m_position = position;
@@ -193,9 +195,9 @@ namespace OpenNFS::NFS3 {
     }
     void Simulation::BeginTick(DriverInput const &input, int requestedGear, bool handbrake) {
         if ((m_tick & 1) == 0) {
-            m_environment.tick = 512 + static_cast<int>(std::min(m_tick, std::uint64_t{0x7fffffff - 512}));
+            m_environment.tick = static_cast<int>(std::min(m_tick, std::uint64_t{0x7fffffff}));
             UpdateContact();
-            RoadResponse();
+            if (RaceRunning()) RoadResponse(); // 004a2830 returns before tick 512.
             m_environment.airborne = m_airborne != 0;
             for (unsigned i = 0; i < 4; ++i)
                 m_environment.wheelSurfaces[i] =
@@ -235,8 +237,10 @@ namespace OpenNFS::NFS3 {
         if (IsHandlingTick())
             UpdateWheelContacts();
         IntegratePosition(m_position, m_state.motion.velocity);
-        IntegrateOrientation(m_basis, m_state.motion.angularVelocity, m_accumulatedTurns, m_normalizationTicks);
-        UpdateRoadAlignment();
+        if (RaceRunning()) { // 004a2e20 gates orientation, not position integration.
+            IntegrateOrientation(m_basis, m_state.motion.angularVelocity, m_accumulatedTurns, m_normalizationTicks);
+            UpdateRoadAlignment();
+        }
         ++m_tick;
     }
 } // namespace OpenNFS::NFS3

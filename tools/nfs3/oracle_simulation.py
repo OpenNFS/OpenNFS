@@ -25,12 +25,13 @@ def main():
     parser.add_argument("--ceiling", type=float, default=0, help="Tunnel height; zero disables the ceiling")
     parser.add_argument("--object-z", type=float, help="Place a solid one-metre-radius object on the centreline")
     parser.add_argument("--automatic", action="store_true")
+    parser.add_argument("--prestart", action="store_true", help="Run from tick zero through the countdown and first eight driving seconds")
     args = parser.parse_args()
     original = Oracle(args.executable)
     cpp = c.CDLL(str(args.bridge.resolve()))
     cpp.prepare.argtypes = [c.POINTER(Parameters), c.POINTER(Derived)]
     cpp.simulationCreate.argtypes = [c.POINTER(VehicleParameters), c.POINTER(Vector), c.POINTER(Vector), c.POINTER(c.c_float),
-                                     c.POINTER(c.c_int32), c.POINTER(Polygon), c.c_uint, c.c_uint, c.c_float, c.POINTER(Vector)]
+                                     c.POINTER(c.c_int32), c.POINTER(Polygon), c.c_uint, c.c_uint, c.c_float, c.POINTER(Vector), c.c_bool]
     cpp.simulationCreate.restype = c.c_void_p
     cpp.rotationIncrement.argtypes = [c.POINTER(Vector), c.POINTER(c.c_float), c.POINTER(c.c_float)]
     cpp.simulationDestroy.argtypes = [c.c_void_p]
@@ -124,7 +125,7 @@ def main():
     half, position = Vector(1,.5,2), Vector(0,args.height,0)
     basis = (c.c_float * 9)(1,0,0,0,1,0,0,0,1)
     cpp.rotationIncrement(Vector(0,0,args.roll),c.c_float(),basis)
-    simulation = cpp.simulationCreate(p,half,position,basis,centers,native,8,1,args.ceiling,obstacle)
+    simulation = cpp.simulationCreate(p,half,position,basis,centers,native,8,1,args.ceiling,obstacle,args.prestart)
     original.cpu.mem_write(CAR, bytes(0x1000))
     original.put(CAR + 0x528, "I", PERFORMANCE)
     original.put(CAR + 0x220, "I", SETTINGS)
@@ -156,9 +157,13 @@ def main():
             if len(failures)<20: failures.append(dict(field=name,expected=expected,actual=actual,tick=tick))
     state, airborne = VehicleState(), c.c_int()
     try:
-        for tick in range(512):
-            requested = Input(255 if tick<320 else 0,255 if tick>=384 else 0,0 if tick<128 else 64 if tick<256 else -64)
-            original.put(0x7D3684, "i", 512+tick)
+        for tick in range(1024 if args.prestart else 512):
+            driving_tick = tick - 512 if args.prestart else tick
+            requested = Input(255 if driving_tick<320 else 0,255 if driving_tick>=384 else 0,
+                              0 if driving_tick<128 else 64 if driving_tick<256 else -64)
+            race_tick = tick if args.prestart else 512 + tick
+            original.put(0x7D3684, "i", race_tick)
+            original.put(0x7D3680, "i", int(race_tick >= 512))
             if tick%2==0:
                 original.put(CAR + 0x504,"BBB",requested.throttle,requested.brake,2)
                 original.put(CAR + 0x518,"i",requested.steering)

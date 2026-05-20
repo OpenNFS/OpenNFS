@@ -43,6 +43,9 @@ int main() {
         Require(state.brake == 80, "brake curve indexed by current pedal");
         StepInputs(state, input, 0, 0, -128);
         Require(state.throttle == 16 && state.brake == 48 && state.steering == 0, "input release/reversal");
+        StepInputs(state, input, 255, 0, 128, false);
+        Require(state.throttle == 32 && state.brake == 255 && state.normalizedBrake == 1.f,
+                "pre-start allows throttle ramping but forces full brake");
 
         PowertrainParameters parameters{};
         parameters.mass = 1000;
@@ -146,6 +149,20 @@ int main() {
         vehicle.minimumSteeringAcceleration = 18;
         vehicle.turningCircleRadius = 11;
         vehicle.abs = true;
+        Simulation countdown(vehicle, body, roads, true);
+        countdown.Reset({0, .5f, 0}, kIdentityBasis);
+        for (int tick = 0; tick < 512; ++tick) {
+            Require(!countdown.RaceRunning(), "countdown remains before the driving boundary");
+            countdown.Tick({255, 0, 0}, 2, false);
+            Require(countdown.Position().x == 0 && countdown.Position().y == .5f && countdown.Position().z == 0,
+                    "pre-start throttle cannot launch the car");
+            Require(countdown.State().powertrain.gear == 1 && countdown.State().inputs.brake == 255,
+                    "pre-start gear request waits and brakes remain applied");
+        }
+        Require(countdown.RaceRunning() && countdown.State().powertrain.rpm > vehicle.powertrain.minimumRPM,
+                "engine revs during the countdown");
+        countdown.Tick({255, 0, 0}, 2, false);
+        Require(countdown.State().powertrain.gear == 2, "queued forward gear engages at GO");
         Simulation simulation(vehicle, body, roads);
         simulation.Reset({0, 0.5f, 0}, kIdentityBasis);
         Require(simulation.Contact().onPolygon, "real polygon query supplies flat-road contact");

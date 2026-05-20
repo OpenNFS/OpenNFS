@@ -90,7 +90,8 @@ namespace OpenNFS {
     bool Renderer::Render(float const totalTime, float const deltaTime, BaseCamera const &activeCamera, HermiteCamera const &hermiteCamera,
                           GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                           std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> const targetedEntity,
-                          SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing) {
+                          SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing,
+                          NFS3::RaceStartFrame const *startFrame) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
 
@@ -162,6 +163,7 @@ namespace OpenNFS {
             }
         }
 
+        if (startFrame) m_gfxTextRenderer.DrawCountdown(startFrame->tick, startFrame->signal, startFrame->colour);
         if (ImGui::IsKeyPressed(ImGuiKey_F1)) Config::get().debugOverlay = !Config::get().debugOverlay;
         if (Config::get().raceHud && (loadedAssets.carTag == NFSVersion::NFS_4 ||
                                       loadedAssets.carTag == NFSVersion::NFS_3) && !racers.empty())
@@ -333,7 +335,7 @@ namespace OpenNFS {
         ImGui::Checkbox("Frustum Cull", &userParams.useFrustumCull);
         ImGui::Checkbox("Bullet Debug View", &userParams.physicsDebugView);
         ImGui::Checkbox("Classic Graphics", &userParams.useClassicGraphics);
-        ImGui::Checkbox("Hermite Curve Cam", &userParams.attachCamToHermite);
+        ImGui::Checkbox("Track camera flythrough", &userParams.attachCamToHermite);
         ImGui::Checkbox("Car Cam", &userParams.attachCamToCar);
         ImGui::Text("X %f Y %f Z %f", camera.position.x, camera.position.y, camera.position.z);
         ImGui::Checkbox("Draw Herm Frustum", &userParams.drawHermiteFrustum);

@@ -819,7 +819,7 @@ namespace OpenNFS {
         m_automaticTransmission = automatic;
         vehicleState.requestedGear = automatic ? Gear::GEAR_1 : Gear::NEUTRAL;
         m_nfs3Simulation = std::make_unique<NFS3::Simulation>(
-            NFS3::ParametersFromCarp(assetData.physicsData, automatic ? NFS3::Transmission::Automatic : NFS3::Transmission::Manual, body.inverseYawInertia), body, std::move(roads));
+            NFS3::ParametersFromCarp(assetData.physicsData, automatic ? NFS3::Transmission::Automatic : NFS3::Transmission::Manual, body.inverseYawInertia), body, std::move(roads), true);
         auto const &transform = m_carChassis->getWorldTransform();
         auto const &position = transform.getOrigin();
         m_nfs3Simulation->Reset({-position.x(), position.y(), position.z()}, OriginalBasis(transform.getBasis()));

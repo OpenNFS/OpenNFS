@@ -24,7 +24,7 @@ EXPORT float torque(float const *values, int rpm) {
 EXPORT void vehicleCollision(CollisionVehicle *first, CollisionVehicle *second) { ResolveVehicleCollision(*first, *second); }
 EXPORT Simulation *simulationCreate(VehicleParameters const *parameters, Vector3 const *half, Vector3 const *position,
                                     Matrix3 const *basis, FixedVector3 const *centers, RoadPolygon const *polygons,
-                                    unsigned rowCount, unsigned perRow, float ceilingHeight, Vector3 const *obstacle) {
+                                    unsigned rowCount, unsigned perRow, float ceilingHeight, Vector3 const *obstacle, bool includeCountdown) {
     auto rows = std::make_shared<std::vector<RoadRow>>(rowCount);
     auto objects = std::make_shared<std::vector<TrackObstacle>>();
     if (obstacle) objects->push_back({*obstacle, 1, 0, std::make_shared<bool>(false)});
@@ -39,7 +39,7 @@ EXPORT Simulation *simulationCreate(VehicleParameters const *parameters, Vector3
         }
         (*rows)[i].polygons.assign(polygons + i * perRow, polygons + (i + 1) * perRow);
     }
-    auto *simulation = new Simulation(*parameters, PrepareBody(parameters->powertrain.mass, *half), rows);
+    auto *simulation = new Simulation(*parameters, PrepareBody(parameters->powertrain.mass, *half), rows, includeCountdown);
     simulation->Reset(*position, *basis);
     return simulation;
 }
@@ -131,6 +131,13 @@ EXPORT float transfer(float value, int wheelspin, int weather) {
 }
 EXPORT void inputs(InputState *state, InputParameters const *parameters, int throttle, int brake, int steering) {
     StepInputs(*state, *parameters, static_cast<std::uint8_t>(throttle), static_cast<std::uint8_t>(brake), steering);
+}
+EXPORT void inputsRaceState(InputState *state, InputParameters const *parameters, int throttle, int brake, int steering, bool running) {
+    StepInputs(*state, *parameters, static_cast<std::uint8_t>(throttle), static_cast<std::uint8_t>(brake), steering, running);
+}
+EXPORT void gearRequestRaceState(PowertrainParameters const *p, PowertrainDerived const *d, PowertrainState *s,
+                                float speed, bool automatic, int tick, bool running) {
+    ApplyGearRequest(*p, *d, *s, speed, automatic, tick, running);
 }
 EXPORT void prepare(PowertrainParameters const *parameters, PowertrainDerived *derived) {
     *derived = PreparePowertrain(*parameters);

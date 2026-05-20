@@ -58,7 +58,7 @@ namespace OpenNFS::NFS3 {
     // Gear-request portion of 0x004a9bc4. Automatic requests select R/N/Drive;
     // forward shifts belong to the powertrain, not the driver's request.
     void ApplyGearRequest(PowertrainParameters const &parameters, PowertrainDerived const &derived,
-                          PowertrainState &state, float forwardVelocity, bool automatic, int raceTick);
+                          PowertrainState &state, float forwardVelocity, bool automatic, int raceTick, bool raceRunning = true);
     // Untuned 0x004aaed1, including automatic shifting or the manual 0x004a9769
     // low-speed gear correction. Returns longitudinal acceleration before wheel
     // distribution.

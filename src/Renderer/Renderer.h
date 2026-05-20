@@ -16,6 +16,8 @@
 #include "DebugRenderer.h"
 #include "MiniMapRenderer.h"
 #include "RaceHudRenderer.h"
+#include "GfxTextRenderer.h"
+#include "../Race/NFS3/RaceStartSequence.h"
 #include "ShadowMapRenderer.h"
 #include "SkidMarkRenderer.h"
 #include "SkyRenderer.h"
@@ -52,7 +54,8 @@ namespace OpenNFS {
         bool Render(float totalTime, float deltaTime, BaseCamera const &activeCamera, HermiteCamera const &hermiteCamera,
                     GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                     std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> targetedEntity,
-                    SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {});
+                    SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {},
+                    NFS3::RaceStartFrame const *startFrame = nullptr);
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
         static void NewFrame();
         static void EndFrame();
@@ -82,6 +85,7 @@ namespace OpenNFS {
         DebugRenderer m_debugRenderer;
         MiniMapRenderer m_miniMapRenderer;
         RaceHudRenderer m_raceHudRenderer;
+        GfxTextRenderer m_gfxTextRenderer;
         SkidMarkRenderer m_skidMarkRenderer;
 
         // Smoothed deltatime for stable FPS display

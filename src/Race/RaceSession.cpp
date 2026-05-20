@@ -12,11 +12,25 @@ namespace OpenNFS {
         : m_loadedAssets(assetData), m_track(currentTrack),
           m_playerAgent(std::make_shared<PlayerAgent>(m_inputManager, currentCar, currentTrack)),
           m_freeCamera(m_inputManager, m_track->trackBlocks[0].position), m_hermiteCamera(m_track->centerSpline, m_inputManager),
-          m_carCamera(m_inputManager), m_physicsManager(m_track),
+          m_carCamera(m_inputManager), m_canCamera(m_inputManager), m_physicsManager(m_track),
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track), m_inputManager(window) {
         m_userParams.showNFS4PhysicsDebug = Config::get().hsPhysics;
         m_userParams.drawNFS4PhysicsVectors = Config::get().hsPhysics;
+        m_originalStart = m_track->nfsVersion == NFSVersion::NFS_3;
+        if (m_track->nfsVersion == NFSVersion::NFS_3)
+            m_canCamera.Load(m_track->cameraAnimation, m_track->cameraAnimationTicksPerFrame);
+        if (!Config::get().noSound && m_track->nfsVersion == NFSVersion::NFS_3) {
+            try {
+                auto const path = std::filesystem::path(m_track->basePath).parent_path().parent_path() /
+                                  "audio/speech/english/cnteng.bnk";
+                m_countdownSpeech = std::make_unique<OneShotBank>(LibOpenNFS::Shared::EaSoundBank(path));
+                m_countdownOutput = std::make_unique<AudioOutput>(*m_countdownSpeech, OneShotBank::OutputRate);
+            } catch (std::exception const &error) {
+                m_countdownSpeech.reset();
+                LOG(WARNING) << "Countdown speech unavailable: " << error.what();
+            }
+        }
         if (!Config::get().noSound && currentCar->GetNFS4Simulation() && m_track->nfsVersion==NFSVersion::NFS_4) {
             try {
                 auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->assetPath;
@@ -151,6 +165,13 @@ namespace OpenNFS {
     }
 
     void RaceSession::_UpdateCameras(float const deltaTime) {
+        if (m_originalStart && m_startSequence.Waiting()) {
+            if (m_canCamera.Available()) {
+                auto const origin = m_playerAgent->vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                m_canCamera.Sample(m_startSequence.Frame().tick, false, {origin.x(), origin.y(), origin.z()}, true);
+            } else m_carCamera.FollowCar(m_playerAgent->vehicle, deltaTime);
+            return;
+        }
         if (m_inputManager.GetWindowStatus() == GAME) {
             switch (m_activeCameraMode) {
             case FOLLOW_CAR:
@@ -160,6 +181,13 @@ namespace OpenNFS {
             case HERMITE_FLYTHROUGH:
                 m_hermiteCamera.UseSpline(m_totalTime);
                 break;
+            case CAN_FLYTHROUGH: {
+                auto const car = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
+                auto const origin = car->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                m_canCamera.Sample(static_cast<unsigned>(m_totalTime * 64.f), true,
+                                   {origin.x(), origin.y(), origin.z()});
+                break;
+            }
             case FREE_LOOK:
                 // Compute the MVP matrix from keyboard and mouse input
                 m_freeCamera.ComputeMatricesFromInputs(deltaTime);
@@ -169,7 +197,15 @@ namespace OpenNFS {
     }
 
     BaseCamera &RaceSession::_GetActiveCamera() {
+        if (m_originalStart && m_startSequence.Waiting()) {
+            m_activeCameraMode = m_canCamera.Available() ? CAN_FLYTHROUGH : FOLLOW_CAR;
+            return m_canCamera.Available() ? static_cast<BaseCamera &>(m_canCamera) : static_cast<BaseCamera &>(m_carCamera);
+        }
         if (m_userParams.attachCamToHermite) {
+            if (m_canCamera.Available()) {
+                m_activeCameraMode = CAN_FLYTHROUGH;
+                return m_canCamera;
+            }
             m_activeCameraMode = HERMITE_FLYTHROUGH;
             return m_hermiteCamera;
         }
@@ -184,6 +220,21 @@ namespace OpenNFS {
     void RaceSession::Update(float const deltaTime) {
         // Clear the screen for next input and grab focus
         m_inputManager.Scan();
+        float simulationTime = deltaTime;
+        if (m_originalStart) {
+            bool const waiting = m_startSequence.Waiting();
+            simulationTime = m_startSequence.Advance(deltaTime, [this](NFS3::StartSignalEvent const &event) {
+                if (m_countdownSpeech && !m_countdownSpeech->Play(event.soundIndex))
+                    LOG(WARNING) << "Countdown speech request dropped";
+            });
+            if (waiting && !m_startSequence.Waiting()) {
+                m_userParams.attachCamToHermite = false;
+                m_userParams.attachCamToCar = true;
+            }
+            // NFS3 now owns original tick-zero handling and integration gates.
+            // Other backends on an NFS3 track still begin simulation at GO.
+            if (m_playerAgent->vehicle->GetNFS3Simulation()) simulationTime = deltaTime;
+        }
         if (m_music) {
             auto const error=m_music->Error();
             if (!error.empty()) {
@@ -195,9 +246,11 @@ namespace OpenNFS {
         // Controllers and tyre trails see completed simulation poses. Only the
         // renderer and its camera use the interpolated presentation pose.
         m_physicsManager.RestoreSimulationMeshes();
-        if (m_userParams.simulateCars) m_racerManager.Simulate();
-        m_physicsManager.StepSimulation(deltaTime, m_racerManager.GetRacerResidentTrackblocks());
-        m_skidMarkSystem.Update(deltaTime, m_racerManager.racers);
+        if (simulationTime > 0.f) {
+            if (m_userParams.simulateCars) m_racerManager.Simulate();
+            m_physicsManager.StepSimulation(simulationTime, m_racerManager.GetRacerResidentTrackblocks());
+            m_skidMarkSystem.Update(simulationTime, m_racerManager.racers);
+        }
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
@@ -237,7 +290,7 @@ namespace OpenNFS {
 
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_hermiteCamera, m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
-                                           m_racerManager.PlayerStanding());
+                                           m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr);
 
         // Draw the Game UI
         m_uiManager.Update(m_inputManager);

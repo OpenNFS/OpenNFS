@@ -18,7 +18,8 @@ namespace OpenNFS::NFS3 {
     // force, suspension, integrator or collision solver participates in it.
     class Simulation {
       public:
-        Simulation(VehicleParameters parameters, BodyParameters body, std::shared_ptr<std::vector<RoadRow> const> roads);
+        Simulation(VehicleParameters parameters, BodyParameters body, std::shared_ptr<std::vector<RoadRow> const> roads,
+                   bool includeCountdown = false);
         void Reset(Vector3 const &position, Matrix3 const &basis);
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         void BeginTick(DriverInput const &input, int requestedGear, bool handbrake);
@@ -27,6 +28,7 @@ namespace OpenNFS::NFS3 {
         [[nodiscard]] bool IsHandlingTick() const {
             return (m_tick & 1) == 0;
         }
+        [[nodiscard]] bool RaceRunning() const { return m_tick >= 512; }
         [[nodiscard]] CollisionVehicle CollisionState() const;
         void ApplyCollisionState(CollisionVehicle const &state);
         [[nodiscard]] Vector3 const &Position() const {
@@ -60,7 +62,7 @@ namespace OpenNFS::NFS3 {
         Matrix3 m_basis{kIdentityBasis};
         RoadContact m_contact{};
         std::array<RoadContact, 4> m_wheelContacts{};
-        std::uint64_t m_tick{};
+        std::uint64_t m_tick{512};
         std::uint16_t m_airborne{};
         float m_alignment{1}, m_accumulatedTurns{}, m_speed{}, m_clearance{};
         std::uint8_t m_normalizationTicks{64};

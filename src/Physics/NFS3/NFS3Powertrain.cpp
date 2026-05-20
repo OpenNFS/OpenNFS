@@ -105,8 +105,9 @@ namespace OpenNFS::NFS3 {
     }
 
     void ApplyGearRequest(PowertrainParameters const &p, PowertrainDerived const &d, PowertrainState &s,
-                          float forwardVelocity, bool automatic, int raceTick) {
+                          float forwardVelocity, bool automatic, int raceTick, bool raceRunning) {
         if (s.shiftTicks > 0) --s.shiftTicks;
+        if (!raceRunning) return;
         constexpr int kAutomaticLaunchEndTick = 572; // Original race starts at tick 512.
         if (automatic && raceTick < kAutomaticLaunchEndTick) s.requestedGear = kFirst;
         if (s.requestedGear == s.gear) return;

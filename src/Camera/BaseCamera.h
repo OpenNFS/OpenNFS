@@ -10,7 +10,8 @@ namespace OpenNFS {
     enum CameraMode : uint8_t {
         FOLLOW_CAR,
         HERMITE_FLYTHROUGH,
-        FREE_LOOK
+        FREE_LOOK,
+        CAN_FLYTHROUGH
     };
 
     class BaseCamera {

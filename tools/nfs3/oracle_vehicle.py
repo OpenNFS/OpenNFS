@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--cases", type=int, default=5000)
     parser.add_argument("--automatic", action="store_true")
+    parser.add_argument("--prestart", action="store_true", help="Include the original pre-GO handling path")
     args = parser.parse_args()
     original = Oracle(args.executable)
     cpp = c.CDLL(str(args.bridge.resolve()))
@@ -131,7 +132,7 @@ def main():
         environment.roadNormalY = environment.roadBasis[4]
         environment.defaultSurface = rng.randrange(16)
         environment.wheelSurfaces[:] = [environment.defaultSurface] * 4
-        environment.tick, environment.weather = rng.randrange(512, 2000), rng.randrange(3)
+        environment.tick, environment.weather = rng.randrange(0, 512) if args.prestart else rng.randrange(512, 2000), rng.randrange(3)
         environment.airborne = rng.randrange(10) == 0
         gear = rng.randrange(7)
         state.powertrain = State(rng.randrange(1000, 8500), gear, gear, gear, rng.randrange(7), False, rng.randrange(2), False, rng.randrange(385))
@@ -147,6 +148,7 @@ def main():
         original.put(CAR + 0x134, "f", environment.roadNormalY)
         original.put(CAR + 0x18C, "i", environment.defaultSurface)
         original.put(0x7D3684, "i", environment.tick)
+        original.put(0x7D3680, "i", int(environment.tick >= 512))
         original.put(CAR + 0x160, "ih", environment.weather, environment.airborne)
         original.put(CAR + 0x504, "BBB", requested.throttle, requested.brake, gear)
         original.put(CAR + 0x508, "BBBBBB", state.inputs.throttle, state.inputs.brake, gear, gear, 0, state.powertrain.handbrake)
@@ -184,6 +186,7 @@ def main():
             for step in range(128):
                 environment.tick += 1
                 original.put(0x7D3684, "i", environment.tick)
+                original.put(0x7D3680, "i", int(environment.tick >= 512))
                 requested = Input(255 if step < 64 else 0, 0 if step < 96 else 255, 96 if step < 64 else -96)
                 state.powertrain.requestedGear = state.powertrain.gear
                 original.put(CAR + 0x504, "BBB", requested.throttle, requested.brake, state.powertrain.requestedGear)

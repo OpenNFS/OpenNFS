@@ -5,6 +5,7 @@
 
 #include "../Camera/CarCamera.h"
 #include "../Audio/StreamingMusic.h"
+#include "../Audio/OneShotBank.h"
 #include "../Audio/NFS4/EnginePlayback.h"
 #include "../Audio/NFS4/TrackPlayback.h"
 #include "../Audio/NFS4/NearbyCars.h"
@@ -12,6 +13,8 @@
 #include "../Audio/NFS4/MusicSelection.h"
 #include "../Camera/FreeCamera.h"
 #include "../Camera/HermiteCamera.h"
+#include "../Camera/NFS3/CanCamera.h"
+#include "NFS3/RaceStartSequence.h"
 #include "../Config.h"
 #include "../Input/InputManager.h"
 #include "../Physics/PhysicsManager.h"
@@ -53,6 +56,7 @@ namespace OpenNFS {
         FreeCamera m_freeCamera;
         HermiteCamera m_hermiteCamera;
         CarCamera m_carCamera;
+        NFS3::CanCamera m_canCamera;
 
         PhysicsManager m_physicsManager;
         Renderer m_renderer;
@@ -67,6 +71,11 @@ namespace OpenNFS {
         float m_totalTime{0};
         bool m_assetChanged{false};
         std::unique_ptr<StreamingMusic> m_music;
+        std::unique_ptr<OneShotBank> m_countdownSpeech;
+        // Destroy the device before its source, so no callback outlives samples.
+        std::unique_ptr<AudioOutput> m_countdownOutput;
+        NFS3::RaceStartSequence m_startSequence;
+        bool m_originalStart{};
         glm::vec3 m_previousAudioCameraPosition{};
         CameraMode m_previousAudioCameraMode{CameraMode::FREE_LOOK};
         bool m_hasAudioCameraPosition{};

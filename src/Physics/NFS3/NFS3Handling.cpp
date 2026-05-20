@@ -97,7 +97,7 @@ namespace OpenNFS::NFS3 {
     }
 
     void StepInputs(InputState &state, InputParameters const &parameters,
-                    std::uint8_t const throttle, std::uint8_t const brake, int const steering) {
+                    std::uint8_t const throttle, std::uint8_t const brake, int const steering, bool const raceRunning) {
         constexpr int kThrottleRisePerTick = 16;
         int throttleFall = kThrottleRisePerTick;
         if (parameters.steeringTune > 1.0f) {
@@ -119,6 +119,7 @@ namespace OpenNFS::NFS3 {
             ? RampSteering(state.steering, steering, static_cast<int>(std::nearbyint(parameters.turnIn)),
                            static_cast<int>(std::nearbyint(parameters.turnOut)))
             : steering;
+        if (!raceRunning) state.brake = kPedalFullScale;
         state.normalizedThrottle = static_cast<float>(state.throttle) / kPedalFullScale;
         state.normalizedBrake = static_cast<float>(state.brake) / kPedalFullScale;
         // NFS3 deliberately adds one before taking the magnitude.
