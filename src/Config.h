@@ -99,6 +99,7 @@ namespace OpenNFS {
         uint32_t nRacers{DEFAULT_NUM_RACERS};
         OpponentSettings opponents;
         bool automaticTransmission{};
+        bool raceWeather{}, raceNight{};
         bool raceHud{true};
         bool metricHud{true};
         bool debugOverlay{false};

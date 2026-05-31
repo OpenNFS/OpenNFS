@@ -40,6 +40,8 @@ namespace OpenNFS {
                 m_pendingPage = "settings";
             }},
             {"onSettings", [this] { m_pendingPage = "settings"; }},
+            {"onWeather", [this] { Config::get().raceWeather = m_uiManager->GetSelection("weather") == 1; }},
+            {"onNight", [this] { Config::get().raceNight = m_uiManager->GetSelection("night") == 1; }},
             {"onTransmission", [this] { Config::get().automaticTransmission = m_uiManager->GetSelection("transmission") == 1; }},
             {"onRaceHud", [this] { Config::get().raceHud = m_uiManager->GetSelection("raceHud") == 0; }},
             {"onHudUnits", [this] { Config::get().metricHud = m_uiManager->GetSelection("hudUnits") == 0; }},
@@ -76,6 +78,12 @@ namespace OpenNFS {
     }
 
     void MainMenuState::RefreshSummary() {
+        m_uiManager->SetOptions("weather", {"Weather: Off", "Weather: On"}, Config::get().raceWeather ? 1 : 0);
+        m_uiManager->SetOptions("night", {"Time: Day", "Time: Night"}, Config::get().raceNight ? 1 : 0);
+        bool const trackConditions = m_context.loadedAssets.trackTag == NFSVersion::NFS_3 ||
+                                     m_context.loadedAssets.trackTag == NFSVersion::NFS_4;
+        m_uiManager->SetEnabled("weather", trackConditions);
+        m_uiManager->SetEnabled("night", trackConditions);
         m_uiManager->SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, Config::get().automaticTransmission ? 1 : 0);
         m_uiManager->SetOptions("raceHud", {"Race HUD: On", "Race HUD: Off"}, Config::get().raceHud ? 0 : 1);
         m_uiManager->SetOptions("hudUnits", {"Speed: km/h", "Speed: mph"}, Config::get().metricHud ? 0 : 1);

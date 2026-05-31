@@ -21,6 +21,7 @@ namespace OpenNFS::NFS3 {
         Simulation(VehicleParameters parameters, BodyParameters body, std::shared_ptr<std::vector<RoadRow> const> roads,
                    bool includeCountdown = false);
         void Reset(Vector3 const &position, Matrix3 const &basis);
+        void SetWeather(Weather weather) { m_environment.weather = weather; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         void BeginTick(DriverInput const &input, int requestedGear, bool handbrake);
         void ResolveRoadCollisions();

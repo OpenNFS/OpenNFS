@@ -110,6 +110,7 @@ namespace OpenNFS {
         void SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads, bool automatic = false);
         void PrepareNFS4Input();
         [[nodiscard]] NFS4::SimulationVehicle *GetNFS4Simulation() const { return m_nfs4Simulation.get(); }
+        [[nodiscard]] NFS3::Simulation *GetNFS3Simulation() { return m_nfs3Simulation.get(); }
         [[nodiscard]] NFS3::Simulation const *GetNFS3Simulation() const { return m_nfs3Simulation.get(); }
         void BeginNFS3Tick();
         void ResolveNFS3RoadCollisions();

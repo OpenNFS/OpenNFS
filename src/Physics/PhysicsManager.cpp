@@ -7,6 +7,7 @@
 #include "NFS3/NFS3Simulation.h"
 #include "NFS4/NFS4TrackAdapter.h"
 #include <cctype>
+#include <Shared/HRZ/TrackSky.h>
 
 namespace OpenNFS {
     WorldRay ScreenPosToWorldRay(float mouseX, float mouseY, uint32_t screenWidth, uint32_t screenHeight, glm::mat4 ViewMatrix,
@@ -36,6 +37,10 @@ namespace OpenNFS {
 
     PhysicsManager::PhysicsManager(std::shared_ptr<Track> const &track)
         : debugDrawer(std::make_shared<BulletDebugDrawer>()), m_track(track) {
+        if (track->sky && track->conditions.weather) {
+            m_nfs4Context.weatherEnabled = true;
+            m_nfs4Context.trackWeather = static_cast<int>(track->sky->weather.type);
+        }
         m_pBroadphase = std::make_unique<btDbvtBroadphase>();
         // Set up the collision configuration and dispatcher
         m_pCollisionConfiguration = std::make_unique<btDefaultCollisionConfiguration>();
@@ -213,6 +218,12 @@ namespace OpenNFS {
             if (!m_track->nfs3Collision) throw std::invalid_argument("NFS3 physics requires an NFS3 PC track");
             if (!m_nfs3Roads) m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->nfs3Collision));
             car->SetNFS3Roads(m_nfs3Roads, m_activeVehicles.empty() && Config::get().automaticTransmission);
+            if (m_track->sky && m_track->conditions.weather) {
+                using LibOpenNFS::Shared::TrackPrecipitation;
+                auto const type = m_track->sky->weather.type;
+                car->GetNFS3Simulation()->SetWeather(type == TrackPrecipitation::Snow ? NFS3::Weather::Snow :
+                    type == TrackPrecipitation::Rain ? NFS3::Weather::Rain : NFS3::Weather::Dry);
+            }
         }
         car->SetRaycaster(std::make_unique<btDefaultVehicleRaycaster>(m_pDynamicsWorld.get()));
         // Bullet model gets the vanilla raycaster. Custom models require our overridden implementation for raycast access outside simulation steps

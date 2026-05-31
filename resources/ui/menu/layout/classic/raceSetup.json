@@ -129,7 +129,8 @@
       "position": {
         "x": 242,
         "y": 148
-      }
+      },
+      "visible": false
     },
     {
       "type": "textfield",
@@ -139,7 +140,8 @@
       "position": {
         "x": 242,
         "y": 130
-      }
+      },
+      "visible": false
     },
     {
       "type": "dropdown",
@@ -163,6 +165,30 @@
       "position": {
         "x": 4,
         "y": 143
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "weather",
+      "text": "Weather: Off",
+      "onClick": "onWeather",
+      "tabOrder": 8,
+      "position": {
+        "x": 242,
+        "y": 164
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "night",
+      "text": "Time: Day",
+      "onClick": "onNight",
+      "tabOrder": 9,
+      "position": {
+        "x": 242,
+        "y": 119
       }
     }
   ]

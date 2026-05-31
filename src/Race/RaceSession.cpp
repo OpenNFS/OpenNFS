@@ -48,7 +48,7 @@ namespace OpenNFS {
             try {
                 auto scene = NFS4::TrackAudioFromAssets(*m_track);
                 auto const directory = std::filesystem::path(m_track->basePath).parent_path().parent_path() / "audio" / "sfx";
-                auto const bank = directory / NFS4::TrackSoundBankName(scene.originalTrack, false, false);
+                auto const bank = directory / NFS4::TrackSoundBankName(scene.originalTrack, m_track->conditions.night, m_track->conditions.weather);
                 m_trackAudio = std::make_unique<NFS4::TrackPlayback>(std::move(scene), bank);
                 LOG(INFO) << "Started static track audio from " << bank.string();
             } catch (std::exception const &error) { LOG(WARNING) << "Track audio unavailable: " << error.what(); }

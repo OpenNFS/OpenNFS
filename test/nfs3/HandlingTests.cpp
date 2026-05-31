@@ -163,6 +163,17 @@ int main() {
                 "engine revs during the countdown");
         countdown.Tick({255, 0, 0}, 2, false);
         Require(countdown.State().powertrain.gear == 2, "queued forward gear engages at GO");
+        std::array<float, 3> weatherDistances{};
+        for (unsigned condition = 0; condition < weatherDistances.size(); ++condition) {
+            Simulation weatherSimulation(vehicle, body, roads);
+            weatherSimulation.SetWeather(static_cast<Weather>(condition));
+            weatherSimulation.Reset({0, .5f, 0}, kIdentityBasis);
+            for (int tick = 0; tick < 320; ++tick) weatherSimulation.Tick({255, 0, 64}, 2, false);
+            weatherDistances[condition] = weatherSimulation.Position().z;
+            Require(std::isfinite(weatherDistances[condition]), "weather simulation remains finite");
+        }
+        Require(weatherDistances[0] != weatherDistances[1] && weatherDistances[1] != weatherDistances[2],
+                "selected rain and snow reach the integrated handling model and survive reset");
         Simulation simulation(vehicle, body, roads);
         simulation.Reset({0, 0.5f, 0}, kIdentityBasis);
         Require(simulation.Contact().onPolygon, "real polygon query supplies flat-road contact");
