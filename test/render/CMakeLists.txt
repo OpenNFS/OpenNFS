@@ -35,3 +35,10 @@ if(MSVC)
 else()
     target_compile_options(CanPlaybackBridge PRIVATE -fno-fast-math -ffp-contract=off)
 endif()
+
+add_executable(WeatherDensityTests WeatherDensityTests.cpp)
+target_link_libraries(WeatherDensityTests PRIVATE NFS3Handling)
+add_test(NAME WeatherDensityTests COMMAND WeatherDensityTests)
+add_executable(WeatherRenderProbe ../../tools/WeatherRenderProbe.cpp
+    ../../src/Renderer/WeatherRenderer.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(WeatherRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})

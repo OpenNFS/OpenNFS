@@ -5,6 +5,10 @@
 #include "../Race/SkidMarkSystem.h"
 #include <backends/imgui_impl_opengl3.h>
 #include <implot.h>
+#include <NFS3/CollisionData.h>
+#include <Shared/HRZ/TrackSky.h>
+#include "../Physics/NFS3/NFS3RoadGeometry.h"
+#include "NFS3/WeatherShelter.h"
 
 namespace OpenNFS {
     Renderer::Renderer(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
@@ -13,6 +17,77 @@ namespace OpenNFS {
         : m_window(window), m_logger(onfsLogger), m_nfsAssetList(std::move(installedNFS)), m_track(currentTrack),
           m_skyRenderer(currentTrack->sky), m_debugRenderer(debugDrawer) {
         LOG(DEBUG) << "Renderer Initialised";
+        if (currentTrack->nfsVersion == NFSVersion::NFS_3 && currentTrack->conditions.weather && currentTrack->sky &&
+            currentTrack->sky->weather.type != LibOpenNFS::Shared::TrackPrecipitation::None) {
+            auto const &source = currentTrack->sky->weather;
+            NFS3::WeatherSettings settings;
+            settings.type = source.type == LibOpenNFS::Shared::TrackPrecipitation::Snow ? NFS3::Precipitation::Snow : NFS3::Precipitation::Rain;
+            settings.cycleDurations = {source.stayTimeOn,source.fadeTimeOff,source.stayTimeOff,source.fadeTimeOn};
+            settings.startSlice=source.startSlice; settings.endSlice=source.endSlice; settings.fadeSlices=source.fade;
+            settings.roadSlices=static_cast<int>(currentTrack->virtualRoad.size());
+            try {
+                m_weatherRenderer.Load(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/render/pc/weather.fsh", settings.type);
+                // Isolated deterministic presentation stream; original shared
+                // race-wide RNG ownership has not yet been integrated.
+                m_weather=std::make_unique<NFS3::WeatherSystem>(settings,
+                    NFS3::Random::State{4063039062u,2284922601u,3324304687u,117621916u,2654289789u,1876900708u});
+            } catch (std::exception const &error) { LOG(WARNING) << "Weather unavailable: " << error.what(); }
+        }
+    }
+
+    void Renderer::_RenderWeather(BaseCamera const &camera, float elapsed) {
+        m_weatherSounds.clear();
+        m_rainIntensity=0;
+        if (!m_weather) return;
+        GLint viewport[4]; glGetIntegerv(GL_VIEWPORT,viewport);
+        float const width=static_cast<float>(viewport[2]), height=static_cast<float>(viewport[3]);
+        if (width <= 0 || height <= 0) return;
+        NFS3::WeatherFrameInput input;
+        input.tick=static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<double>(elapsed)*64.0));
+        input.cameraPosition={-camera.position.x,camera.position.y,camera.position.z};
+        auto &projection=input.camera;
+        // OpenNFS reflects original world X and looks down camera -Z. The
+        // recovered projection uses positive depth and top-down screen Y.
+        for (unsigned axis=0;axis<3;++axis) {
+            float const reflect=axis==0 ? -1.f : 1.f;
+            projection.basis[axis*3]=camera.viewMatrix[axis][0]*reflect;
+            projection.basis[axis*3+1]=camera.viewMatrix[axis][1]*reflect;
+            projection.basis[axis*3+2]=-camera.viewMatrix[axis][2]*reflect;
+        }
+        projection.translation={camera.viewMatrix[3][0],camera.viewMatrix[3][1],-camera.viewMatrix[3][2]};
+        projection.scaleX=camera.projectionMatrix[0][0]*width*.5f;
+        projection.scaleY=-camera.projectionMatrix[1][1]*height*.5f;
+        projection.centreX=width*.5f; projection.centreY=height*.5f;
+        projection.maximumReciprocalDepth=10.f; projection.right=width; projection.bottom=height;
+        input.projection=projection;
+        input.resetView=m_weatherFirstFrame || glm::length(camera.position-m_weatherCamera)>25.f;
+        m_weatherFirstFrame=false; m_weatherCamera=camera.position;
+        if (m_track->nfs3Collision && !m_track->nfs3Collision->virtualRoad.empty()) {
+            auto const &roads=m_track->nfs3Collision->virtualRoad;
+            glm::vec3 const originalPosition(input.cameraPosition.x,input.cameraPosition.y,input.cameraPosition.z);
+            float nearest=std::numeric_limits<float>::max();
+            // Free/flythrough cameras do not yet expose the original camera's
+            // cached road row. Find a geometric row until that adapter exists.
+            for (std::size_t i=0;i<roads.size();++i) {
+                auto const difference=originalPosition-glm::vec3(roads[i].refPt)/65536.f;
+                float const distance=glm::dot(difference,difference);
+                if (distance<nearest) { nearest=distance; input.roadSlice=static_cast<int>(i); }
+            }
+            auto const &road=roads[input.roadSlice];
+            glm::vec3 direction=glm::transpose(glm::mat3(camera.viewMatrix))*glm::vec3(0,0,-1);
+            direction.x=-direction.x;
+            if (roads.size()>=3) {
+                auto const shelter=NFS3::QueryWeatherShelter({originalPosition.x,originalPosition.y,originalPosition.z},
+                    {direction.x,direction.y,direction.z},{road.refPt.x,road.refPt.y,road.refPt.z},
+                    {road.right.x,road.right.y,road.right.z},{road.forward.x,road.forward.y,road.forward.z},
+                    input.roadSlice,static_cast<int>(roads.size()),false);
+                input.sheltered=NFS3::WeatherSheltered(static_cast<std::uint8_t>(roads[shelter.row].unknown>>16),shelter.rightSide);
+            }
+        }
+        auto const frame=m_weather->Frame(input);
+        m_weatherSounds=frame.sounds;
+        m_rainIntensity=frame.rainIntensityPercent;
+        m_weatherRenderer.Render(frame,m_weather->DropGeometry(0,projection),width,height);
     }
 
     std::shared_ptr<GLFWwindow> Renderer::InitOpenGL(std::string const &windowName) {
@@ -163,6 +238,7 @@ namespace OpenNFS {
             }
         }
 
+        _RenderWeather(activeCamera,totalTime);
         if (startFrame) m_gfxTextRenderer.DrawCountdown(startFrame->tick, startFrame->signal, startFrame->colour);
         if (ImGui::IsKeyPressed(ImGuiKey_F1)) Config::get().debugOverlay = !Config::get().debugOverlay;
         if (Config::get().raceHud && (loadedAssets.carTag == NFSVersion::NFS_4 ||

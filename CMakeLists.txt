@@ -57,6 +57,7 @@ set(SOURCE_FILES
         src/UI/RaceTelemetry.cpp
         src/Renderer/RaceHudRenderer.cpp
         src/Renderer/GfxTextRenderer.cpp
+        src/Renderer/WeatherRenderer.cpp
         src/Menu/MenuText.cpp
         src/Physics/AABB.cpp
         src/Physics/AABBTree.cpp

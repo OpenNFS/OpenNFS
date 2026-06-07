@@ -1,4 +1,5 @@
 #include "../../src/Audio/OneShotBank.h"
+#include "../../src/Audio/NFS3/RainSound.h"
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -26,6 +27,14 @@ int main(int argc, char **argv) {
         source.Render(output);
         require(std::all_of(output.begin(), output.end(), [](float v) { return v == 0.f; }),
                 "one-shot ignores bank loop metadata and terminates");
+        require(!source.PlayStereo(1,-1,1) && !source.PlayStereo(1,1,std::numeric_limits<float>::infinity()),
+                "invalid stereo gains rejected");
+        require(source.PlayStereo(1,.5f,0.f), "stereo effect command accepted");
+        source.Render(output);
+        require(output[0]>0 && output[1]==0, "effect pan reaches only the requested output channel");
+        auto const left=OpenNFS::NFS3::RainSoundGains(119,0xc000);
+        auto const right=OpenNFS::NFS3::RainSoundGains(119,0x3fff);
+        require(left[0]>0 && left[1]==0 && right[0]==0 && right[1]==left[0], "original angular pan endpoints");
         for (unsigned round = 0; round < 3; ++round) {
             for (unsigned i = 0; i < 32; ++i) require(source.Play(1), "queue accepts capacity across wrap");
             require(!source.Play(1), "full queue reports failure without overwriting unread commands");

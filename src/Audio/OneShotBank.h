@@ -21,10 +21,14 @@ namespace OpenNFS {
             }
         }
         [[nodiscard]] bool Play(unsigned slot, float gain = 1.f) noexcept {
-            if (slot >= m_samples.size() || !m_samples[slot] || !std::isfinite(gain) || gain < 0.f || gain > 1.f) return false;
+            return PlayStereo(slot, gain, gain);
+        }
+        [[nodiscard]] bool PlayStereo(unsigned slot, float leftGain, float rightGain) noexcept {
+            auto valid = [](float gain) { return std::isfinite(gain) && gain >= 0.f && gain <= 1.f; };
+            if (slot >= m_samples.size() || !m_samples[slot] || !valid(leftGain) || !valid(rightGain)) return false;
             auto const write = m_write.load(std::memory_order_relaxed);
             if (write - m_read.load(std::memory_order_acquire) == QueueSize) return false;
-            m_queue[write % QueueSize] = {slot, gain};
+            m_queue[write % QueueSize] = {slot, leftGain, rightGain};
             m_write.store(write + 1, std::memory_order_release);
             return true;
         }
@@ -41,16 +45,17 @@ namespace OpenNFS {
                     });
                 }
                 voice->sample.Start(*m_samples[command.slot]);
-                voice->gain = command.gain;
+                voice->leftGain = command.leftGain;
+                voice->rightGain = command.rightGain;
                 voice->sequence = read;
                 m_read.store(++read, std::memory_order_release);
             }
-            for (auto &voice : m_voices) voice.sample.Mix(stereo, OutputRate, 4096, voice.gain, voice.gain);
+            for (auto &voice : m_voices) voice.sample.Mix(stereo, OutputRate, 4096, voice.leftGain, voice.rightGain);
         }
       private:
         static constexpr unsigned QueueSize = 32, VoiceCount = 8;
-        struct Command { unsigned slot{}; float gain{}; };
-        struct Voice { SampleVoice sample; float gain{}; std::uint64_t sequence{}; };
+        struct Command { unsigned slot{}; float leftGain{}, rightGain{}; };
+        struct Voice { SampleVoice sample; float leftGain{}, rightGain{}; std::uint64_t sequence{}; };
         std::vector<std::optional<PcmSample>> m_samples;
         std::array<Command, QueueSize> m_queue;
         std::array<Voice, VoiceCount> m_voices;

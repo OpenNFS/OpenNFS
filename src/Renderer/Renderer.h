@@ -22,6 +22,7 @@
 #include "SkidMarkRenderer.h"
 #include "SkyRenderer.h"
 #include "TrackRenderer.h"
+#include "WeatherRenderer.h"
 
 namespace OpenNFS {
     // Forward declarations
@@ -57,10 +58,13 @@ namespace OpenNFS {
                     SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {},
                     NFS3::RaceStartFrame const *startFrame = nullptr);
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
+        [[nodiscard]] std::span<NFS3::RainDropSound const> WeatherSounds() const { return m_weatherSounds; }
+        [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }
         static void NewFrame();
         static void EndFrame();
 
       private:
+        void _RenderWeather(BaseCamera const &camera, float elapsed);
         bool _DrawMenuBar(AssetData &loadedAssets) const;
         void _DrawDebugUI(ParamData &userParams, float deltaTime, BaseCamera const &camera);
         static void _DrawNFS4PhysicsDebug(std::vector<std::shared_ptr<CarAgent>> const &racers);
@@ -87,6 +91,12 @@ namespace OpenNFS {
         RaceHudRenderer m_raceHudRenderer;
         GfxTextRenderer m_gfxTextRenderer;
         SkidMarkRenderer m_skidMarkRenderer;
+        WeatherRenderer m_weatherRenderer;
+        std::unique_ptr<NFS3::WeatherSystem> m_weather;
+        glm::vec3 m_weatherCamera{};
+        bool m_weatherFirstFrame{true};
+        std::vector<NFS3::RainDropSound> m_weatherSounds;
+        int m_rainIntensity{};
 
         // Smoothed deltatime for stable FPS display
         static constexpr size_t kDeltaTimeHistorySize = 60; // Average over 60 frames

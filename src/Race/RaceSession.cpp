@@ -3,6 +3,8 @@
 #include "../Audio/NFS4/CameraListener.h"
 #include "../Audio/NFS4/NearbyVoice.h"
 #include "../Audio/NFS4/BankAssets.h"
+#include "../Audio/NFS3/RainSound.h"
+#include <Shared/HRZ/TrackSky.h>
 #include <bit>
 
 namespace OpenNFS {
@@ -29,6 +31,17 @@ namespace OpenNFS {
             } catch (std::exception const &error) {
                 m_countdownSpeech.reset();
                 LOG(WARNING) << "Countdown speech unavailable: " << error.what();
+            }
+        }
+        if (!Config::get().noSound && m_track->nfsVersion==NFSVersion::NFS_3 && m_track->conditions.weather &&
+            m_track->sky && m_track->sky->weather.type==LibOpenNFS::Shared::TrackPrecipitation::Rain) {
+            try {
+                auto const path=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio/sfx/rain.bnk";
+                m_rainSounds=std::make_unique<NFS3::RainPlayback>(LibOpenNFS::Shared::EaSoundBank(path));
+                m_rainOutput=std::make_unique<AudioOutput>(*m_rainSounds,NFS3::RainPlayback::OutputRate);
+            } catch (std::exception const &error) {
+                m_rainSounds.reset();
+                LOG(WARNING)<<"Rain impacts unavailable: "<<error.what();
             }
         }
         if (!Config::get().noSound && currentCar->GetNFS4Simulation() && m_track->nfsVersion==NFSVersion::NFS_4) {
@@ -291,6 +304,12 @@ namespace OpenNFS {
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_hermiteCamera, m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
                                            m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr);
+
+        if (m_rainSounds) {
+            m_rainSounds->SetIntensity(m_renderer.RainIntensity());
+            for (auto const &sound : m_renderer.WeatherSounds())
+                (void)m_rainSounds->PlayImpact(sound.sample,sound.volume,static_cast<std::uint16_t>(sound.pan));
+        }
 
         // Draw the Game UI
         m_uiManager.Update(m_inputManager);

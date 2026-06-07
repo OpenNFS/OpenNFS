@@ -1,4 +1,5 @@
 #pragma once
+#include "../Audio/NFS3/RainPlayback.h"
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -74,6 +75,8 @@ namespace OpenNFS {
         std::unique_ptr<OneShotBank> m_countdownSpeech;
         // Destroy the device before its source, so no callback outlives samples.
         std::unique_ptr<AudioOutput> m_countdownOutput;
+        std::unique_ptr<NFS3::RainPlayback> m_rainSounds;
+        std::unique_ptr<AudioOutput> m_rainOutput;
         NFS3::RaceStartSequence m_startSequence;
         bool m_originalStart{};
         glm::vec3 m_previousAudioCameraPosition{};
