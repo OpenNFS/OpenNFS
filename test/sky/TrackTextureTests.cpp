@@ -1,0 +1,50 @@
+#include <Shared/FSH/FshFile.h>
+#include <array>
+#include <iostream>
+
+int main(int argc, char **argv) {
+    try {
+        auto require=[](bool ok, char const *message) { if (!ok) throw std::runtime_error(message); };
+        // Separate groups of variants, unrelated text and repeated names match
+        // the converted-track layout; mirrored entries are not adjacent pairs.
+        std::array<std::string,7> tags{"<nonmirrored>","<nonmirrored>","<mirrored>","<mirrored>","<additive>","", "author note"};
+        std::vector<std::uint8_t> bytes(16+tags.size()*8);
+        auto put=[&](std::size_t offset, std::uint32_t value) {
+            for (unsigned i=0;i<4;++i) bytes[offset+i]=static_cast<std::uint8_t>(value>>(8*i));
+        };
+        std::copy_n("SHPI",4,bytes.begin());
+        put(8,static_cast<std::uint32_t>(tags.size()));
+        for (unsigned i=0;i<tags.size();++i) {
+            std::copy_n("0000",4,bytes.begin()+16+i*8);
+            put(20+i*8,static_cast<std::uint32_t>(bytes.size()));
+            auto const entry=bytes.size();
+            bytes.resize(entry+20); // 16-byte header and one RGBA texel
+            put(entry,0x7d | (tags[i].empty() ? 0 : 20<<8));
+            bytes[entry+4]=1; bytes[entry+6]=1;
+            bytes[entry+16]=static_cast<std::uint8_t>(i*20); bytes[entry+19]=255;
+            if (!tags[i].empty()) {
+                auto const attachment=bytes.size();
+                bytes.resize(attachment+8+tags[i].size()+1);
+                put(attachment,0x6f); put(attachment+4,static_cast<std::uint32_t>(tags[i].size()+1));
+                std::copy(tags[i].begin(),tags[i].end(),bytes.begin()+attachment+8);
+            }
+        }
+        put(4,static_cast<std::uint32_t>(bytes.size()));
+        LibOpenNFS::Shared::FshArchive all,normal;
+        require(all.Load(bytes),"unfiltered fixture loads");
+        require(normal.Load(bytes,true),"filtered fixture loads");
+        require(all.TextureCount()==7 && normal.TextureCount()==5,"only explicitly mirrored entries are omitted");
+        unsigned index=0;
+        for (unsigned original : {0u,1u,4u,5u,6u})
+            require(normal.GetTexture(index++).ToRGBA()==all.GetTexture(original).ToRGBA(),"filter preserves pixel data and directory order");
+        if (argc==2) {
+            require(normal.Load(argv[1],true),"installed track archive loads");
+            require(normal.TextureCount()==174,"Hometown retains 174 nonmirrored entries");
+            require(normal.GetTexture(9).Name()=="0011" && normal.GetTexture(10).Name()=="0012" &&
+                    normal.GetTexture(11).Name()=="0013" && normal.GetTexture(12).Name()=="0014",
+                    "Hometown grouped variants preserve following texture indices");
+            require(normal.GetTexture(20).Name()=="0022","additive tag does not remove the following Hometown texture");
+        }
+        std::cout<<"Track texture filtering tests passed\n";
+    } catch (std::exception const &error) { std::cerr<<error.what()<<'\n'; return 1; }
+}

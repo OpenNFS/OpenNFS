@@ -20,6 +20,8 @@ namespace OpenNFS {
         m_userParams.showNFS4PhysicsDebug = Config::get().hsPhysics;
         m_userParams.drawNFS4PhysicsVectors = Config::get().hsPhysics;
         m_originalStart = m_track->nfsVersion == NFSVersion::NFS_3;
+        if (m_track->conditions.night)
+            for (auto const &racer : m_racerManager.racers) racer->vehicle->vehicleState.headlightsActive = true;
         if (m_track->nfsVersion == NFSVersion::NFS_3)
             m_canCamera.Load(m_track->cameraAnimation, m_track->cameraAnimationTicksPerFrame);
         if (!Config::get().noSound && m_track->nfsVersion == NFSVersion::NFS_3) {

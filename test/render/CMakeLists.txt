@@ -42,3 +42,5 @@ add_test(NAME WeatherDensityTests COMMAND WeatherDensityTests)
 add_executable(WeatherRenderProbe ../../tools/WeatherRenderProbe.cpp
     ../../src/Renderer/WeatherRenderer.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(WeatherRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
+add_executable(NightLightingProbe ../../tools/NightLightingProbe.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(NightLightingProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})

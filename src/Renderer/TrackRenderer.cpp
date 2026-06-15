@@ -59,8 +59,8 @@ namespace OpenNFS {
 
         // Collect all active spotlights from all racers
         std::vector<Spotlight> activeSpotlights;
-        if (!racers.empty() && racers[0]->vehicle->vehicleState.headlightsActive) {
-            for (auto const &racer : racers) {
+        for (auto const &racer : racers) {
+            if (racer->vehicle->vehicleState.headlightsActive) {
                 activeSpotlights.push_back(racer->vehicle->leftHeadLight);
                 activeSpotlights.push_back(racer->vehicle->rightHeadLight);
             }

@@ -106,6 +106,31 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
     return shadow;
 }
 
+vec3 HeadlightContribution() {
+    // Accumulate spotlight contributions
+    vec3 spotlightContribution = vec3(0.0);
+    for (int i = 0; i < MAX_SPOTLIGHTS; ++i) {
+        // Skip inactive spotlights (zero colour indicates inactive)
+        if (length(spotlightColour[i]) < 0.001)
+            continue;
+
+        // Calculate spotlight vector in fragment shader (saves varying slots)
+        vec3 toSpotlight = spotlightPosition[i] - fragPosWorldSpace;
+
+        // Check if lighting is inside the spotlight cone
+        float theta = dot(normalize(toSpotlight), normalize(-spotlightDirection[i]));
+        float epsilon = spotlightInnerCutOff[i] - spotlightOuterCutOff[i];
+        float intensity = clamp((theta - spotlightOuterCutOff[i]) / epsilon, 0.0, 1.0);
+
+        // Add spotlight contribution with distance attenuation
+        float distance = length(toSpotlight);
+        float attenuation = 1.0 / (1.0 + 0.09 * distance + 0.032 * distance * distance);
+        spotlightContribution += intensity * attenuation * spotlightColour[i];
+    }
+
+    return spotlightContribution;
+}
+
 void main(){
     // Get NFS texture colour
     vec4 texColour = texture(textureArray, vec3(UV, texIndex)).rgba;
@@ -122,7 +147,7 @@ void main(){
     }
 
     if (useClassic){
-        color = nfsColor;
+        color = vec4(nfsColor.rgb * (vec3(1.0) + HeadlightContribution()), nfsColor.a);
     } else {
         // Lay down summed diffuse and specular on top of NFS fragment colour
         vec3 unitNormal = normalize(surfaceNormal);
@@ -151,31 +176,10 @@ void main(){
         }
         totalDiffuse = max(totalDiffuse, ambientFactor);// Min brightness
 
-        // Accumulate spotlight contributions
-        vec3 spotlightContribution = vec3(0.0);
-        for (int i = 0; i < MAX_SPOTLIGHTS; ++i) {
-            // Skip inactive spotlights (zero colour indicates inactive)
-            if (length(spotlightColour[i]) < 0.001)
-                continue;
-
-            // Calculate spotlight vector in fragment shader (saves varying slots)
-            vec3 toSpotlight = spotlightPosition[i] - fragPosWorldSpace;
-
-            // Check if lighting is inside the spotlight cone
-            float theta = dot(normalize(toSpotlight), normalize(-spotlightDirection[i]));
-            float epsilon = spotlightInnerCutOff[i] - spotlightOuterCutOff[i];
-            float intensity = clamp((theta - spotlightOuterCutOff[i]) / epsilon, 0.0, 1.0);
-
-            // Add spotlight contribution with distance attenuation
-            float distance = length(toSpotlight);
-            float attenuation = 1.0 / (1.0 + 0.09 * distance + 0.032 * distance * distance);
-            spotlightContribution += intensity * attenuation * spotlightColour[i];
-        }
-
         float shadow = ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
         vec3 ambient = 1.f * nfsColor.rgb;
         float spotlightVisibility = clamp(1.0 - ambientFactor * SPOTLIGHT_WASHOUT_RATE, SPOTLIGHT_MIN_VISIBILITY, SPOTLIGHT_MAX_VISIBILITY);
-        vec3 lighting = (ambient + (1.0 - shadow) * (totalDiffuse + totalSpecular) + spotlightContribution * spotlightVisibility) * nfsColor.rgb;
+        vec3 lighting = (ambient + (1.0 - shadow) * (totalDiffuse + totalSpecular) + HeadlightContribution() * spotlightVisibility) * nfsColor.rgb;
         color = vec4(lighting, 1.0);
     }
 }

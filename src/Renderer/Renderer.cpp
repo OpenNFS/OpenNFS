@@ -208,8 +208,10 @@ namespace OpenNFS {
             m_skyRenderer.Render(activeCamera, activeLight, totalTime, userParams.weatherMixFactor);
         }
 
-        // Calculate ambient factor based on sun height - when sun is below horizon (y < 0), it's night
-        float const ambientFactor = std::max(0.f, activeLight->position.y / (OrbitalManager::SKYDOME_RADIUS) * 0.5f);
+        // Night assets already carry their authored ambient colours. Do not
+        // brighten them with the presentation sun's daytime brightness floor.
+        float const ambientFactor = m_track->conditions.night ? 0.f :
+            std::max(0.f, activeLight->position.y / (OrbitalManager::SKYDOME_RADIUS) * 0.5f);
         m_trackRenderer.Render(racers, activeCamera, m_track->textureArrayID, visibleEntities, visibleLights, userParams,
                                m_shadowMapRenderer.GetTextureArrayID(), ambientFactor);
         m_trackRenderer.RenderLights(activeCamera, visibleLights);

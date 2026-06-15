@@ -103,7 +103,7 @@ namespace OpenNFS {
         for (auto &[id, glTexture] : textures) {
             CHECK_F(glTexture.texture_asset.width <= max_width, "Texture %u exceeds maximum specified texture width (%zu) for Array",
                     glTexture.texture_asset.id, max_width);
-            CHECK_F(glTexture.texture_asset.width <= max_width, "Texture %u exceeds maximum specified texture height (%zu) for Array",
+            CHECK_F(glTexture.texture_asset.height <= max_height, "Texture %u exceeds maximum specified texture height (%zu) for Array",
                     glTexture.texture_asset.id, max_height);
 
             // Set the whole texture to transparent (so min/mag filters don't find bad data off the edge of the actual image data)
@@ -125,7 +125,9 @@ namespace OpenNFS {
         }
 
         glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST_MIPMAP_LINEAR);
+        // Magnification has no mipmap level selection; mipmap filters are
+        // invalid here and leave the driver's default linear filter active.
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
 
         // Unbind texture
