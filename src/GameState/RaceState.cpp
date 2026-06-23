@@ -5,6 +5,12 @@ namespace OpenNFS {
     }
 
     void RaceState::OnEnter() {
+        if (m_context.preparedRace) {
+            m_raceSession = std::move(m_context.preparedRace);
+            m_raceActive = true;
+            m_nextState = GameState::Race;
+            return;
+        }
         // Validate asset data
         CHECK_F(m_context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
 
@@ -46,6 +52,8 @@ namespace OpenNFS {
 
     void RaceState::OnExit() {
         m_raceSession.reset();
+        m_currentCar.reset();
+        m_currentTrack.reset();
         m_raceActive = false;
     }
 

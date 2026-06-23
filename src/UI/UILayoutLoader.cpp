@@ -298,6 +298,8 @@ namespace OpenNFS {
                             shapeType = ShapeType::Circle;
                         } else if (shapeTypeStr == "triangle") {
                             shapeType = ShapeType::Triangle;
+                        } else if (shapeTypeStr == "graph") {
+                            shapeType = ShapeType::Graph;
                         }
 
                         std::string const colourStr = elemJson.value("colour", "#FFFFFF");

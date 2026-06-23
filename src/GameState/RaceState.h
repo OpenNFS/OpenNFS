@@ -20,7 +20,7 @@ namespace OpenNFS {
 
       private:
         GameContext &m_context;
-        std::unique_ptr<RaceSession> m_raceSession;
+        std::shared_ptr<RaceSession> m_raceSession;
         std::shared_ptr<Track> m_currentTrack;
         std::shared_ptr<Car> m_currentCar;
         GameState m_nextState{GameState::Race};

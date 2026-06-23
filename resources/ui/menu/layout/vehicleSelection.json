@@ -413,6 +413,225 @@
       },
       "backgroundColour": "#FFFFFF",
       "tabOrder": 17
+    },
+    {
+      "type": "button",
+      "id": "performanceToggle",
+      "position": {
+        "x": 340,
+        "y": 150
+      },
+      "style": "button",
+      "text": "Performance",
+      "onClick": "onPerformance",
+      "tabOrder": 20,
+      "width": 230,
+      "textScale": 0.75
+    },
+    {
+      "type": "shape",
+      "id": "performancePanel",
+      "position": {
+        "x": -450,
+        "y": -650
+      },
+      "width": 390,
+      "height": 435,
+      "colour": "#15191FF5",
+      "layer": 8,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceTitle",
+      "position": {
+        "x": -430,
+        "y": -245
+      },
+      "style": "small",
+      "text": "CONFIGURED PERFORMANCE",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow0",
+      "position": {
+        "x": -430,
+        "y": -277
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow1",
+      "position": {
+        "x": -430,
+        "y": -303
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow2",
+      "position": {
+        "x": -430,
+        "y": -329
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow3",
+      "position": {
+        "x": -430,
+        "y": -355
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow4",
+      "position": {
+        "x": -430,
+        "y": -381
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow5",
+      "position": {
+        "x": -430,
+        "y": -407
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "performanceRow6",
+      "position": {
+        "x": -430,
+        "y": -433
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.68,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "torqueTitle",
+      "position": {
+        "x": -430,
+        "y": -488
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.5780000000000001,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "shape",
+      "id": "torqueGraph",
+      "position": {
+        "x": -430,
+        "y": -612
+      },
+      "shape": "graph",
+      "width": 350,
+      "height": 105,
+      "colour": "#CDD2D8",
+      "layer": 5,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "torqueAxis",
+      "position": {
+        "x": -430,
+        "y": -635
+      },
+      "style": "small",
+      "text": "",
+      "layer": 5,
+      "scale": 0.5780000000000001,
+      "visible": false,
+      "anchor": {
+        "x": 1,
+        "y": 1
+      }
     }
   ]
 }

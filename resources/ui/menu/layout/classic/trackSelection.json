@@ -112,6 +112,19 @@
         "y": 49
       },
       "tabOrder": 4
+    },
+    {
+      "type": "image",
+      "id": "routePreview",
+      "resource": "none",
+      "position": {
+        "x": 460,
+        "y": 110
+      },
+      "width": 140,
+      "height": 140,
+      "layer": 20,
+      "visible": false
     }
   ]
 }

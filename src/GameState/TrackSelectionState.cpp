@@ -52,6 +52,8 @@ namespace OpenNFS {
     }
 
     void TrackSelectionState::RefreshLabels() {
+        m_modelPreview.reset();
+        m_uiManager->SetText("routeLabel", "ROUTE PREVIEW");
         bool const available = !m_tracks.empty();
         auto &selection = m_context.loadedAssets;
         if (available) selection.track = m_tracks[m_selection];
@@ -72,6 +74,19 @@ namespace OpenNFS {
             if (route) { route->resource = capture.route; route->visible = true; }
             m_uiManager->SetText("previewHint", "");
         }
+        if (available) {
+            try {
+                auto model = std::make_unique<TrackModelPreview>();
+                if (model->Load(selection.trackTag, selection.track)) {
+                    m_modelPreview = std::move(model);
+                    auto route = std::dynamic_pointer_cast<UIImage>(m_uiManager->GetElementWithID("routePreview"));
+                    if (route) { route->resource = m_modelPreview->Render(0); route->visible = true; }
+                    m_uiManager->SetText("routeLabel", "3D TRACK");
+                }
+            } catch (std::exception const &error) {
+                LOG(WARNING) << "Track model preview unavailable: " << error.what();
+            }
+        }
         std::vector<std::string> versions;
         for (auto const &assets : m_versions) versions.emplace_back(magic_enum::enum_name(assets.tag));
         m_uiManager->SetOptions("version", std::move(versions), static_cast<int>(m_version));
@@ -84,9 +99,14 @@ namespace OpenNFS {
     void TrackSelectionState::OnUpdate(float const deltaTime) {
         m_inputManager.Scan();
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-        m_uiManager->Update(m_inputManager);
+        m_uiManager->HandleInput(m_inputManager);
+        if (m_modelPreview) {
+            auto route = std::dynamic_pointer_cast<UIImage>(m_uiManager->GetElementWithID("routePreview"));
+            if (route) route->resource = m_modelPreview->Render(deltaTime);
+        }
+        m_uiManager->Render();
         if (m_uiManager->BackRequested()) m_nextState = GameState::MainMenu;
     }
-    void TrackSelectionState::OnExit() { m_uiManager.reset(); }
+    void TrackSelectionState::OnExit() { m_uiManager.reset(); m_modelPreview.reset(); }
     GameState TrackSelectionState::GetNextState() const { return m_nextState; }
 } // namespace OpenNFS

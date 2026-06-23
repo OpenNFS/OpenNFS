@@ -113,6 +113,8 @@ namespace OpenNFS {
             }
             if (auto image = std::dynamic_pointer_cast<UIImage>(old))
                 std::static_pointer_cast<UIImage>(current)->resource = image->resource;
+            if (auto shape = std::dynamic_pointer_cast<UIShape>(old))
+                std::static_pointer_cast<UIShape>(current)->samples = shape->samples;
             if (auto dropdown = std::dynamic_pointer_cast<UIDropdown>(old)) {
                 auto target = std::static_pointer_cast<UIDropdown>(current);
                 target->entries = dropdown->entries;

@@ -13,6 +13,7 @@
 
 namespace OpenNFS {
     class Car;
+    class RaceSession;
     class VehicleSelection;
     class TrackPreviewCache;
     // Context shared between all states
@@ -29,6 +30,7 @@ namespace OpenNFS {
         std::string menuCarKey;
         std::shared_ptr<TrackPreviewCache> trackPreviews;
         std::shared_ptr<MenuMusic> menuMusic;
+        std::shared_ptr<RaceSession> preparedRace;
         std::shared_ptr<Car> LoadMenuCar();
         std::string MenuLayoutPath(std::string const &page) const {
             return "../resources/ui/menu/layout/" + std::string(classicMenu ? "classic/" : "") + page + ".json";

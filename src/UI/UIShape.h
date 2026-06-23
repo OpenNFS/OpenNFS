@@ -1,9 +1,10 @@
 #pragma once
 
 #include "UIElement.h"
+#include <vector>
 
 namespace OpenNFS {
-    enum class ShapeType { Rectangle, Circle, Triangle };
+    enum class ShapeType { Rectangle, Circle, Triangle, Graph };
 
     class UIShape final : public UIElement {
       public:
@@ -17,5 +18,7 @@ namespace OpenNFS {
         int fill{0};
         float width;
         float height;
+        // Equally spaced samples normalized to [0, 1].
+        std::vector<float> samples;
     };
 } // namespace OpenNFS

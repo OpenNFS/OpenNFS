@@ -4,6 +4,7 @@
 #include "../Menu/MenuCatalog.h"
 #include "../UI/UIShape.h"
 #include "../UI/UIButton.h"
+#include "../Menu/VehiclePerformance.h"
 
 namespace OpenNFS {
     VehicleSelectionState::VehicleSelectionState(GameContext &context) : m_context(context), m_inputManager(context.window) {}
@@ -19,6 +20,7 @@ namespace OpenNFS {
             m_versions.push_back(assets);
         }
         UILayoutLoader::CallbackRegistry callbacks{
+            {"onPerformance", [this] { m_showPerformance = !m_showPerformance; RefreshPerformance(); }},
             {"onPlay", [this] { m_context.menuPage = "mainMenu"; m_nextState = GameState::MainMenu; }},
             {"onCollection", [this] { m_context.showroomOnly = true; m_uiManager->SetText("title", "GARAGE"); }},
             {"onSettings", [this] { m_context.menuPage = "settings"; m_nextState = GameState::MainMenu; }},
@@ -101,6 +103,7 @@ namespace OpenNFS {
     }
 
     void VehicleSelectionState::RefreshLabels() {
+        RefreshPerformance();
         m_uiManager->SetText("carName", m_cars.empty() ? "No cars available" : m_cars[m_selection]->carName);
         if (!m_context.classicMenu && !m_cars.empty()) {
             auto const &name = m_cars[m_selection]->carName;
@@ -144,6 +147,25 @@ namespace OpenNFS {
         m_uiManager->SetEnabled("go", bool(m_currentCar));
     }
 
+    void VehicleSelectionState::RefreshPerformance() {
+        VehiclePerformance const performance = m_currentCar ? DescribePerformance(m_currentCar->assetData, Config::get().metricHud)
+                                                           : VehiclePerformance{{"Performance data unavailable"}, {}, {}};
+        for (auto const &id : {"performancePanel", "performanceTitle", "torqueTitle", "torqueAxis", "torqueGraph"})
+            if (auto element = m_uiManager->GetElementWithID(id)) element->visible = m_showPerformance;
+        for (size_t row = 0; row < 7; ++row) {
+            auto const id = "performanceRow" + std::to_string(row);
+            m_uiManager->SetText(id, row < performance.lines.size() ? performance.lines[row] : "");
+            if (auto element = m_uiManager->GetElementWithID(id)) element->visible = m_showPerformance;
+        }
+        m_uiManager->SetText("torqueAxis", performance.torqueAxis);
+        m_uiManager->SetText("torqueTitle", performance.torque.empty() ? "" : "TORQUE CURVE (relative to peak)");
+        if (auto graph = std::dynamic_pointer_cast<UIShape>(m_uiManager->GetElementWithID("torqueGraph"))) {
+            graph->samples = performance.torque;
+            graph->visible = m_showPerformance && !performance.torque.empty();
+        }
+        m_uiManager->SetText("performanceToggle", m_showPerformance ? "Hide performance" : "Performance");
+    }
+
     void VehicleSelectionState::OnUpdate(float deltaTime) {
         m_inputManager.Scan();
         m_uiManager->HandleInput(m_inputManager);
@@ -168,7 +190,10 @@ namespace OpenNFS {
                     cursor.x >= preview->location.x && cursor.y >= preview->location.y &&
                     cursor.x < preview->location.x + preview->width * preview->scale &&
                     cursor.y < preview->location.y + preview->height * preview->scale;
-                m_vehicleSelection->Update(deltaTime, preview->width / preview->height, inside && !m_uiManager->CapturedInput(), m_inputManager.scrollY, !m_context.classicMenu);
+                auto panel = std::dynamic_pointer_cast<UIShape>(m_uiManager->GetElementWithID("performancePanel"));
+                bool const overPerformance = panel && panel->visible && cursor.x >= panel->location.x && cursor.y >= panel->location.y &&
+                    cursor.x < panel->location.x + panel->width * panel->scale && cursor.y < panel->location.y + panel->height * panel->scale;
+                m_vehicleSelection->Update(deltaTime, preview->width / preview->height, inside && !overPerformance && !m_uiManager->CapturedInput(), m_inputManager.scrollY, !m_context.classicMenu);
                 glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
             }
         }

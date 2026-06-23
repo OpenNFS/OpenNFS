@@ -20,6 +20,7 @@ namespace OpenNFS {
         void ChangeColour();
         void SelectColour(int index);
         void RefreshLabels();
+        void RefreshPerformance();
         GameContext &m_context;
         InputManager m_inputManager;
         std::unique_ptr<UIManager> m_uiManager;
@@ -29,6 +30,7 @@ namespace OpenNFS {
         std::vector<std::shared_ptr<CarMenuData>> m_cars;
         size_t m_version{0}, m_selection{0};
         bool m_loadPending{false};
+        bool m_showPerformance{false};
         GameState m_nextState{GameState::VehicleSelection};
     };
 } // namespace OpenNFS

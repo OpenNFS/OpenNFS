@@ -44,3 +44,18 @@ add_executable(WeatherRenderProbe ../../tools/WeatherRenderProbe.cpp
 target_link_libraries(WeatherRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 add_executable(NightLightingProbe ../../tools/NightLightingProbe.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(NightLightingProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
+add_executable(VehiclePerformanceTests VehiclePerformanceTests.cpp)
+target_link_libraries(VehiclePerformanceTests PRIVATE LibOpenNFS)
+add_test(NAME VehiclePerformanceTests COMMAND VehiclePerformanceTests)
+add_executable(PerformanceMenuProbe ../../tools/PerformanceMenuProbe.cpp
+    ../../src/UI/UIAssets.cpp ../../src/UI/UIFont.cpp ../../src/UI/UIFontAtlas.cpp
+    ../../src/UI/UIResource.cpp ../../src/UI/UIElement.cpp ../../src/UI/UIButton.cpp
+    ../../src/UI/UIDropdown.cpp ../../src/UI/UIImage.cpp ../../src/UI/UIShape.cpp
+    ../../src/UI/UITextField.cpp ../../src/UI/UILayoutLoader.cpp ../../src/UI/UIManager.cpp
+    ../../src/Renderer/UIRenderer.cpp ../../src/Renderer/Shaders/UIShader.cpp
+    ../../src/Renderer/Shaders/UITextShader.cpp ../../src/Renderer/Shaders/UIShapeShader.cpp
+    ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp
+    ../../src/Util/ImageLoader.cpp)
+target_link_libraries(PerformanceMenuProbe PRIVATE LibOpenNFS libglew_static glfw g3log freetype LinearMath ${OPENGL_LIBRARIES})
+add_executable(TrackModelProbe ../../tools/TrackModelProbe.cpp ../../src/Util/ImageLoader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(TrackModelProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})

@@ -27,9 +27,8 @@ namespace OpenNFS {
         m_shaderSet.UpdatePrograms();
     }
 
-    BaseShader::~BaseShader() {
-        glDeleteProgram(*m_programID);
-    }
+    // ShaderSet owns the programs, including replacements created by hot reload.
+    BaseShader::~BaseShader() = default;
 
     void BaseShader::use() const {
         glUseProgram(*m_programID);

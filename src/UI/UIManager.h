@@ -30,6 +30,7 @@ namespace OpenNFS {
         bool HasOpenDropdown() const;
         bool CapturedInput() const { return m_popupCaptured; }
         bool BackRequested() const { return m_backRequested; }
+        void ResizeToWindow();
 
         std::vector<std::shared_ptr<UIElement>> m_uiElements;
 
@@ -48,7 +49,6 @@ namespace OpenNFS {
         std::string m_layoutPath;
         UILayoutLoader::CallbackRegistry m_callbacks;
         uint32_t m_layoutWidth{}, m_layoutHeight{};
-        void ResizeToWindow();
 
         // Setup default callbacks for UI elements (used by default constructor)
         static UILayoutLoader::CallbackRegistry SetupDefaultCallbacks();

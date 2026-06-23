@@ -165,6 +165,25 @@ namespace OpenNFS {
         std::vector<GLfloat> vertices;
 
         switch (shape->shapeType) {
+        case ShapeType::Graph: {
+            auto segment = [&](glm::vec2 a, glm::vec2 b) {
+                glm::vec2 const delta = b - a;
+                if (glm::dot(delta, delta) == 0.f) return;
+                glm::vec2 const side = glm::normalize(glm::vec2(-delta.y, delta.x)) * shape->scale;
+                for (auto const point : {a + side, a - side, b - side, a + side, b - side, b + side})
+                    vertices.insert(vertices.end(), {point.x, point.y, 0.f, 0.f});
+            };
+            segment({x, y}, {x + w, y});
+            segment({x, y}, {x, y + h});
+            for (size_t i = 1; i < shape->samples.size(); ++i) {
+                float const previous = shape->samples[i - 1], current = shape->samples[i];
+                if (!std::isfinite(previous) || !std::isfinite(current)) continue;
+                float const step = w / float(shape->samples.size() - 1);
+                segment({x + float(i - 1) * step, y + std::clamp(previous, 0.f, 1.f) * h},
+                        {x + float(i) * step, y + std::clamp(current, 0.f, 1.f) * h});
+            }
+            break;
+        }
         case ShapeType::Rectangle:
             vertices = {
                 x,     y + h, 0.f, 1.f,

@@ -1,0 +1,11 @@
+{
+  "canvas": {"width": 640, "height": 480},
+  "elements": [
+    {"type":"shape", "id":"loadingBackground", "width":640, "height":480, "position":{"x":0,"y":0}, "colour":"#050710", "layer":200},
+    {"type":"image", "id":"loadingArt", "resource":"none", "width":640, "height":480, "position":{"x":0,"y":0}, "layer":100},
+    {"type":"textfield", "id":"loadingTrack", "font":"Menu", "text":"", "colour":"#CDD2E9", "scale":0.7, "position":{"x":32,"y":60}, "layer":10},
+    {"type":"textfield", "id":"loadingStatus", "font":"Menu", "text":"Loading track", "colour":"#CDD2E9", "scale":0.65, "position":{"x":32,"y":38}, "layer":10},
+    {"type":"shape", "id":"loadingBar", "width":576, "height":7, "position":{"x":32,"y":20}, "colour":"#202640", "layer":20},
+    {"type":"shape", "id":"loadingFill", "width":0, "height":7, "position":{"x":32,"y":20}, "colour":"#698CE0", "layer":10}
+  ]
+}
