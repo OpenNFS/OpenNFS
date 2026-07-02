@@ -11,6 +11,7 @@ namespace OpenNFS {
         void loadLifetime(float lifetime) const;
         void loadFadeStart(float fadeStart) const;
         void bindSkidTexture(GLuint textureID) const;
+        void bindOriginalTextures(GLuint textureID) const;
 
       protected:
         void bindAttributes() override;
@@ -23,5 +24,6 @@ namespace OpenNFS {
         GLint m_lifetimeLocation;
         GLint m_fadeStartLocation;
         GLint m_skidTextureLocation;
+        GLint m_originalTexturesLocation;
     };
 } // namespace OpenNFS

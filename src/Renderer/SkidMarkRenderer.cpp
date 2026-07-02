@@ -2,14 +2,19 @@
 #include "../Race/SkidMarkSystem.h"
 
 #include <cstring>
+#include <Shared/FSH/FshArchive.h>
 
 namespace OpenNFS {
+    namespace {
+        constexpr std::uint32_t OriginalMaterialBase = 7; // Legacy surface IDs occupy 0..6; shader uses the same split.
+    }
     SkidMarkRenderer::SkidMarkRenderer() {
         InitBuffers();
         GenerateDefaultTexture();
     }
 
     SkidMarkRenderer::~SkidMarkRenderer() {
+        glDeleteTextures(1, &m_originalTextureArray);
         if (m_vao != 0) {
             glDeleteVertexArrays(1, &m_vao);
         }
@@ -20,6 +25,90 @@ namespace OpenNFS {
             glDeleteTextures(1, &m_defaultTexture);
         }
         m_shader.cleanup();
+    }
+
+    void SkidMarkRenderer::LoadOriginalTextures(std::filesystem::path const &path, bool groundMarks) {
+        LibOpenNFS::Shared::FshArchive archive;
+        if (!archive.Load(path.string())) throw std::runtime_error("Cannot load skid textures: " + archive.LastError());
+        std::array<char const *, 3> const names{"skd0", "skd1", groundMarks ? "skdg" : "skd0"};
+        for (auto name : names)
+            if (!archive.GetTexture(name)) throw std::runtime_error(std::string("Missing skid texture: ") + name);
+        auto const &first = *archive.GetTexture(names[0]);
+        for (auto name : names) {
+            auto const &texture = *archive.GetTexture(name);
+            if (texture.Width() != first.Width() || texture.Height() != first.Height())
+                throw std::runtime_error("Skid texture array requires matching dimensions");
+        }
+        GLint previous;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &previous);
+        glDeleteTextures(1, &m_originalTextureArray);
+        glGenTextures(1, &m_originalTextureArray);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, m_originalTextureArray);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, first.Width(), first.Height(), 3, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            auto const pixels = archive.GetTexture(names[i])->ToRGBA();
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, static_cast<GLint>(i), first.Width(), first.Height(), 1,
+                           GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        }
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, previous);
+    }
+
+    void SkidMarkRenderer::RenderOriginal(BaseCamera const &camera, std::vector<NFS4::SkidMarks::BlockMarks> const &blocks) {
+        RenderOriginal(camera.projectionMatrix, camera.viewMatrix, blocks);
+    }
+
+    void SkidMarkRenderer::RenderOriginal(glm::mat4 const &projection, glm::mat4 const &view,
+                                         std::vector<NFS4::SkidMarks::BlockMarks> const &blocks) {
+        if (!m_originalTextureArray || blocks.empty()) return;
+        GLint program, vao, buffer, activeTexture, texture, srcRgb, dstRgb, srcAlpha, dstAlpha, equationRgb, equationAlpha;
+        GLboolean depthMask;
+        bool const blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program); glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer); glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture);
+        glActiveTexture(GL_TEXTURE1); glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &texture);
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRgb); glGetIntegerv(GL_BLEND_DST_RGB, &dstRgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha); glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB, &equationRgb); glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &equationAlpha);
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glBlendEquation(GL_FUNC_ADD);
+        glDisable(GL_CULL_FACE); glDepthMask(GL_FALSE);
+        m_shader.use();
+        m_shader.loadProjectionViewMatrices(projection, view);
+        glBindVertexArray(m_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+        m_vertices.clear();
+        for (auto const &block : blocks) {
+            for (std::size_t i = 0; i < block.count; ++i) {
+                auto const &mark = block.marks[i];
+                unsigned const textureIndex = mark.textureAndRepeats & 15;
+                if (textureIndex >= 3) continue;
+                float const repeats = static_cast<float>(mark.textureAndRepeats >> 4);
+                std::array<glm::vec2, 4> const uv{{{0, 0}, {1, 0}, {1, repeats}, {0, repeats}}};
+                for (unsigned index : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                    auto const &packed = mark.positions[index];
+                    glm::vec3 position = block.origin + glm::vec3(packed[0], packed[1], packed[2]) / NFS4::SkidMarks::CoordinatesPerMetre;
+                    position.x = -position.x;
+                    float const alpha = (index < 2 ? mark.startOpacity : mark.endOpacity) / 255.f;
+                    m_vertices.push_back({position, uv[index], {0, 1, 0}, 0, alpha, OriginalMaterialBase + textureIndex});
+                }
+            }
+        }
+        if (!m_vertices.empty()) {
+            glBufferData(GL_ARRAY_BUFFER, m_vertices.size() * sizeof(SkidMarkVertex), m_vertices.data(), GL_STREAM_DRAW);
+            m_shader.bindOriginalTextures(m_originalTextureArray);
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_vertices.size()));
+        }
+        glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, buffer); glUseProgram(program);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, texture); glActiveTexture(activeTexture);
+        glDepthMask(depthMask); glBlendFuncSeparate(srcRgb, dstRgb, srcAlpha, dstAlpha);
+        glBlendEquationSeparate(equationRgb, equationAlpha);
+        if (!blend) glDisable(GL_BLEND);
+        if (cull) glEnable(GL_CULL_FACE);
     }
 
     void SkidMarkRenderer::InitBuffers() {

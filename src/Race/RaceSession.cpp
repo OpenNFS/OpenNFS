@@ -55,10 +55,15 @@ namespace OpenNFS {
                     racerDirectories.push_back(std::filesystem::path(CAR_PATH)/"NFS_4"/racer->vehicle->assetPath);
                 m_engineAudio=std::make_unique<NFS4::EnginePlayback>(carDirectory,fallback,racerDirectories);
                 m_nearbyAudioCandidates.reserve(m_racerManager.racers.size());
-                m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) { _UpdateEngineAudio(context); });
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
+        m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) {
+            _UpdateEngineAudio(context);
+            if (auto const *scene = m_physicsManager.GetNFS4RoadScene())
+                m_skidMarkSystem.UpdateNFS4(context.tick, *scene, *m_track, m_racerManager.racers);
+        });
+        m_physicsManager.SetNFS3PostTick([this] { m_skidMarkSystem.UpdateNFS3(*m_track, m_racerManager.racers); });
         if (!Config::get().noSound && m_track->nfsVersion == NFSVersion::NFS_4 && m_physicsManager.GetNFS4RoadScene()) {
             try {
                 auto scene = NFS4::TrackAudioFromAssets(*m_track);
@@ -89,6 +94,7 @@ namespace OpenNFS {
 
     RaceSession::~RaceSession() {
         m_physicsManager.SetNFS4PostTick({});
+        m_physicsManager.SetNFS3PostTick({});
         if (m_trackAudio) {
             auto const stats = m_trackAudio->Stats();
             LOG(INFO) << "Race track audio: " << stats.audibleFrames << " audible frames, " << stats.requests << " requests, "

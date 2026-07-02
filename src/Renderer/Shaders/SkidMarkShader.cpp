@@ -24,6 +24,7 @@ namespace OpenNFS {
         m_lifetimeLocation = getUniformLocation("lifetime");
         m_fadeStartLocation = getUniformLocation("fadeStart");
         m_skidTextureLocation = getUniformLocation("skidTexture");
+        m_originalTexturesLocation = getUniformLocation("originalSkidTextures");
     }
 
     void SkidMarkShader::customCleanup() {
@@ -46,5 +47,13 @@ namespace OpenNFS {
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, textureID);
         loadSampler2D(m_skidTextureLocation, 0);
+        loadSampler2D(m_originalTexturesLocation, 1);
+    }
+
+    void SkidMarkShader::bindOriginalTextures(GLuint textureID) const {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, textureID);
+        loadSampler2D(m_skidTextureLocation, 0);
+        loadSampler2D(m_originalTexturesLocation, 1);
     }
 } // namespace OpenNFS

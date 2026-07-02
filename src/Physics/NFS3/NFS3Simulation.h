@@ -47,6 +47,11 @@ namespace OpenNFS::NFS3 {
         [[nodiscard]] bool Airborne() const {
             return m_airborne != 0;
         }
+        [[nodiscard]] auto const &WheelContacts() const { return m_wheelContacts; }
+        [[nodiscard]] auto const &WheelContactPositions() const { return m_wheelContactPositions; }
+        [[nodiscard]] std::uint64_t TickCount() const { return m_tick; }
+        [[nodiscard]] float RoadAlignment() const { return m_alignment; }
+        [[nodiscard]] Weather WeatherCondition() const { return m_environment.weather; }
 
       private:
         void UpdateContact();
@@ -63,6 +68,7 @@ namespace OpenNFS::NFS3 {
         Matrix3 m_basis{kIdentityBasis};
         RoadContact m_contact{};
         std::array<RoadContact, 4> m_wheelContacts{};
+        std::array<Vector3, 4> m_wheelContactPositions{}; // Projected predictive probes for presentation.
         std::uint64_t m_tick{512};
         std::uint16_t m_airborne{};
         float m_alignment{1}, m_accumulatedTurns{}, m_speed{}, m_clearance{};

@@ -2,20 +2,23 @@
 #include "../../src/Physics/NFS4/NFS4CarpAdapter.h"
 #include "../../src/Physics/NFS4/NFS4TrackAdapter.h"
 #include "../../src/Race/NFS4/AIRaceAssets.h"
+#include "../../src/Race/NFS4/SkidMarkSimulation.h"
+#include "../../src/Audio/NFS4/MusicSelection.h"
 #include <NFS4/PC/NFS4Loader.h>
 #include <NFS4/PC/HeightsFile.h>
 #include <iostream>
 
 int main(int argc, char **argv) {
     if (argc != 4 && argc != 5) {
-        std::cerr << "Usage: NFS4DriveProbe car-directory extraction-directory track-frd [--recovery|--ai]\n";
+        std::cerr << "Usage: NFS4DriveProbe car-directory extraction-directory track-frd [--recovery|--ai|--skids]\n";
         return 2;
     }
     try {
         namespace Physics = OpenNFS::NFS4;
         bool const testRecovery = argc == 5 && std::string(argv[4]) == "--recovery";
         bool const testAI = argc == 5 && std::string(argv[4]) == "--ai";
-        if (argc == 5 && !testRecovery && !testAI) throw std::runtime_error("Unknown probe option");
+        bool const testSkids = argc == 5 && std::string(argv[4]) == "--skids";
+        if (argc == 5 && !testRecovery && !testAI && !testSkids) throw std::runtime_error("Unknown probe option");
         auto const car = LibOpenNFS::NFS4::Loader::LoadCar(argv[1], argv[2], NFSVersion::NFS_4);
         LibOpenNFS::NFS4::FrdFile frd;
         if (!LibOpenNFS::NFS4::FrdFile::Load(argv[3], frd)) throw std::runtime_error("Cannot load FRD");
@@ -70,15 +73,45 @@ int main(int argc, char **argv) {
         float maximumSpeed = 0;
         float recoveredSpeed = 0;
         int maximumProgress = 0;
+        std::array<Physics::WheelMarkTrail, 4> trails;
+        std::array<glm::vec3, 4> dimensions;
+        std::array<char const *, 4> const names{":HLFW", ":HRFW", ":HRRW", ":HLRW"};
+        for (unsigned wheel = 0; wheel < 4; ++wheel) {
+            dimensions[wheel] = {.18f, .19f, .19f};
+            for (auto const &mesh : car.metadata.meshes) {
+                if (mesh.name != names[wheel] || mesh.m_vertices.empty()) continue;
+                auto minimum = mesh.m_vertices.front(), maximum = minimum;
+                for (auto const &vertex : mesh.m_vertices) { minimum = glm::min(minimum, vertex); maximum = glm::max(maximum, vertex); }
+                dimensions[wheel] = (maximum - minimum) * .5f;
+            }
+        }
+        std::vector<Physics::SkidMarks::BlockMarks> marks(roads.blocks.size());
+        Physics::MusicRandom markRandom;
+        std::size_t emitted = 0, stored = 0, badNormals = 0;
         std::cout << "tick,x,y,z,speed,rpm,gear,row,airborne,recovery_countdown,recovery_requests\n";
         for (; context.tick < (testRecovery ? 3072u : 1280u); ++context.tick) {
             bool const throttle = testRecovery || context.tick < 640;
             vehicle.command = {static_cast<std::uint8_t>(throttle ? 255 : 0),
                                static_cast<std::uint8_t>(throttle ? 0 : 255), 2, 0, false};
             if (testAI) vehicle.command = {};
+            if (testSkids && context.tick >= 320 && context.tick < 640) {
+                vehicle.command.steering = 64;
+                vehicle.command.handbrake = true;
+            }
             Physics::StepSimulation(vehicles, scene, context, random,callbacks);
             auto const &state = vehicle.state;
             auto const &body = state.collision.body;
+            if (testSkids) {
+                for (unsigned wheel = 0; wheel < 4; ++wheel) {
+                    auto quad = Physics::SampleWheelMark(state, roads, context.tick, wheel, dimensions[wheel], trails[wheel]);
+                    if (!quad) continue;
+                    ++emitted;
+                    auto const &contact = state.wheelRoads[wheel];
+                    float const normalLength = contact.normal.x * contact.normal.x + contact.normal.y * contact.normal.y + contact.normal.z * contact.normal.z;
+                    badNormals += normalLength < .5f || normalLength > 1.5f;
+                    stored += marks.at(contact.block).Add(*quad, frd.trackBlocks.at(contact.block).header.ptCentre, markRandom);
+                }
+            }
             if (!std::isfinite(body.position.x + body.position.y + body.position.z + body.velocity.x + body.velocity.y + body.velocity.z))
                 throw std::runtime_error("Non-finite simulation state");
             maximumSpeed = std::max(maximumSpeed, body.planarSpeed);
@@ -94,6 +127,10 @@ int main(int argc, char **argv) {
         if (testAI && maximumProgress < 10) throw std::runtime_error("AI did not advance through the track");
         if (testRecovery && (vehicle.state.recoveryRequests == 0 || recoveredSpeed < 2))
             throw std::runtime_error("Overturned car did not recover and resume driving");
+        if (testSkids) {
+            std::cout << "skids_emitted=" << emitted << " stored=" << stored << " bad_normals=" << badNormals << '\n';
+            if (stored == 0 || badNormals) throw std::runtime_error("Driving did not produce valid skid marks");
+        }
         return 0;
     } catch (std::exception const &error) {
         std::cerr << error.what() << '\n';

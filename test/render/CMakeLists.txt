@@ -59,3 +59,17 @@ add_executable(PerformanceMenuProbe ../../tools/PerformanceMenuProbe.cpp
 target_link_libraries(PerformanceMenuProbe PRIVATE LibOpenNFS libglew_static glfw g3log freetype LinearMath ${OPENGL_LIBRARIES})
 add_executable(TrackModelProbe ../../tools/TrackModelProbe.cpp ../../src/Util/ImageLoader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(TrackModelProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
+add_library(SkidMarkBridge SHARED SkidMarkBridge.cpp)
+target_link_libraries(SkidMarkBridge PRIVATE LibOpenNFS)
+add_executable(SkidMarkTests SkidMarkTests.cpp)
+target_link_libraries(SkidMarkTests PRIVATE LibOpenNFS)
+add_test(NAME SkidMarkTests COMMAND SkidMarkTests)
+add_executable(SkidMarkRenderProbe ../../tools/SkidMarkRenderProbe.cpp
+    ../../src/Renderer/SkidMarkRenderer.cpp ../../src/Renderer/Shaders/SkidMarkShader.cpp
+    ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(SkidMarkRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
+if(MSVC)
+    target_compile_options(SkidMarkBridge PRIVATE /fp:strict)
+else()
+    target_compile_options(SkidMarkBridge PRIVATE -fno-fast-math -ffp-contract=off)
+endif()

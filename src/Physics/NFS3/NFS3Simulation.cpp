@@ -71,6 +71,8 @@ namespace OpenNFS::NFS3 {
             RoadContact seed;
             seed.row = m_contact.row;
             contact = QueryRoad(probes[i], *m_roads, seed);
+            m_wheelContactPositions[i] = probes[i];
+            m_wheelContactPositions[i].y = RoadHeight(probes[i], contact.frame, contact.point);
         }
     }
     void Simulation::RoadResponse() {

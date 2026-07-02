@@ -5,11 +5,15 @@
 #include <glm/glm.hpp>
 #include <memory>
 #include <vector>
+#include "NFS4/WheelMarkTrail.h"
+#include "../Audio/NFS4/MusicSelection.h"
 
 namespace OpenNFS {
     // Forward declarations
     class Car;
     class CarAgent;
+    class Track;
+    namespace NFS4 { struct RoadScene; }
 
     // Surface categories for visual differentiation
     enum class SurfaceCategory : uint8_t {
@@ -59,6 +63,10 @@ namespace OpenNFS {
 
         // Update the system - call after physics step
         void Update(float deltaTime, std::vector<std::shared_ptr<CarAgent>> const &racers);
+        void UpdateNFS4(std::uint32_t tick, NFS4::RoadScene const &scene, Track const &track,
+                        std::vector<std::shared_ptr<CarAgent>> const &racers);
+        void UpdateNFS3(Track const &track, std::vector<std::shared_ptr<CarAgent>> const &racers);
+        [[nodiscard]] std::vector<NFS4::SkidMarks::BlockMarks> const &OriginalBlocks() const { return m_originalBlocks; }
 
         // Get all trails for rendering
         [[nodiscard]] std::vector<VehicleTrails> const &GetAllTrails() const {
@@ -99,6 +107,15 @@ namespace OpenNFS {
         void AgeSegments(float deltaTime);
 
         std::vector<VehicleTrails> m_vehicleTrails;
+        struct OriginalVehicleTrails {
+            std::array<NFS4::WheelMarkTrail, 4> wheels;
+            std::array<glm::vec3, 4> dimensions;
+            bool initialized{};
+        };
+        std::vector<OriginalVehicleTrails> m_originalVehicles;
+        std::vector<NFS4::SkidMarks::BlockMarks> m_originalBlocks;
+        NFS4::MusicRandom m_markRandom;
+        void InitializeOriginalVehicle(Car const &car, OriginalVehicleTrails &trails);
 
         // Configuration parameters
         float m_lifetime{15.0f};           // Total trail lifetime in seconds

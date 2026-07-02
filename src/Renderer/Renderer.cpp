@@ -17,6 +17,16 @@ namespace OpenNFS {
         : m_window(window), m_logger(onfsLogger), m_nfsAssetList(std::move(installedNFS)), m_track(currentTrack),
           m_skyRenderer(currentTrack->sky), m_debugRenderer(debugDrawer) {
         LOG(DEBUG) << "Renderer Initialised";
+        if (currentTrack->nfsVersion == NFSVersion::NFS_4) {
+            try {
+                m_skidMarkRenderer.LoadOriginalTextures(std::filesystem::path(currentTrack->basePath).parent_path().parent_path() / "gameart/sfx.fsh");
+            } catch (std::exception const &error) { LOG(WARNING) << "Skid textures unavailable: " << error.what(); }
+        }
+        if (currentTrack->nfsVersion == NFSVersion::NFS_3) {
+            try {
+                m_skidMarkRenderer.LoadOriginalTextures(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/render/pc/sfx.fsh", false);
+            } catch (std::exception const &error) { LOG(WARNING) << "Skid textures unavailable: " << error.what(); }
+        }
         if (currentTrack->nfsVersion == NFSVersion::NFS_3 && currentTrack->conditions.weather && currentTrack->sky &&
             currentTrack->sky->weather.type != LibOpenNFS::Shared::TrackPrecipitation::None) {
             auto const &source = currentTrack->sky->weather;
@@ -220,6 +230,7 @@ namespace OpenNFS {
         if (userParams.drawSkidMarks && skidMarkSystem) {
             m_skidMarkRenderer.Render(activeCamera, skidMarkSystem->GetAllTrails(),
                                        skidMarkSystem->GetLifetime(), skidMarkSystem->GetFadeStart());
+            m_skidMarkRenderer.RenderOriginal(activeCamera, skidMarkSystem->OriginalBlocks());
         }
 
         m_debugRenderer.Render(activeCamera);

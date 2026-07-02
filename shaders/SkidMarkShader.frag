@@ -10,6 +10,7 @@ out vec4 fragColor;
 
 // Uniforms
 uniform sampler2D skidTexture;
+uniform sampler2DArray originalSkidTextures;
 uniform float lifetime;      // Total lifetime in seconds (e.g., 15.0)
 uniform float fadeStart;     // When fade begins (fraction of lifetime, e.g., 0.3)
 
@@ -27,6 +28,13 @@ const vec3 surfaceColors[7] = vec3[7](
 
 void main() {
     // Sample the skid mark texture
+    // Original persistent quads already contain their material texture and
+    // endpoint opacity. Their UV repeat count and alpha do not change with age.
+    if (surfaceType >= 7u) {
+        vec4 texColor = texture(originalSkidTextures, vec3(UV, float(surfaceType - 7u)));
+        fragColor = vec4(texColor.rgb, texColor.a * intensity);
+        return;
+    }
     vec4 texColor = texture(skidTexture, UV);
 
     // Get the surface-specific tint

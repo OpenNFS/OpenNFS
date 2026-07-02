@@ -2,6 +2,8 @@
 #include "../Physics/Car.h"
 #include "../Physics/RaycastVehicle.h"
 #include "Agents/CarAgent.h"
+#include "NFS4/SkidMarkSimulation.h"
+#include "NFS3/SkidMarkSimulation.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -36,6 +38,8 @@ namespace OpenNFS {
     }
 
     void SkidMarkSystem::Clear() {
+        m_originalVehicles.clear();
+        m_originalBlocks.clear();
         for (auto &vehicleTrail : m_vehicleTrails) {
             for (auto &wheelTrail : vehicleTrail.wheelTrails) {
                 wheelTrail.Clear();
@@ -43,7 +47,71 @@ namespace OpenNFS {
         }
     }
 
-    // TODO: This is just dummy nonsense for now. Need to read track polyflags and produce a 2D map that we can lookup for surface type.
+    void SkidMarkSystem::InitializeOriginalVehicle(Car const &car, OriginalVehicleTrails &trails) {
+        if (!trails.initialized) {
+            // Original order is front-left, front-right, rear-right, rear-left.
+            std::array<GLCarModel const *, 4> const models{&car.leftFrontWheelModel, &car.rightFrontWheelModel,
+                &car.rightRearWheelModel, &car.leftRearWheelModel};
+            for (unsigned wheel = 0; wheel < 4; ++wheel) {
+                trails.dimensions[wheel] = {.18f, .19f, .19f};
+                if (!models[wheel]->m_vertices.empty()) {
+                    auto const [minimum, maximum] = Utils::GenDimensions(models[wheel]->m_vertices);
+                    trails.dimensions[wheel] = (maximum - minimum) * .5f;
+                }
+            }
+            trails.initialized = true;
+        }
+    }
+
+    void SkidMarkSystem::UpdateNFS4(std::uint32_t tick, NFS4::RoadScene const &scene, Track const &track,
+                                   std::vector<std::shared_ptr<CarAgent>> const &racers) {
+        m_originalBlocks.resize(scene.blocks.size());
+        m_originalVehicles.resize(racers.size());
+        for (std::size_t racer = 0; racer < racers.size(); ++racer) {
+            auto const &car = *racers[racer]->vehicle;
+            auto const *simulation = car.GetNFS4Simulation();
+            if (!simulation) continue;
+            auto &trails = m_originalVehicles[racer];
+            InitializeOriginalVehicle(car, trails);
+            auto const &state = simulation->state;
+            for (unsigned wheel = 0; wheel < 4; ++wheel) {
+                auto const &contact = state.wheelRoads[wheel];
+                auto quad = NFS4::SampleWheelMark(state, scene, tick, wheel, trails.dimensions[wheel], trails.wheels[wheel]);
+                if (quad && contact.block < track.trackBlocks.size()) {
+                    auto origin = track.trackBlocks[contact.block].position;
+                    origin.x = -origin.x; // Storage stays in original game coordinates.
+                    m_originalBlocks[contact.block].Add(*quad, origin, m_markRandom);
+                }
+            }
+        }
+    }
+
+    void SkidMarkSystem::UpdateNFS3(Track const &track, std::vector<std::shared_ptr<CarAgent>> const &racers) {
+        m_originalBlocks.resize(track.trackBlocks.size());
+        m_originalVehicles.resize(racers.size());
+        for (std::size_t racer = 0; racer < racers.size(); ++racer) {
+            auto const &car = *racers[racer]->vehicle;
+            auto const *simulation = car.GetNFS3Simulation();
+            if (!simulation) continue;
+            auto &trails = m_originalVehicles[racer];
+            InitializeOriginalVehicle(car, trails);
+            for (unsigned wheel = 0; wheel < 4; ++wheel) {
+                auto quad = NFS3::SampleWheelMark(*simulation, wheel, trails.dimensions[wheel], trails.wheels[wheel]);
+                if (!quad) continue;
+                auto const row = simulation->WheelContacts()[wheel].row;
+                for (std::size_t block = 0; block < track.trackBlocks.size(); ++block) {
+                    auto const &source = track.trackBlocks[block];
+                    if (row < source.virtualRoadStartIndex || row >= source.virtualRoadStartIndex + source.nVirtualRoadPositions) continue;
+                    auto origin = source.position;
+                    origin.x = -origin.x;
+                    m_originalBlocks[block].Add(*quad, origin, m_markRandom);
+                    break;
+                }
+            }
+        }
+    }
+
+    // Legacy Bullet surface categories; original simulations use their surface tables above.
     SurfaceCategory SkidMarkSystem::MapSurfaceType(int const nfsSurfaceType) {
         switch (nfsSurfaceType) {
             case 0:

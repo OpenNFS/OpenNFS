@@ -129,7 +129,9 @@ def main():
             original.put(CAR + offset, fmt, value)
         description = dict(state={n: getattr(state, n) for n, _ in State._fields_},
                            environment={n: getattr(environment, n) for n, _ in Environment._fields_})
+        original.put(CAR + 0x598, "i", 12345)  # Must be cleared, not merely left at its initial zero.
         expected = original.call(0x4AAED1)
+        check("front_axle_effect_state", original.get(CAR + 0x598, "i"), 0, description)
         actual = (cpp.powertrainAutomatic if automatic else cpp.powertrain)(p, derived, state, environment)
         check("acceleration", expected, actual, description)
         for name, offset, fmt in [("rpm", 0x590, "i"), ("gear", 0x50B, "B"), ("previousGear", 0x50A, "B"),

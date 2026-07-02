@@ -153,6 +153,7 @@ namespace OpenNFS {
                 for (auto const &car : m_activeVehicles)
                     if (car->physicsModel == PhysicsModel::NFS3_PC) car->Update(m_pDynamicsWorld.get(), tick);
                 m_pDynamicsWorld->stepSimulation(tick, 0);
+                if (m_nfs3PostTick) m_nfs3PostTick();
                 m_nfs3Accumulator -= tick;
             }
         } else {

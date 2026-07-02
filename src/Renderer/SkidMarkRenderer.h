@@ -3,6 +3,8 @@
 #include <GL/glew.h>
 #include <glm/glm.hpp>
 #include <vector>
+#include <filesystem>
+#include "../Race/NFS4/SkidMarks.h"
 
 #include "../Camera/BaseCamera.h"
 #include "Shaders/SkidMarkShader.h"
@@ -28,6 +30,10 @@ namespace OpenNFS {
 
         void Render(BaseCamera const &camera, std::vector<VehicleTrails> const &allTrails,
                     float lifetime, float fadeStart);
+        void LoadOriginalTextures(std::filesystem::path const &archive, bool groundMarks = true);
+        void RenderOriginal(BaseCamera const &camera, std::vector<NFS4::SkidMarks::BlockMarks> const &blocks);
+        void RenderOriginal(glm::mat4 const &projection, glm::mat4 const &view,
+                            std::vector<NFS4::SkidMarks::BlockMarks> const &blocks);
 
         // Delete copy operations (we manage OpenGL resources)
         SkidMarkRenderer(SkidMarkRenderer const &) = delete;
@@ -42,6 +48,7 @@ namespace OpenNFS {
         GLuint m_vao{0};
         GLuint m_vbo{0};
         GLuint m_defaultTexture{0};
+        GLuint m_originalTextureArray{};
 
         std::vector<SkidMarkVertex> m_vertices;
 
