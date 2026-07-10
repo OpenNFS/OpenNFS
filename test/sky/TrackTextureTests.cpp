@@ -7,7 +7,7 @@ int main(int argc, char **argv) {
         auto require=[](bool ok, char const *message) { if (!ok) throw std::runtime_error(message); };
         // Separate groups of variants, unrelated text and repeated names match
         // the converted-track layout; mirrored entries are not adjacent pairs.
-        std::array<std::string,7> tags{"<nonmirrored>","<nonmirrored>","<mirrored>","<mirrored>","<additive>","", "author note"};
+        std::array<std::string,7> tags{"<nonmirrored>","<nonmirrored>","<mirrored>","<mirrored>","<additive>","", "A1"};
         std::vector<std::uint8_t> bytes(16+tags.size()*8);
         auto put=[&](std::size_t offset, std::uint32_t value) {
             for (unsigned i=0;i<4;++i) bytes[offset+i]=static_cast<std::uint8_t>(value>>(8*i));
@@ -34,6 +34,11 @@ int main(int argc, char **argv) {
         require(all.Load(bytes),"unfiltered fixture loads");
         require(normal.Load(bytes,true),"filtered fixture loads");
         require(all.TextureCount()==7 && normal.TextureCount()==5,"only explicitly mirrored entries are omitted");
+        for (unsigned i=0;i<tags.size();++i) {
+            auto const &text=all.GetTexture(i).TextAttachments();
+            require(tags[i].empty() ? text.empty() : text.size()==1 && text.front()==tags[i],
+                    "FSH text attachments preserve the current entry's metadata without its terminator");
+        }
         unsigned index=0;
         for (unsigned original : {0u,1u,4u,5u,6u})
             require(normal.GetTexture(index++).ToRGBA()==all.GetTexture(original).ToRGBA(),"filter preserves pixel data and directory order");

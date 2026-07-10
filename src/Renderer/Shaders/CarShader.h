@@ -7,6 +7,7 @@
 #include "../../Scene/GlobalLight.h"
 #include "../../Util/ImageLoader.h"
 #include "../../shaders/ShaderPreamble.h"
+#include <Shared/HRZ/TrackSky.h>
 
 namespace OpenNFS {
     class CarShader : public BaseShader {
@@ -24,6 +25,7 @@ namespace OpenNFS {
         void setMultiTextured(bool multiTextured) const;
         void setPolyFlagged(bool polyFlagged) const;
         void loadEnvironmentMapTexture() const;
+        void SetEnvironmentMap(LibOpenNFS::Shared::SkyImage const &image);
         // CSM methods
         void loadCascadeData(CascadeData const &cascadeData) const;
         void loadShadowMapTextureArray(GLuint shadowMapTextureArrayID) const;

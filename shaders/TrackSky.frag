@@ -1,6 +1,7 @@
 in vec3 viewRay;
 out vec4 colour;
 uniform sampler2D panorama;
+uniform uint panoramaOnly;
 uniform vec2 horizonShape; // Radius, rotation in radians.
 uniform vec3 gradientShape; // Base height, relative middle, relative top.
 uniform vec2 imageLimits;
@@ -32,10 +33,11 @@ void main() {
         background = mix(earthBottom,earthTop,clamp(relativeHeight/max(gradientShape.y,0.001),0.0,1.0));
     }
     if (skyFlags.x > 0.5) background = vec3(0.0);
+    vec4 horizon=vec4(0.0);
     if (skyFlags.y > 0.5 && height >= imageLimits.x && height <= imageLimits.y) {
         vec2 uv = vec2(panoramaU, (imageLimits.y-height)/(imageLimits.y-imageLimits.x));
-        vec4 horizon = texture(panorama,uv);
+        horizon = texture(panorama,uv);
         background = mix(background,horizon.rgb,horizon.a);
     }
-    colour = vec4(background,1.0);
+    colour = panoramaOnly!=0u ? horizon : vec4(background,1.0);
 }

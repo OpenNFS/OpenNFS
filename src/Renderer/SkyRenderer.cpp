@@ -67,7 +67,7 @@ namespace OpenNFS {
 
     void SkyRenderer::Render(BaseCamera const &camera, GlobalLight const *light, float const elapsedTime, float const weatherMixFactor) {
         if (m_trackSky) {
-            m_trackSky->Render(camera);
+            m_trackSky->Render(camera,elapsedTime);
             return;
         }
         m_skydomeShader.use();

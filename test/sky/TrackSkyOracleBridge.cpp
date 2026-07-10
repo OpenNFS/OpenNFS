@@ -1,4 +1,6 @@
 #include "../../src/Renderer/NFS4/HorizonProjection.h"
+#include "../../src/Renderer/CloudDome.h"
+#include "../../src/Renderer/SunGeometry.h"
 #include <initializer_list>
 #include "../../src/Renderer/NFS3/WeatherDrops.h"
 #include "../../src/Renderer/NFS3/WeatherDraw.h"
@@ -16,6 +18,43 @@
 #else
 #define SKY_EXPORT extern "C"
 #endif
+
+SKY_EXPORT bool sunQuad(float const *input,float *output,bool rotates) {
+    auto const quad=OpenNFS::MakeSunQuad({input[0],input[1],input[2]},
+        {input[3],input[4],input[5]},input[6],rotates);
+    if (!quad) return false;
+    for (unsigned i=0;i<4;++i) for (unsigned axis=0;axis<3;++axis) output[i*3+axis]=(*quad)[i][axis];
+    return true;
+}
+
+SKY_EXPORT void cloudDome(unsigned brightness, unsigned variance, float const *settings, unsigned *seed,
+                          float *positions, float *uv, unsigned *colours) {
+    OpenNFS::NFS4::MusicRandom random;
+    std::copy_n(seed,6,random.state.begin());
+    auto const dome=OpenNFS::Clouds::CloudDome::Generate(
+        {brightness,variance,settings[0],settings[1],settings[2],settings[3],settings[4]},random);
+    for (unsigned i=0;i<dome.positions.size();++i) {
+        for (unsigned axis=0;axis<3;++axis) {
+            positions[i*3+axis]=dome.positions[i][axis];
+            uv[i*3+axis]=axis<2 ? dome.textureCoordinates[i][axis] : 0;
+        }
+        colours[i]=dome.colours[i];
+    }
+    std::copy(random.state.begin(),random.state.end(),seed);
+}
+
+SKY_EXPORT void cloudDomeNFS3(unsigned brightness, unsigned variance, float const *settings, unsigned *seed,
+                              float *positions, unsigned *colours, bool fixedAlpha) {
+    OpenNFS::NFS4::MusicRandom random;
+    std::copy_n(seed,6,random.state.begin());
+    auto const dome=OpenNFS::Clouds::CloudDome::Generate(
+        {brightness,variance,settings[0],settings[1],settings[2],1,1},random,OpenNFS::Clouds::Game::NFS3,fixedAlpha);
+    for (unsigned i=0;i<dome.positions.size();++i) {
+        for (unsigned axis=0;axis<3;++axis) positions[i*3+axis]=dome.positions[i][axis];
+        colours[i]=dome.colours[i];
+    }
+    std::copy(random.state.begin(),random.state.end(),seed);
+}
 
 SKY_EXPORT bool weatherShelter(float const *camera, int const *centre, signed char const *directions,
                               unsigned char const *flags, int row, int count, bool reverse) {

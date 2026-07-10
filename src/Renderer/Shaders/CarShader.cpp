@@ -132,6 +132,19 @@ namespace OpenNFS {
         glDeleteTextures(1, &envMapTextureID);
     }
 
+    void CarShader::SetEnvironmentMap(LibOpenNFS::Shared::SkyImage const &image) {
+        if (!image.width || !image.height || image.rgba.size() != std::size_t(image.width) * image.height * 4) return;
+        GLint previous;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+        glBindTexture(GL_TEXTURE_2D, envMapTextureID);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width, image.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindTexture(GL_TEXTURE_2D, previous);
+    }
+
     void CarShader::loadEnvMapTextureData() {
         std::string const filename{"../resources/misc/sky_textures/CHRD.BMP"};
         int width, height;

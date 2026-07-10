@@ -1,4 +1,8 @@
 add_executable(VehicleRenderPoseTests VehicleRenderPoseTests.cpp)
+add_executable(CloudRenderProbe ../../tools/CloudRenderProbe.cpp
+    ../../src/Renderer/TrackSkyRenderer.cpp
+    ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(CloudRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
 target_link_libraries(VehicleRenderPoseTests PRIVATE LinearMath)
 add_test(NAME VehicleRenderPoseTests COMMAND VehicleRenderPoseTests)
 add_executable(HudLayoutTests HudLayoutTests.cpp ../../src/UI/HudLayout.cpp)

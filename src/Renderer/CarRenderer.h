@@ -10,6 +10,7 @@ namespace OpenNFS {
       public:
         explicit CarRenderer() = default;
         ~CarRenderer();
+        void SetEnvironmentMap(LibOpenNFS::Shared::SkyImage const &image) { m_carShader.SetEnvironmentMap(image); }
         void Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
                     GLuint shadowMapArrayID, bool showroom = false) const;
 

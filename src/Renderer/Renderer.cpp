@@ -17,6 +17,7 @@ namespace OpenNFS {
         : m_window(window), m_logger(onfsLogger), m_nfsAssetList(std::move(installedNFS)), m_track(currentTrack),
           m_skyRenderer(currentTrack->sky), m_debugRenderer(debugDrawer) {
         LOG(DEBUG) << "Renderer Initialised";
+        if (currentTrack->sky) m_carRenderer.SetEnvironmentMap(currentTrack->sky->reflection);
         if (currentTrack->nfsVersion == NFSVersion::NFS_4) {
             try {
                 m_skidMarkRenderer.LoadOriginalTextures(std::filesystem::path(currentTrack->basePath).parent_path().parent_path() / "gameart/sfx.fsh");
