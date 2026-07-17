@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "../Camera/HermiteCamera.h"
+#include "../Camera/TrackContact.h"
 #include "../Config.h"
 #include "../Race/Agents/CarAgent.h"
 #include "../Scene/Entity.h"
@@ -23,6 +24,7 @@
 #include "SkyRenderer.h"
 #include "TrackRenderer.h"
 #include "WeatherRenderer.h"
+#include "NFS3/FogDistance.h"
 
 namespace OpenNFS {
     // Forward declarations
@@ -56,7 +58,8 @@ namespace OpenNFS {
                     GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                     std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> targetedEntity,
                     SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {},
-                    NFS3::RaceStartFrame const *startFrame = nullptr);
+                    NFS3::RaceStartFrame const *startFrame = nullptr,
+                    std::optional<CameraTrackContact> cameraContact = {});
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
         [[nodiscard]] std::span<NFS3::RainDropSound const> WeatherSounds() const { return m_weatherSounds; }
         [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }
@@ -65,6 +68,8 @@ namespace OpenNFS {
 
       private:
         void _RenderWeather(BaseCamera const &camera, float elapsed);
+        void _UpdateFog(BaseCamera const &camera, bool renderSky, int highStakesFogMode,
+                        std::optional<CameraTrackContact> cameraContact);
         bool _DrawMenuBar(AssetData &loadedAssets) const;
         void _DrawDebugUI(ParamData &userParams, float deltaTime, BaseCamera const &camera);
         static void _DrawNFS4PhysicsDebug(std::vector<std::shared_ptr<CarAgent>> const &racers);
@@ -97,6 +102,11 @@ namespace OpenNFS {
         bool m_weatherFirstFrame{true};
         std::vector<NFS3::RainDropSound> m_weatherSounds;
         int m_rainIntensity{};
+        NFS3::FogDistance m_fogDistance;
+        FogParameters m_fog;
+        FogParameters m_skyFog;
+        int m_cameraRoadSlice{-1};
+        bool m_cameraPolygonCovered{};
 
         // Smoothed deltatime for stable FPS display
         static constexpr size_t kDeltaTimeHistorySize = 60; // Average over 60 frames

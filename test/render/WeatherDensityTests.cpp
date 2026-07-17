@@ -118,6 +118,22 @@ int main() {
                 "sheltered particles produce neither geometry nor sound nor random draws");
         WeatherSettings settings;
         settings.type = Precipitation::Rain;
+        auto hsSettings=settings;
+        hsSettings.game=OpenNFS::WeatherEffects::ParticleGame::HighStakes;
+        WeatherSystem fullHS(hsSettings,{1,2,3,4,5,6});
+        hsSettings.densityPercent=25;
+        WeatherSystem sparseHS(hsSettings,{1,2,3,4,5,6});
+        WeatherFrameInput hsFrame;
+        hsFrame.tick=2;
+        hsFrame.cameraPosition={1000,1000,1000}; // Force edge respawn before drawing.
+        require(fullHS.Frame(hsFrame).density==400 && sparseHS.Frame(hsFrame).density==100,
+                "HS drawing density applies the track percentage");
+        require(fullHS.RandomState()==sparseHS.RandomState(),"HS percentage must not reduce movement or respawn RNG consumption");
+        for (unsigned i=0;i<800;++i) {
+            auto const &a=fullHS.Particles().Field(0).positions[i];
+            auto const &b=sparseHS.Particles().Field(0).positions[i];
+            require(a.x==b.x && a.y==b.y && a.z==b.z,"HS percentage leaves particle simulation unchanged");
+        }
         WeatherSystem system(settings, {1,2,3,4,5,6});
         WeatherFrameInput frame;
         frame.camera = view;

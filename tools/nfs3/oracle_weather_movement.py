@@ -16,13 +16,24 @@ def main():
     parser.add_argument('bridge', type=Path)
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--snow', action='store_true')
+    parser.add_argument('--game', choices=['nfs3','nfs4'], default='nfs3')
     args = parser.parse_args()
     kind = 2 if args.snow else 1
     maximum = 800 if args.snow else 400
-    original = Oracle(args.executable)
+    if args.game=='nfs4':
+        original=Oracle(args.executable,{'17a0f96c3bcfb94fc72d31a429ef56e14ec028e4a6ed1f692cdd8efc0b762980'})
+        random_address,type_address,tick_address=0x5c3a68,0x8b1ba8,0x853b5c
+        initializer,movement,shelter=0x542610,0x542ff0,0x439b00
+        position_address,history_address,clock_address=0x8b6748,0x8b1c48,0x8b1c28
+    else:
+        original = Oracle(args.executable)
+        random_address,type_address,tick_address=0x5644e0,0x8ca1e8,0x7d3684
+        initializer,movement,shelter=0x4dcdf0,0x4dd5e0,0x420d60
+        position_address,history_address,clock_address=0x8c56e8,0x8c0be8,0x8c0be0
     native = c.CDLL(str(args.bridge.resolve()))
-    native.createWeatherParticles.argtypes = [c.POINTER(c.c_uint), c.c_int]
-    native.createWeatherParticles.restype = c.c_void_p
+    create=native.createWeatherParticlesHS if args.game=='nfs4' else native.createWeatherParticles
+    create.argtypes = [c.POINTER(c.c_uint), c.c_int]
+    create.restype = c.c_void_p
     native.destroyWeatherParticles.argtypes = [c.c_void_p]
     native.advanceWeatherParticles.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.POINTER(c.c_float), c.c_uint, c.c_bool]
     native.readWeatherParticles.argtypes = [c.c_void_p, c.POINTER(c.c_float), c.POINTER(c.c_float), c.POINTER(c.c_uint), c.POINTER(c.c_int)]
@@ -33,17 +44,17 @@ def main():
         cpu.reg_write(UC_X86_REG_EAX, int(sheltered))
         cpu.reg_write(UC_X86_REG_ESP, stack + 4)
         cpu.reg_write(UC_X86_REG_EIP, target)
-    original.cpu.hook_add(UC_HOOK_CODE, shelter_query, begin=0x420d60, end=0x420d60)
+    original.cpu.hook_add(UC_HOOK_CODE, shelter_query, begin=shelter, end=shelter)
     rng = random.Random(0x4dd5e0)
     failures = []
     compared = 0
     for scenario in range(16):
         seed = [rng.getrandbits(32) for _ in range(6)]
-        original.put(0x5644e0, '6I', *seed)
-        original.put(0x8ca1e8, 'B', kind)
-        original.put(0x7d3684, 'i', 0)
-        original.call(0x4dcdf0, floating=False, instruction_limit=2000000)
-        handle = native.createWeatherParticles((c.c_uint * 6)(*seed), kind)
+        original.put(random_address, '6I', *seed)
+        original.put(type_address, 'I', kind)
+        original.put(tick_address, 'i', 0)
+        original.call(initializer, floating=False, instruction_limit=2000000)
+        handle = create((c.c_uint * 6)(*seed), kind)
         try:
             tick = 0
             for step in range(128):
@@ -54,21 +65,21 @@ def main():
                 sheltered = bool(step % 2)
                 original.put(CAR + 4, 'I', view)
                 original.put(CAR + 8, '3f', *camera)
-                original.put(0x7d3684, 'i', tick)
-                original.call(0x4dd5e0, edx=density, floating=False, instruction_limit=2000000)
+                original.put(tick_address, 'i', tick)
+                original.call(movement, edx=density, floating=False, instruction_limit=2000000)
                 native.advanceWeatherParticles(handle, view, tick, camera, density, sheltered)
                 positions = (c.c_float * 4800)()
                 history = (c.c_float * 6400)()
                 state = (c.c_uint * 6)()
                 clocks = (c.c_int * 2)()
                 native.readWeatherParticles(handle, positions, history, state, clocks)
-                expected = bytes(original.cpu.mem_read(0x8c56e8,19200))
+                expected = bytes(original.cpu.mem_read(position_address,19200))
                 same_positions = bytes(positions) == expected
-                same_state = bytes(state) == bytes(original.cpu.mem_read(0x5644e0,24))
-                same_clocks = bytes(clocks) == bytes(original.cpu.mem_read(0x8c0be0,8))
+                same_state = bytes(state) == bytes(original.cpu.mem_read(random_address,24))
+                same_clocks = bytes(clocks) == bytes(original.cpu.mem_read(clock_address,8))
                 same_history = True
                 for v in range(2):
-                    raw = bytes(original.cpu.mem_read(0x8c0be8 + v*9600,9600))
+                    raw = bytes(original.cpu.mem_read(history_address + v*9600,9600))
                     for i in range(800):
                         values = struct.unpack_from('<ffBB',raw,i*12)
                         offset = (v*800+i)*4
@@ -79,7 +90,7 @@ def main():
                     break
         finally:
             native.destroyWeatherParticles(handle)
-    report = dict(executable_sha256=original.sha256, type=kind, updates=compared, failed=len(failures), supplied_environment='00420d60 camera shelter query only', failures=failures[:8])
+    report = dict(game=args.game,executable_sha256=original.sha256, type=kind, updates=compared, failed=len(failures), supplied_environment=f'{shelter:08x} camera shelter query only', failures=failures[:8])
     args.report.write_text(json.dumps(report, indent=2)+'\n')
     print(json.dumps(report, indent=2))
     return int(bool(failures))

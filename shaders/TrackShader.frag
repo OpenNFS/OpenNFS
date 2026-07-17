@@ -182,4 +182,5 @@ void main(){
         vec3 lighting = (ambient + (1.0 - shadow) * (totalDiffuse + totalSpecular) + HeadlightContribution() * spotlightVisibility) * nfsColor.rgb;
         color = vec4(lighting, 1.0);
     }
+    color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);
 }

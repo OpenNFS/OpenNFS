@@ -52,7 +52,7 @@ namespace OpenNFS {
         void Render(BaseCamera const &camera, float elapsed) {
             Render(camera.projectionMatrix*glm::mat4(glm::mat3(camera.viewMatrix)),camera.position,elapsed);
         }
-        void Render(glm::mat4 const &projectionRotation, glm::vec3 const &cameraPosition, float elapsed) {
+        void Render(glm::mat4 const &projectionRotation, glm::vec3 const &cameraPosition, float elapsed, FogParameters const &fog = {}) {
             auto const tick=static_cast<std::uint64_t>(std::max(0.,double(elapsed)*64.));
             if (tick<m_tick) { m_tick=0; m_wind={}; }
             while (m_tick<tick) {
@@ -74,6 +74,7 @@ namespace OpenNFS {
             glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD);
             glBlendFunc(GL_SRC_ALPHA,m_settings.type==1 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
             use();
+            loadFog(m_settings.fog && fog.clouds ? fog : FogParameters{});
             loadMat4(m_matrix,glm::value_ptr(projectionRotation)); loadFloat(m_height,cameraPosition.y);
             float const reciprocal=m_settings.visualHeight==0 ? 0 : 1.f/m_settings.visualHeight;
             loadVec2(m_uv,glm::vec2(-cameraPosition.x,cameraPosition.z)*reciprocal+m_wind);

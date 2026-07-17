@@ -12,7 +12,7 @@ namespace OpenNFS {
       public:
         explicit SkyRenderer(std::shared_ptr<LibOpenNFS::Shared::TrackSky const> const &sky = {});
         ~SkyRenderer();
-        void Render(BaseCamera const &camera, GlobalLight const *light, float elapsedTime, float weatherMixFactor);
+        void Render(BaseCamera const &camera, GlobalLight const *light, float elapsedTime, float weatherMixFactor, FogParameters const &fog = {});
 
       private:
         static constexpr uint32_t SKYDOME_SCALE_FACTOR = 3000;

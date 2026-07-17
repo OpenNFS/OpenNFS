@@ -15,10 +15,10 @@ namespace OpenNFS {
         TrackSkyRenderer(TrackSkyRenderer const &) = delete;
         TrackSkyRenderer &operator=(TrackSkyRenderer const &) = delete;
         ~TrackSkyRenderer() override;
-        void Render(BaseCamera const &camera, float elapsed=0);
-        void Render(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, float elapsed);
+        void Render(BaseCamera const &camera, float elapsed=0, FogParameters const &fog = {});
+        void Render(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, float elapsed, FogParameters const &fog = {});
       private:
-        void RenderHorizon(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, bool panoramaOnly);
+        void RenderHorizon(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, bool panoramaOnly, FogParameters const &fog);
         void bindAttributes() override {}
         void getAllUniformLocations() override;
         void customCleanup() override {}
@@ -28,6 +28,7 @@ namespace OpenNFS {
         GLint m_skyTop{}, m_skyBottom{}, m_oppositeSky{}, m_earthTop{}, m_earthBottom{}, m_panorama{};
         GLint m_stripForward{}, m_stripShape{};
         GLint m_panoramaOnly{};
+        GLint m_cameraForward{};
         std::unique_ptr<CloudRenderer> m_clouds;
         std::unique_ptr<SunRenderer> m_sun;
     };

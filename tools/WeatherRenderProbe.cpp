@@ -7,7 +7,7 @@
 int main(int argc, char **argv) {
     GLFWwindow *window=nullptr;
     try {
-        if (argc!=3) throw std::runtime_error("Usage: WeatherRenderProbe weather.fsh output-directory (run from build/)");
+        if (argc!=3 && argc!=4) throw std::runtime_error("Usage: WeatherRenderProbe weather.fsh output-directory [hs] (run from build/)");
         auto worker=g3::LogWorker::createLogWorker(); g3::initializeLogging(worker.get());
         if (!glfwInit()) throw std::runtime_error("Cannot initialize GLFW");
         glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
@@ -25,6 +25,10 @@ int main(int argc, char **argv) {
                 using namespace OpenNFS::NFS3;
                 renderer.Load(argv[1],type);
                 WeatherSettings settings; settings.type=type;
+                if (argc==4) {
+                    if (std::string(argv[3])!="hs") throw std::runtime_error("Unknown weather game");
+                    settings.game=OpenNFS::WeatherEffects::ParticleGame::HighStakes;
+                }
                 WeatherSystem system(settings,{1,2,3,4,5,6});
                 WeatherFrameInput input;
                 input.camera.basis={1,0,0,0,1,0,0,0,1};

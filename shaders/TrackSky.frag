@@ -9,6 +9,7 @@ uniform vec3 skyFlags; // Black horizon, has panorama, camera-facing strip.
 uniform vec3 stripForward;
 uniform vec3 stripShape; // Centre texture coordinate, circumference, camera height.
 uniform vec3 skyTop, skyBottom, oppositeSkyBottom, earthTop, earthBottom;
+uniform vec3 cameraForward;
 
 void main() {
     const float tau = 6.28318530718;
@@ -24,6 +25,9 @@ void main() {
         height = direction.y/depth*horizonShape.x + stripShape.z;
     }
     float relativeHeight = height - gradientShape.x;
+    float fogDepth = dot(normalize(viewRay),cameraForward)*horizonShape.x/max(length(direction.xz),0.00001);
+    if (skyFlags.z > 0.5)
+        fogDepth = dot(normalize(viewRay),cameraForward)*horizonShape.x/max(dot(direction,stripForward),0.00001);
     vec3 horizonColour = mix(oppositeSkyBottom, skyBottom, 0.5 + 0.5 * cos(angle));
     vec3 background;
     if (relativeHeight >= gradientShape.y) {
@@ -31,12 +35,14 @@ void main() {
         background = mix(horizonColour,skyTop,amount);
     } else {
         background = mix(earthBottom,earthTop,clamp(relativeHeight/max(gradientShape.y,0.001),0.0,1.0));
+        background = ApplyTrackFog(background,fogDepth);
     }
     if (skyFlags.x > 0.5) background = vec3(0.0);
     vec4 horizon=vec4(0.0);
     if (skyFlags.y > 0.5 && height >= imageLimits.x && height <= imageLimits.y) {
         vec2 uv = vec2(panoramaU, (imageLimits.y-height)/(imageLimits.y-imageLimits.x));
         horizon = texture(panorama,uv);
+        horizon.rgb = ApplyTrackFog(horizon.rgb,fogDepth);
         background = mix(background,horizon.rgb,horizon.a);
     }
     colour = panoramaOnly!=0u ? horizon : vec4(background,1.0);

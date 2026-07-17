@@ -4,6 +4,7 @@
 #include <glm/vec3.hpp>
 
 #include "ShaderSet.h"
+#include "../FogParameters.h"
 
 namespace OpenNFS {
     class BaseShader {
@@ -17,6 +18,7 @@ namespace OpenNFS {
         static void unbind();
         void cleanup();
         void HotReload();
+        void loadFog(FogParameters const &fog) const;
 
       protected:
         static void loadMat4(GLint location, GLfloat const *value);

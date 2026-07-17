@@ -3,6 +3,10 @@ add_executable(CloudRenderProbe ../../tools/CloudRenderProbe.cpp
     ../../src/Renderer/TrackSkyRenderer.cpp
     ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(CloudRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
+add_executable(SkyFogRenderProbe ../../tools/SkyFogRenderProbe.cpp
+    ../../src/Renderer/TrackSkyRenderer.cpp
+    ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(SkyFogRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
 target_link_libraries(VehicleRenderPoseTests PRIVATE LinearMath)
 add_test(NAME VehicleRenderPoseTests COMMAND VehicleRenderPoseTests)
 add_executable(HudLayoutTests HudLayoutTests.cpp ../../src/UI/HudLayout.cpp)
@@ -48,6 +52,8 @@ add_executable(WeatherRenderProbe ../../tools/WeatherRenderProbe.cpp
 target_link_libraries(WeatherRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 add_executable(NightLightingProbe ../../tools/NightLightingProbe.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(NightLightingProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
+add_executable(FogRenderProbe ../../tools/FogRenderProbe.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(FogRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 add_executable(VehiclePerformanceTests VehiclePerformanceTests.cpp)
 target_link_libraries(VehiclePerformanceTests PRIVATE LibOpenNFS)
 add_test(NAME VehiclePerformanceTests COMMAND VehiclePerformanceTests)

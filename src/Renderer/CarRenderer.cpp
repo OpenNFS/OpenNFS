@@ -2,8 +2,9 @@
 
 namespace OpenNFS {
     void CarRenderer::Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
-                             GLuint const shadowMapArrayID, bool const showroom) const {
+                             GLuint const shadowMapArrayID, bool const showroom, FogParameters const &fog) const {
         m_carShader.use();
+        m_carShader.loadFog(showroom ? FogParameters{} : fog);
         m_carShader.setShowroom(showroom);
 
         // This shader state doesn't change during a car renderpass

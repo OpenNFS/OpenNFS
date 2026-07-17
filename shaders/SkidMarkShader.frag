@@ -3,6 +3,7 @@ in vec2 UV;
 in vec3 normal;
 in float age;
 in float intensity;
+in float fogDepth;
 flat in uint surfaceType;
 
 // Output color
@@ -32,7 +33,7 @@ void main() {
     // endpoint opacity. Their UV repeat count and alpha do not change with age.
     if (surfaceType >= 7u) {
         vec4 texColor = texture(originalSkidTextures, vec3(UV, float(surfaceType - 7u)));
-        fragColor = vec4(texColor.rgb, texColor.a * intensity);
+        fragColor = vec4(ApplyTrackFog(texColor.rgb,fogDepth), texColor.a * intensity);
         return;
     }
     vec4 texColor = texture(skidTexture, UV);
@@ -64,5 +65,5 @@ void main() {
         discard;
     }
 
-    fragColor = vec4(finalColor, finalAlpha);
+    fragColor = vec4(ApplyTrackFog(finalColor,fogDepth), finalAlpha);
 }

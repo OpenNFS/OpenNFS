@@ -171,4 +171,5 @@ void main(){
 
 	// Output color = color of the texture at the specified UV
     color = vec4(totalDiffuse, 1.0) * (carTexColor + envReflectivity * envTexColor) + vec4(totalSpecular * (1.0 - shadow), 1.0);
+    color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);
 }

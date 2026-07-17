@@ -46,6 +46,15 @@ namespace OpenNFS {
         m_shaderSet.UpdatePrograms();
     }
 
+    void BaseShader::loadFog(FogParameters const &fog) const {
+        // Resolve against the current program, including hot-reloaded programs.
+        glUniform1i(getUniformLocation("fogEnabled"),fog.enabled);
+        if (fog.enabled) {
+            loadVec3(getUniformLocation("fogColour"),fog.colour);
+            glUniform1fv(getUniformLocation("fogTable"),static_cast<GLsizei>(fog.table.size()),fog.table.data());
+        }
+    }
+
     void BaseShader::loadMat4(GLint const location, GLfloat const *value) {
         glUniformMatrix4fv(location, 1, GL_FALSE, value);
     }

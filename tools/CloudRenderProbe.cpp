@@ -1,4 +1,6 @@
 #include "../src/Renderer/TrackSkyRenderer.h"
+#include "../src/Renderer/NFS3/FogDistance.h"
+#include "../src/Renderer/NFS4/FogDistance.h"
 #include <GLFW/glfw3.h>
 #include <g3log/logworker.hpp>
 #include <fstream>
@@ -23,6 +25,23 @@ int main(int argc,char **argv) {
             auto sky=argc==5 ? LibOpenNFS::Shared::LoadNFS3Sky(argv[2],argv[3],argv[1],conditions) :
                 LibOpenNFS::Shared::LoadNFS4Sky(argv[2],argv[1],conditions);
             OpenNFS::TrackSkyRenderer renderer(sky);
+            OpenNFS::FogParameters fog;
+            if (argc==5) {
+                using OpenNFS::NFS3::FogDistance;
+                auto const sample=sky.fog.base;
+                int const scale=FogDistance::SkyScale(sky.horizon.radius,sky.fog.horizonAmount);
+                if (scale!=0) fog.SetRange(FogDistance::ScaledRange(sample.density,scale));
+                else {
+                    FogDistance initialState;
+                    if (auto const range=initialState.SetDensity(sample.density,true)) fog.SetRange(*range);
+                }
+                fog.colour=glm::vec3(sample.colour[0],sample.colour[1],sample.colour[2])/255.f;
+            } else {
+                auto const sample=sky.fog.base;
+                int const scale=OpenNFS::Fog::HorizonScale(sky.horizon.radius,sky.fog.horizonAmount);
+                fog.SetRange(OpenNFS::NFS4::FogDistance::GlideRange(OpenNFS::Fog::ScaledRange(sample.density,scale)));
+                fog.colour=glm::vec3(sample.colour[0],sample.colour[1],sample.colour[2])/255.f;
+            }
             auto const projection=glm::perspective(glm::radians(70.f),640.f/480,.1f,10000.f);
             glm::vec3 direction(0,.15f,-1);
             if (sky.sunSettings.enabled) {
@@ -36,7 +55,7 @@ int main(int argc,char **argv) {
                 glViewport(0,0,640,480); glClearColor(.15f,.25f,.4f,1); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
                 glEnable(GL_CULL_FACE); glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST);
                 glDepthMask(GL_TRUE); glActiveTexture(GL_TEXTURE3); glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
-                renderer.Render(projection,view,{float(frame)*50,0,0},float(frame)*10);
+                renderer.Render(projection,view,{float(frame)*50,0,0},float(frame)*10,fog);
                 GLint active,equation; GLboolean mask;
                 glGetIntegerv(GL_ACTIVE_TEXTURE,&active); glGetIntegerv(GL_BLEND_EQUATION_RGB,&equation); glGetBooleanv(GL_DEPTH_WRITEMASK,&mask);
                 if (active!=GL_TEXTURE3 || equation!=GL_FUNC_REVERSE_SUBTRACT || !mask || !glIsEnabled(GL_CULL_FACE) || glIsEnabled(GL_BLEND) || glIsEnabled(GL_DEPTH_TEST))

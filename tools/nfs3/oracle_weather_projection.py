@@ -15,8 +15,16 @@ def main():
     parser.add_argument('executable',type=Path)
     parser.add_argument('bridge',type=Path)
     parser.add_argument('--report',type=Path,required=True)
+    parser.add_argument('--game',choices=['nfs3','nfs4'],default='nfs3')
     args=parser.parse_args()
-    original=Oracle(args.executable)
+    if args.game=='nfs4':
+        original=Oracle(args.executable,{'17a0f96c3bcfb94fc72d31a429ef56e14ec028e4a6ed1f692cdd8efc0b762980'})
+        routine=0x454100
+        viewport=[0x5b0950,0x5b0954,0x680f98,0x680f9c,0x680f94,0x680f78,0x680f7c,0x680f80,0x680f84]
+    else:
+        original=Oracle(args.executable)
+        routine=0x4bf4c0
+        viewport=[0x56009c,0x5600a0,0x5600a4,0x5600a8,0x7d34f8,0x7d34fc,0x7d350c,0x7d3504,0x7d3500]
     native=c.CDLL(str(args.bridge.resolve()))
     native.projectWeather.argtypes=[c.POINTER(c.c_float)]*3
     native.projectWeather.restype=None
@@ -35,10 +43,8 @@ def main():
         original.put(CAR+0x100,'9f',*parameters[:9])
         original.put(CAR+0x200,'3f',*parameters[9:12])
         original.put(CAR+0x300,'3f',*source)
-        original.put(0x56009c,'4f',*parameters[12:16])
-        for address,index in [(0x7d34f8,16),(0x7d34fc,17),(0x7d350c,18),(0x7d3504,19),(0x7d3500,20)]:
-            original.put(address,'f',parameters[index])
-        original.call(0x4bf4c0,edx=CAR+0x300,floating=False,stack_arguments=struct.pack('<I',CAR+0x400),
+        for address,value in zip(viewport,parameters[12:]): original.put(address,'f',value)
+        original.call(routine,edx=CAR+0x300,floating=False,stack_arguments=struct.pack('<I',CAR+0x400),
                       registers={UC_X86_REG_EAX:1,UC_X86_REG_EBX:CAR+0x100,UC_X86_REG_ECX:CAR+0x200})
         expected=bytes(original.cpu.mem_read(CAR+0x400,16))
         flag=bytes(original.cpu.mem_read(CAR+0x414,1))[0]
@@ -51,7 +57,7 @@ def main():
                  for a,b in zip(expected_values,output[:4]))
         if not same or flag!=output[4]:
             failures.append(dict(case=case,expected=list(expected_values)+[flag],actual=list(output)))
-    report=dict(executable_sha256=original.sha256,cases=10000,failed=len(failures),failures=failures[:8])
+    report=dict(game=args.game,executable_sha256=original.sha256,cases=10000,failed=len(failures),failures=failures[:8])
     args.report.write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(report,indent=2))
     return int(bool(failures))

@@ -35,11 +35,12 @@ namespace OpenNFS {
                 LOG(WARNING) << "Countdown speech unavailable: " << error.what();
             }
         }
-        if (!Config::get().noSound && m_track->nfsVersion==NFSVersion::NFS_3 && m_track->conditions.weather &&
+        if (!Config::get().noSound && (m_track->nfsVersion==NFSVersion::NFS_3 || m_track->nfsVersion==NFSVersion::NFS_4) && m_track->conditions.weather &&
             m_track->sky && m_track->sky->weather.type==LibOpenNFS::Shared::TrackPrecipitation::Rain) {
             try {
                 auto const path=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio/sfx/rain.bnk";
-                m_rainSounds=std::make_unique<NFS3::RainPlayback>(LibOpenNFS::Shared::EaSoundBank(path));
+                m_rainSounds=std::make_unique<NFS3::RainPlayback>(LibOpenNFS::Shared::EaSoundBank(path),
+                    m_track->nfsVersion==NFSVersion::NFS_4 ? RainGame::HighStakes : RainGame::NFS3);
                 m_rainOutput=std::make_unique<AudioOutput>(*m_rainSounds,NFS3::RainPlayback::OutputRate);
             } catch (std::exception const &error) {
                 m_rainSounds.reset();
@@ -309,9 +310,18 @@ namespace OpenNFS {
             m_physicsManager.GetDynamicsWorld()->debugDrawWorld();
         }
 
+        std::optional<CameraTrackContact> cameraContact;
+        if (m_activeCameraMode==FOLLOW_CAR) {
+            auto const target=m_renderer.GetCameraTargetVehicleID();
+            if (target<m_racerManager.racers.size()) {
+                auto const *vehicle=m_racerManager.racers[target]->vehicle->GetNFS4Simulation();
+                auto const *scene=m_physicsManager.GetNFS4RoadScene();
+                if (vehicle && scene) cameraContact=CameraContactFromRoad(*scene,vehicle->state.preparedRoad.contact);
+            }
+        }
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_hermiteCamera, m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
-                                           m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr);
+                                           m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr,cameraContact);
 
         if (m_rainSounds) {
             m_rainSounds->SetIntensity(m_renderer.RainIntensity());

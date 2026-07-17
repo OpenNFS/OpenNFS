@@ -45,22 +45,23 @@ namespace OpenNFS {
         m_stripForward=getUniformLocation("stripForward");
         m_stripShape=getUniformLocation("stripShape");
         m_panoramaOnly=getUniformLocation("panoramaOnly");
+        m_cameraForward=getUniformLocation("cameraForward");
     }
 
-    void TrackSkyRenderer::Render(BaseCamera const &camera, float elapsed) {
-        Render(camera.projectionMatrix,camera.viewMatrix,camera.position,elapsed);
+    void TrackSkyRenderer::Render(BaseCamera const &camera, float elapsed, FogParameters const &fog) {
+        Render(camera.projectionMatrix,camera.viewMatrix,camera.position,elapsed,fog);
     }
 
-    void TrackSkyRenderer::Render(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, float elapsed) {
-        RenderHorizon(projection,view,position,false);
+    void TrackSkyRenderer::Render(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, float elapsed, FogParameters const &fog) {
+        RenderHorizon(projection,view,position,false,fog);
         if (m_sun && !m_sun->InFront()) m_sun->Render(projection,view);
-        if (m_clouds) m_clouds->Render(projection*glm::mat4(glm::mat3(view)),position,elapsed);
+        if (m_clouds) m_clouds->Render(projection*glm::mat4(glm::mat3(view)),position,elapsed,fog);
         if (m_sun && m_sun->InFront()) m_sun->Render(projection,view);
         // Original 004cd4a0 submits the panorama after clouds and sun.
-        if ((m_clouds || m_sun) && m_texture) RenderHorizon(projection,view,position,true);
+        if ((m_clouds || m_sun) && m_texture) RenderHorizon(projection,view,position,true,fog);
     }
 
-    void TrackSkyRenderer::RenderHorizon(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, bool panoramaOnly) {
+    void TrackSkyRenderer::RenderHorizon(glm::mat4 const &projection, glm::mat4 const &view, glm::vec3 const &position, bool panoramaOnly, FogParameters const &fog) {
         GLint depthFunction, activeTexture, texture, vertexArray, program;
         GLint srcRGB,dstRGB,srcAlpha,dstAlpha,eqRGB,eqAlpha;
         glGetIntegerv(GL_BLEND_SRC_RGB,&srcRGB); glGetIntegerv(GL_BLEND_DST_RGB,&dstRGB);
@@ -85,6 +86,8 @@ namespace OpenNFS {
             glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         }
         use();
+        loadFog(fog);
+        loadVec3(m_cameraForward,glm::transpose(glm::mat3(view))*glm::vec3(0,0,-1));
         loadUint(m_panoramaOnly,panoramaOnly ? 1u : 0u);
         loadMat4(m_inverseProjection,glm::value_ptr(glm::inverse(projection)));
         loadMat3(m_cameraRotation,glm::value_ptr(glm::transpose(glm::mat3(view))));

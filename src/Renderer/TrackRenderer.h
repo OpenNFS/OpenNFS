@@ -20,7 +20,7 @@ namespace OpenNFS {
 
         void Render(std::vector<std::shared_ptr<CarAgent>> const &racers, BaseCamera const &camera, GLuint trackTextureArrayID,
                     std::vector<std::shared_ptr<Entity>> const &visibleEntities, std::vector<LibOpenNFS::BaseLight const *> const &lights,
-                    ParamData const &userParams, GLuint depthTextureID, float ambientFactor);
+                    ParamData const &userParams, GLuint depthTextureID, float ambientFactor, FogParameters const &fog = {});
         void RenderLights(BaseCamera const &camera, std::vector<LibOpenNFS::BaseLight const *> const &lights);
 
       private:

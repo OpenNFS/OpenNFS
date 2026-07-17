@@ -6,9 +6,14 @@
 #include <backends/imgui_impl_opengl3.h>
 #include <implot.h>
 #include <NFS3/CollisionData.h>
+#include <NFS4/PC/CollisionData.h>
 #include <Shared/HRZ/TrackSky.h>
 #include "../Physics/NFS3/NFS3RoadGeometry.h"
 #include "NFS3/WeatherShelter.h"
+#include "FogRegions.h"
+#include "NFS4/FogDistance.h"
+#include "NFS4/FogMode.h"
+#include "NFS4/WeatherShelter.h"
 
 namespace OpenNFS {
     Renderer::Renderer(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
@@ -28,16 +33,20 @@ namespace OpenNFS {
                 m_skidMarkRenderer.LoadOriginalTextures(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/render/pc/sfx.fsh", false);
             } catch (std::exception const &error) { LOG(WARNING) << "Skid textures unavailable: " << error.what(); }
         }
-        if (currentTrack->nfsVersion == NFSVersion::NFS_3 && currentTrack->conditions.weather && currentTrack->sky &&
+        bool const highStakes=currentTrack->nfsVersion==NFSVersion::NFS_4;
+        if ((currentTrack->nfsVersion == NFSVersion::NFS_3 || highStakes) && currentTrack->conditions.weather && currentTrack->sky &&
             currentTrack->sky->weather.type != LibOpenNFS::Shared::TrackPrecipitation::None) {
             auto const &source = currentTrack->sky->weather;
             NFS3::WeatherSettings settings;
+            settings.game=highStakes ? WeatherEffects::ParticleGame::HighStakes : WeatherEffects::ParticleGame::NFS3;
+            settings.densityPercent=source.densityPercent;
             settings.type = source.type == LibOpenNFS::Shared::TrackPrecipitation::Snow ? NFS3::Precipitation::Snow : NFS3::Precipitation::Rain;
             settings.cycleDurations = {source.stayTimeOn,source.fadeTimeOff,source.stayTimeOff,source.fadeTimeOn};
             settings.startSlice=source.startSlice; settings.endSlice=source.endSlice; settings.fadeSlices=source.fade;
             settings.roadSlices=static_cast<int>(currentTrack->virtualRoad.size());
             try {
-                m_weatherRenderer.Load(std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/render/pc/weather.fsh", settings.type);
+                m_weatherRenderer.Load(std::filesystem::path(RESOURCE_PATH) /
+                    (highStakes ? "NFS_4/data/gameart/weather.fsh" : "NFS_3/gamedata/render/pc/weather.fsh"), settings.type);
                 // Isolated deterministic presentation stream; original shared
                 // race-wide RNG ownership has not yet been integrated.
                 m_weather=std::make_unique<NFS3::WeatherSystem>(settings,
@@ -73,17 +82,10 @@ namespace OpenNFS {
         input.projection=projection;
         input.resetView=m_weatherFirstFrame || glm::length(camera.position-m_weatherCamera)>25.f;
         m_weatherFirstFrame=false; m_weatherCamera=camera.position;
-        if (m_track->nfs3Collision && !m_track->nfs3Collision->virtualRoad.empty()) {
+        if (m_track->nfs3Collision && m_cameraRoadSlice>=0) {
             auto const &roads=m_track->nfs3Collision->virtualRoad;
             glm::vec3 const originalPosition(input.cameraPosition.x,input.cameraPosition.y,input.cameraPosition.z);
-            float nearest=std::numeric_limits<float>::max();
-            // Free/flythrough cameras do not yet expose the original camera's
-            // cached road row. Find a geometric row until that adapter exists.
-            for (std::size_t i=0;i<roads.size();++i) {
-                auto const difference=originalPosition-glm::vec3(roads[i].refPt)/65536.f;
-                float const distance=glm::dot(difference,difference);
-                if (distance<nearest) { nearest=distance; input.roadSlice=static_cast<int>(i); }
-            }
+            input.roadSlice=m_cameraRoadSlice;
             auto const &road=roads[input.roadSlice];
             glm::vec3 direction=glm::transpose(glm::mat3(camera.viewMatrix))*glm::vec3(0,0,-1);
             direction.x=-direction.x;
@@ -95,10 +97,86 @@ namespace OpenNFS {
                 input.sheltered=NFS3::WeatherSheltered(static_cast<std::uint8_t>(roads[shelter.row].unknown>>16),shelter.rightSide);
             }
         }
+        if (m_track->nfs4Collision && m_cameraRoadSlice>=0) {
+            auto const &roads=m_track->nfs4Collision->virtualRoad;
+            input.roadSlice=m_cameraRoadSlice;
+            if (roads.size()>=3) {
+                auto vector=[](glm::vec3 const &v) { return NFS4::WeatherVector{v.x,v.y,v.z}; };
+                glm::vec3 direction=glm::transpose(glm::mat3(camera.viewMatrix))*glm::vec3(0,0,-1);
+                direction.x=-direction.x;
+                int const selected=NFS4::WeatherShelterRow(vector(direction),vector(roads[input.roadSlice].forward),
+                    input.roadSlice,static_cast<int>(roads.size()),false);
+                auto const &road=roads[selected];
+                auto const cover=road.unknown2[4]; // Original FRD cover bytes at offsets 80/81.
+                input.sheltered=NFS4::WeatherSheltered({input.cameraPosition.x,input.cameraPosition.y,input.cameraPosition.z},
+                    vector(road.refPt),vector(road.right),static_cast<std::uint8_t>(cover),static_cast<std::uint8_t>(cover>>8),
+                    m_cameraPolygonCovered);
+            }
+        }
         auto const frame=m_weather->Frame(input);
         m_weatherSounds=frame.sounds;
         m_rainIntensity=frame.rainIntensityPercent;
         m_weatherRenderer.Render(frame,m_weather->DropGeometry(0,projection),width,height);
+    }
+
+    void Renderer::_UpdateFog(BaseCamera const &camera, bool renderSky, int highStakesFogMode,
+                              std::optional<CameraTrackContact> cameraContact) {
+        m_cameraRoadSlice=-1;
+        m_cameraPolygonCovered=false;
+        bool const highStakes=m_track->nfsVersion==NFSVersion::NFS_4;
+        auto const mode=NFS4::EffectiveFogMode(static_cast<NFS4::FogMode>(highStakesFogMode),true);
+        if ((!highStakes && m_track->nfsVersion!=NFSVersion::NFS_3) || !m_track->sky) {
+            m_fog.enabled=false;
+            m_skyFog.enabled=false;
+            return;
+        }
+        int slice=-1;
+        if (highStakes && m_track->nfs4Collision && cameraContact && cameraContact->roadRow>=0 &&
+            static_cast<std::size_t>(cameraContact->roadRow)<m_track->nfs4Collision->virtualRoad.size()) {
+            slice=cameraContact->roadRow;
+            m_cameraPolygonCovered=cameraContact->coveredPolygon;
+        }
+        if (slice<0 && (m_track->nfs3Collision || m_track->nfs4Collision)) {
+            glm::vec3 const position(-camera.position.x,camera.position.y,camera.position.z);
+            float nearest=std::numeric_limits<float>::max();
+            // Free cameras do not expose the original cached road slice yet.
+            // Use the same geometric adapter as weather until that is available.
+            auto consider=[&](std::size_t i,glm::vec3 const &reference) {
+                auto const offset=position-reference;
+                float const distance=glm::dot(offset,offset);
+                if (distance<nearest) { nearest=distance; slice=static_cast<int>(i); }
+            };
+            if (m_track->nfs3Collision) {
+                auto const &roads=m_track->nfs3Collision->virtualRoad;
+                for (std::size_t i=0;i<roads.size();++i) consider(i,glm::vec3(roads[i].refPt)/65536.f);
+            } else {
+                auto const &roads=m_track->nfs4Collision->virtualRoad;
+                for (std::size_t i=0;i<roads.size();++i) consider(i,roads[i].refPt);
+            }
+        }
+        auto const &settings=m_track->sky->fog;
+        m_cameraRoadSlice=slice;
+        if (highStakes && mode==NFS4::FogMode::Disabled) {
+            m_fog.enabled=false; m_skyFog.enabled=false;
+            return;
+        }
+        auto const sample=Fog::EvaluateFogRegions(slice,settings.base,settings.regions,
+            highStakes ? Fog::ZeroDensityRegions::Ignore : Fog::ZeroDensityRegions::Include);
+        if (highStakes) m_fog.SetRange(NFS4::FogDistance::WorldRange(sample.density));
+        else if (auto const range=m_fogDistance.SetDensity(sample.density,true)) m_fog.SetRange(*range);
+        m_fog.colour=glm::vec3(sample.colour[0],sample.colour[1],sample.colour[2])/255.f;
+        int const skyScale=Fog::HorizonScale(m_track->sky->horizon.radius,settings.horizonAmount);
+        int const skyRange=Fog::ScaledRange(sample.density,skyScale);
+        // Glide's zero-range command disables fog without replacing its table.
+        // Fog-enabled sky polygons re-enable that retained world table.
+        if (highStakes) m_skyFog.SetRange(NFS4::FogDistance::GlideRange(skyRange));
+        else if (skyRange==0) m_skyFog=m_fog;
+        else m_skyFog.SetRange(skyRange);
+        m_skyFog.colour=m_fog.colour;
+        m_skyFog.clouds=!highStakes || NFS4::CloudFogEnabled(mode,true);
+        // The original post-sky restore skips a zero density, leaving the
+        // sky's table installed for the following world draws in that case.
+        if (!highStakes && renderSky && sample.density==0) m_fog=m_skyFog;
     }
 
     std::shared_ptr<GLFWwindow> Renderer::InitOpenGL(std::string const &windowName) {
@@ -177,9 +255,10 @@ namespace OpenNFS {
                           GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                           std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> const targetedEntity,
                           SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing,
-                          NFS3::RaceStartFrame const *startFrame) {
+                          NFS3::RaceStartFrame const *startFrame, std::optional<CameraTrackContact> cameraContact) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
+        _UpdateFog(activeCamera,userParams.drawSkydome,userParams.highStakesFogMode,cameraContact);
 
         // Perform frustum culling to get visible entities, from perspective of active camera
         _FrustumCull(activeCamera, activeLight, racers[0], userParams);
@@ -216,7 +295,7 @@ namespace OpenNFS {
         // Render the environment (CSM shadow pass)
         m_shadowMapRenderer.Render(activeLight, activeCamera, m_track->textureArrayID, visibleEntities, racers);
         if (userParams.drawSkydome) {
-            m_skyRenderer.Render(activeCamera, activeLight, totalTime, userParams.weatherMixFactor);
+            m_skyRenderer.Render(activeCamera, activeLight, totalTime, userParams.weatherMixFactor,m_skyFog);
         }
 
         // Night assets already carry their authored ambient colours. Do not
@@ -224,14 +303,14 @@ namespace OpenNFS {
         float const ambientFactor = m_track->conditions.night ? 0.f :
             std::max(0.f, activeLight->position.y / (OrbitalManager::SKYDOME_RADIUS) * 0.5f);
         m_trackRenderer.Render(racers, activeCamera, m_track->textureArrayID, visibleEntities, visibleLights, userParams,
-                               m_shadowMapRenderer.GetTextureArrayID(), ambientFactor);
+                               m_shadowMapRenderer.GetTextureArrayID(), ambientFactor,m_fog);
         m_trackRenderer.RenderLights(activeCamera, visibleLights);
 
         // Render skid marks after track, before cars (correct depth ordering for decals)
         if (userParams.drawSkidMarks && skidMarkSystem) {
             m_skidMarkRenderer.Render(activeCamera, skidMarkSystem->GetAllTrails(),
-                                       skidMarkSystem->GetLifetime(), skidMarkSystem->GetFadeStart());
-            m_skidMarkRenderer.RenderOriginal(activeCamera, skidMarkSystem->OriginalBlocks());
+                                       skidMarkSystem->GetLifetime(), skidMarkSystem->GetFadeStart(),m_fog);
+            m_skidMarkRenderer.RenderOriginal(activeCamera, skidMarkSystem->OriginalBlocks(),m_fog);
         }
 
         m_debugRenderer.Render(activeCamera);
@@ -241,7 +320,7 @@ namespace OpenNFS {
 
         // Render the Car and racers with CSM shadows
         for (auto &racer : racers) {
-            m_carRenderer.Render(racer->vehicle, activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID());
+            m_carRenderer.Render(racer->vehicle, activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID(),false,m_fog);
         }
 
         if (userParams.drawAIState) {
@@ -436,6 +515,8 @@ namespace OpenNFS {
         ImGui::Checkbox("Vroad Viz", &userParams.drawVroad);
         ImGui::Checkbox("CAN Debug", &userParams.drawCAN);
         ImGui::Checkbox("Draw Skydome", &userParams.drawSkydome);
+        if (m_track->nfsVersion==NFSVersion::NFS_4)
+            ImGui::Combo("High Stakes fog", &userParams.highStakesFogMode, "Off\0Full\0Exclude clouds\0");
         ImGui::Checkbox("Draw Minimap", &userParams.drawMinimap);
         ImGui::Checkbox("Draw Skid Marks", &userParams.drawSkidMarks);
         if (Config::get().hsPhysics) {

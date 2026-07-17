@@ -46,8 +46,9 @@ namespace OpenNFS {
     void TrackRenderer::Render(std::vector<std::shared_ptr<CarAgent>> const &racers, BaseCamera const &camera,
                                GLuint const trackTextureArrayID, std::vector<std::shared_ptr<Entity>> const &visibleEntities,
                                std::vector<LibOpenNFS::BaseLight const *> const &lights, ParamData const &userParams,
-                               GLuint const depthTextureID, float const ambientFactor) {
+                               GLuint const depthTextureID, float const ambientFactor, FogParameters const &fog) {
         m_trackShader.use();
+        m_trackShader.loadFog(fog);
         // This shader state doesn't change during a track renderpass
         m_trackShader.setClassic(userParams.useClassicGraphics);
         m_trackShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);

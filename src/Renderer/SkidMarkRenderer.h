@@ -29,11 +29,11 @@ namespace OpenNFS {
         ~SkidMarkRenderer();
 
         void Render(BaseCamera const &camera, std::vector<VehicleTrails> const &allTrails,
-                    float lifetime, float fadeStart);
+                    float lifetime, float fadeStart, FogParameters const &fog = {});
         void LoadOriginalTextures(std::filesystem::path const &archive, bool groundMarks = true);
-        void RenderOriginal(BaseCamera const &camera, std::vector<NFS4::SkidMarks::BlockMarks> const &blocks);
+        void RenderOriginal(BaseCamera const &camera, std::vector<NFS4::SkidMarks::BlockMarks> const &blocks, FogParameters const &fog = {});
         void RenderOriginal(glm::mat4 const &projection, glm::mat4 const &view,
-                            std::vector<NFS4::SkidMarks::BlockMarks> const &blocks);
+                            std::vector<NFS4::SkidMarks::BlockMarks> const &blocks, FogParameters const &fog = {});
 
         // Delete copy operations (we manage OpenGL resources)
         SkidMarkRenderer(SkidMarkRenderer const &) = delete;

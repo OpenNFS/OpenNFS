@@ -57,12 +57,12 @@ namespace OpenNFS {
         glBindTexture(GL_TEXTURE_2D_ARRAY, previous);
     }
 
-    void SkidMarkRenderer::RenderOriginal(BaseCamera const &camera, std::vector<NFS4::SkidMarks::BlockMarks> const &blocks) {
-        RenderOriginal(camera.projectionMatrix, camera.viewMatrix, blocks);
+    void SkidMarkRenderer::RenderOriginal(BaseCamera const &camera, std::vector<NFS4::SkidMarks::BlockMarks> const &blocks, FogParameters const &fog) {
+        RenderOriginal(camera.projectionMatrix, camera.viewMatrix, blocks,fog);
     }
 
     void SkidMarkRenderer::RenderOriginal(glm::mat4 const &projection, glm::mat4 const &view,
-                                         std::vector<NFS4::SkidMarks::BlockMarks> const &blocks) {
+                                         std::vector<NFS4::SkidMarks::BlockMarks> const &blocks, FogParameters const &fog) {
         if (!m_originalTextureArray || blocks.empty()) return;
         GLint program, vao, buffer, activeTexture, texture, srcRgb, dstRgb, srcAlpha, dstAlpha, equationRgb, equationAlpha;
         GLboolean depthMask;
@@ -78,6 +78,7 @@ namespace OpenNFS {
         glBlendEquation(GL_FUNC_ADD);
         glDisable(GL_CULL_FACE); glDepthMask(GL_FALSE);
         m_shader.use();
+        m_shader.loadFog(fog);
         m_shader.loadProjectionViewMatrices(projection, view);
         glBindVertexArray(m_vao);
         glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
@@ -268,7 +269,7 @@ namespace OpenNFS {
     }
 
     void SkidMarkRenderer::Render(BaseCamera const &camera, std::vector<VehicleTrails> const &allTrails,
-                                   float const lifetime, float const fadeStart) {
+                                 float const lifetime, float const fadeStart, FogParameters const &fog) {
         if (allTrails.empty()) {
             return;
         }
@@ -295,6 +296,7 @@ namespace OpenNFS {
 
         // Use shader and set uniforms
         m_shader.use();
+        m_shader.loadFog(fog);
         m_shader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
         m_shader.loadLifetime(lifetime);
         m_shader.loadFadeStart(fadeStart);

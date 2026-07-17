@@ -1,6 +1,12 @@
 #include "../../src/Renderer/NFS4/HorizonProjection.h"
 #include "../../src/Renderer/CloudDome.h"
 #include "../../src/Renderer/SunGeometry.h"
+#include "../../src/Renderer/FogRegions.h"
+#include "../../src/Renderer/NFS3/FogDistance.h"
+#include "../../src/Renderer/NFS4/FogDistance.h"
+#include "../../src/Renderer/NFS4/FogMode.h"
+#include "../../src/Renderer/NFS4/WeatherShelter.h"
+#include "../../src/Renderer/GlideFog.h"
 #include <initializer_list>
 #include "../../src/Renderer/NFS3/WeatherDrops.h"
 #include "../../src/Renderer/NFS3/WeatherDraw.h"
@@ -18,6 +24,69 @@
 #else
 #define SKY_EXPORT extern "C"
 #endif
+
+SKY_EXPORT void glideFog(float density, unsigned char *output) {
+    auto const table=OpenNFS::GlideFog::Generate(density);
+    std::copy(table.begin(),table.end(),output);
+}
+
+SKY_EXPORT bool cloudFogHS(int mode, bool supported, bool trackFog) {
+    using namespace OpenNFS::NFS4;
+    return CloudFogEnabled(EffectiveFogMode(static_cast<FogMode>(mode),supported),trackFog);
+}
+
+SKY_EXPORT bool weatherShelterHS(float const *camera, float const *roads, unsigned char const *flags,
+                               int row, int count, bool reverse, bool polygonCovered) {
+    using namespace OpenNFS::NFS4;
+    auto vector=[](float const *p) { return WeatherVector{p[0],p[1],p[2]}; };
+    int const selected=WeatherShelterRow(vector(camera+3),vector(roads+row*9+3),row,count,reverse);
+    return WeatherSheltered(vector(camera),vector(roads+selected*9),vector(roads+selected*9+6),
+                            flags[selected*2],flags[selected*2+1],polygonCovered);
+}
+
+SKY_EXPORT void skyFog(int density,float radius,float horizonAmount,int *output) {
+    output[0]=OpenNFS::NFS3::FogDistance::SkyScale(radius,horizonAmount);
+    output[1]=OpenNFS::NFS3::FogDistance::ScaledRange(density,output[0]);
+}
+
+SKY_EXPORT void fogDistance(int const *densities, int const *enabled, unsigned count, int *output) {
+    OpenNFS::NFS3::FogDistance fog;
+    for (unsigned i=0;i<count;++i) {
+        auto const range=fog.SetDensity(densities[i],enabled[i]!=0);
+        *output++=range.has_value();
+        *output++=range.value_or(0);
+        *output++=fog.Density();
+    }
+}
+
+static void EvaluateRegions(int slice,int const *data,unsigned count,int *output,OpenNFS::Fog::ZeroDensityRegions policy) {
+    using namespace OpenNFS::Fog;
+    auto sample=[](int const *p) { return FogSample{{static_cast<std::uint8_t>(p[0]),
+        static_cast<std::uint8_t>(p[1]),static_cast<std::uint8_t>(p[2])},p[3]}; };
+    auto const fallback=sample(data); data+=4;
+    std::vector<FogRegion> regions;
+    for (unsigned i=0;i<count;++i,data+=15)
+        regions.push_back({sample(data),sample(data+4),sample(data+8),data[12],data[13],data[14]});
+    auto const result=EvaluateFogRegions(slice,fallback,regions,policy);
+    for (unsigned i=0;i<3;++i) output[i]=result.colour[i];
+    output[3]=result.density;
+}
+
+SKY_EXPORT void fogRegions(int slice,int const *data,unsigned count,int *output) {
+    EvaluateRegions(slice,data,count,output,OpenNFS::Fog::ZeroDensityRegions::Include);
+}
+
+SKY_EXPORT void fogRegionsHS(int slice,int const *data,unsigned count,int *output) {
+    EvaluateRegions(slice,data,count,output,OpenNFS::Fog::ZeroDensityRegions::Ignore);
+}
+
+SKY_EXPORT int fogRangeHS(int density) { return OpenNFS::NFS4::FogDistance::WorldRange(density); }
+
+SKY_EXPORT void glideFogHS(int command,unsigned char *output) {
+    int const range=OpenNFS::NFS4::FogDistance::GlideRange(command);
+    auto const table=range ? OpenNFS::GlideFog::Generate(1.f/float(range)) : OpenNFS::GlideFog::Table{};
+    std::copy(table.begin(),table.end(),output);
+}
 
 SKY_EXPORT bool sunQuad(float const *input,float *output,bool rotates) {
     auto const quad=OpenNFS::MakeSunQuad({input[0],input[1],input[2]},
@@ -176,7 +245,8 @@ namespace {
     struct WeatherProbe {
         OpenNFS::NFS3::Random random;
         OpenNFS::NFS3::WeatherParticles particles;
-        explicit WeatherProbe(unsigned const *state, int type = 1) : random({state[0], state[1], state[2], state[3], state[4], state[5]}) {
+        explicit WeatherProbe(unsigned const *state, int type = 1, OpenNFS::WeatherEffects::ParticleGame game=OpenNFS::WeatherEffects::ParticleGame::NFS3)
+            : random({state[0], state[1], state[2], state[3], state[4], state[5]}), particles(game) {
             particles.Initialize(static_cast<OpenNFS::NFS3::Precipitation>(type), random);
         }
     };
@@ -206,6 +276,10 @@ SKY_EXPORT void readWeatherParticles(void *handle, float *positions, float *hist
 
 SKY_EXPORT int fixedSine(unsigned angle) { return OpenNFS::NFS3::FixedSine(angle); }
 SKY_EXPORT int fixedCosine(unsigned angle) { return OpenNFS::NFS3::FixedCosine(angle); }
+
+SKY_EXPORT void *createWeatherParticlesHS(unsigned const *state, int type) {
+    return new WeatherProbe(state,type,OpenNFS::WeatherEffects::ParticleGame::HighStakes);
+}
 
 SKY_EXPORT void *createWeatherParticles(unsigned const *state, int type) { return new WeatherProbe(state, type); }
 

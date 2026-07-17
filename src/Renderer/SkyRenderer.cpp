@@ -65,9 +65,9 @@ namespace OpenNFS {
         m_skydomeModel.UpdateMatrices();
     }
 
-    void SkyRenderer::Render(BaseCamera const &camera, GlobalLight const *light, float const elapsedTime, float const weatherMixFactor) {
+    void SkyRenderer::Render(BaseCamera const &camera, GlobalLight const *light, float const elapsedTime, float const weatherMixFactor, FogParameters const &fog) {
         if (m_trackSky) {
-            m_trackSky->Render(camera,elapsedTime);
+            m_trackSky->Render(camera,elapsedTime,fog);
             return;
         }
         m_skydomeShader.use();
