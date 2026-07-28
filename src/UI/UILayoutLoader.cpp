@@ -340,6 +340,8 @@ namespace OpenNFS {
                         dropdown->entryHeight = elemJson.value("entryHeight", dropdown->size.y);
                         dropdown->textScale = elemJson.value("textScale", 1.0f);
                         dropdown->maxVisibleRows = elemJson.value("maxVisibleRows", 8);
+                        dropdown->showArrow = elemJson.value("showArrow", true);
+                        if (elemJson.contains("hoverResource")) dropdown->hoverResource = &m_resourceMap.at(elemJson["hoverResource"]);
                         dropdown->popupColour = ParseColour(elemJson.value("popupColour", "#000080"));
                         dropdown->popupHighlightColour = ParseColour(elemJson.value("popupHighlightColour", "#00000000"));
                         dropdown->popupBorderColour = ParseColour(elemJson.value("popupBorderColour", "#00000000"));

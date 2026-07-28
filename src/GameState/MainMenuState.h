@@ -3,6 +3,7 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 #include <memory>
+#include <deque>
 
 #include "../Input/InputManager.h"
 #include "../UI/UIManager.h"
@@ -28,6 +29,8 @@ namespace OpenNFS {
         bool hotPursuit{false};
         std::shared_ptr<Car> menuCar;
         std::string menuCarKey;
+        // Small render-thread cache; revisiting recent cars avoids disk and GPU uploads.
+        std::deque<std::pair<std::string, std::shared_ptr<Car>>> recentMenuCars;
         std::shared_ptr<TrackPreviewCache> trackPreviews;
         std::shared_ptr<MenuMusic> menuMusic;
         std::shared_ptr<RaceSession> preparedRace;

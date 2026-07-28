@@ -26,8 +26,7 @@ namespace OpenNFS {
             {"onSettings", [this] { m_context.menuPage = "settings"; m_nextState = GameState::MainMenu; }},
             {"onBack", [this] { m_nextState = GameState::MainMenu; }},
             {"onGo", [this] { m_nextState = GameState::MainMenu; }},
-            {"onPreviousCar", [this] { SelectCar(-1); }},
-            {"onNextCar", [this] { SelectCar(1); }},
+            {"onCar", [this] { SelectCar(m_uiManager->GetSelection("carName")); }},
             {"onColour", [this] { ChangeColour(); }},
             {"onSwatch0", [this] { SelectColour(0); }},
             {"onSwatch1", [this] { SelectColour(1); }},
@@ -70,9 +69,9 @@ namespace OpenNFS {
         RefreshLabels();
     }
 
-    void VehicleSelectionState::SelectCar(int direction) {
-        if (m_cars.empty()) return;
-        m_selection = (m_selection + m_cars.size() + direction) % m_cars.size();
+    void VehicleSelectionState::SelectCar(int index) {
+        if (index < 0 || index >= static_cast<int>(m_cars.size()) || index == m_selection) return;
+        m_selection = index;
         m_context.loadedAssets.colour = -1;
         m_loadPending = true;
     }
@@ -104,6 +103,10 @@ namespace OpenNFS {
 
     void VehicleSelectionState::RefreshLabels() {
         RefreshPerformance();
+        std::vector<std::string> carNames;
+        for (auto const &car : m_cars) carNames.push_back(car->carName);
+        m_uiManager->SetOptions("carName", std::move(carNames), m_cars.empty() ? -1 : static_cast<int>(m_selection));
+        m_uiManager->SetEnabled("carName", m_cars.size() > 1);
         m_uiManager->SetText("carName", m_cars.empty() ? "No cars available" : m_cars[m_selection]->carName);
         if (!m_context.classicMenu && !m_cars.empty()) {
             auto const &name = m_cars[m_selection]->carName;
@@ -142,8 +145,6 @@ namespace OpenNFS {
         }
         m_uiManager->SetEnabled("version", m_versions.size() > 1);
         m_uiManager->SetEnabled("colour", m_currentCar && !m_currentCar->assetData.metadata.colours.empty());
-        m_uiManager->SetEnabled("previous", m_cars.size() > 1);
-        m_uiManager->SetEnabled("next", m_cars.size() > 1);
         m_uiManager->SetEnabled("go", bool(m_currentCar));
     }
 

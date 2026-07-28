@@ -50,7 +50,9 @@
       "maxVisibleRows": 8,
       "entryWidth": 190,
       "entryHeight": 27,
-      "popupColour": "#000080"
+      "popupColour": "#000080",
+      "hoverResource": "nfsButtonHover",
+      "showArrow": false
     }
   },
   "elements": [

@@ -11,7 +11,14 @@ namespace OpenNFS {
     std::shared_ptr<Car> GameContext::LoadMenuCar() {
         auto const key = std::string(magic_enum::enum_name(loadedAssets.carTag)) + "/" + loadedAssets.car;
         if (!menuCar || menuCarKey != key) {
-            menuCar = CarLoader::LoadCar(loadedAssets.carTag, loadedAssets.car);
+            auto found = std::find_if(recentMenuCars.begin(), recentMenuCars.end(),
+                                      [&](auto const &entry) { return entry.first == key; });
+            auto car = found == recentMenuCars.end() ? CarLoader::LoadCar(loadedAssets.carTag, loadedAssets.car) : found->second;
+            if (found != recentMenuCars.end()) recentMenuCars.erase(found);
+            recentMenuCars.emplace_front(key, car);
+            constexpr size_t maxCachedMenuCars = 4;
+            if (recentMenuCars.size() > maxCachedMenuCars) recentMenuCars.pop_back();
+            menuCar = std::move(car);
             menuCarKey = key;
         }
         auto const &colours = menuCar->assetData.metadata.colours;
@@ -42,6 +49,13 @@ namespace OpenNFS {
             {"onSettings", [this] { m_pendingPage = "settings"; }},
             {"onWeather", [this] { Config::get().raceWeather = m_uiManager->GetSelection("weather") == 1; }},
             {"onNight", [this] { Config::get().raceNight = m_uiManager->GetSelection("night") == 1; }},
+            {"onPhysics", [this] {
+                auto &config = Config::get();
+                bool const original = m_uiManager->GetSelection("physics") == 1;
+                config.nfs3Physics = original && m_context.loadedAssets.carTag == NFSVersion::NFS_3;
+                config.hsPhysics = original && m_context.loadedAssets.carTag == NFSVersion::NFS_4;
+                RefreshSummary();
+            }},
             {"onTransmission", [this] { Config::get().automaticTransmission = m_uiManager->GetSelection("transmission") == 1; }},
             {"onRaceHud", [this] { Config::get().raceHud = m_uiManager->GetSelection("raceHud") == 0; }},
             {"onHudUnits", [this] { Config::get().metricHud = m_uiManager->GetSelection("hudUnits") == 0; }},
@@ -99,6 +113,18 @@ namespace OpenNFS {
             m_uiManager->SetEnabled("musicSong", !songs.empty());
         }
         auto const &selection = m_context.loadedAssets;
+        auto &config = Config::get();
+        bool const nfs3Pair = selection.carTag == NFSVersion::NFS_3 && selection.trackTag == NFSVersion::NFS_3;
+        bool const nfs4Pair = selection.carTag == NFSVersion::NFS_4 && selection.trackTag == NFSVersion::NFS_4;
+        // Changing the car or track must not leave an incompatible simulation selected.
+        config.nfs3Physics = config.nfs3Physics && nfs3Pair;
+        config.hsPhysics = config.hsPhysics && nfs4Pair;
+        std::vector<std::string> physicsOptions{"Physics: Bullet"};
+        if (nfs3Pair) physicsOptions.push_back("Physics: NFS3");
+        if (nfs4Pair) physicsOptions.push_back("Physics: High Stakes");
+        m_uiManager->SetOptions("physics", std::move(physicsOptions), config.nfs3Physics || config.hsPhysics ? 1 : 0);
+        m_uiManager->SetEnabled("physics", nfs3Pair || nfs4Pair);
+
         m_uiManager->SetEnabled("transmission",
             (Config::get().nfs3Physics && selection.carTag == NFSVersion::NFS_3) ||
             (Config::get().hsPhysics && selection.carTag == NFSVersion::NFS_4));

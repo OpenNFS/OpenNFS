@@ -37,6 +37,8 @@ namespace OpenNFS {
         bool focused{}, hovered{};
         glm::vec2 lastCursor{-1, -1};
 
+        UIResource const *hoverResource{nullptr};
+        bool showArrow{true};
         UIResource const &resource;
         UIResource const &entryResource;
         std::string text;

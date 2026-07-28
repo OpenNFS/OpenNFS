@@ -2,6 +2,9 @@
 #include "../src/Menu/VehiclePerformance.h"
 #include "../src/UI/UIManager.h"
 #include "../src/UI/UIShape.h"
+#include "../src/UI/UIDropdown.h"
+#include "../src/UI/UIImage.h"
+#include "../src/Menu/TrackModelPreview.h"
 #include <GLFW/glfw3.h>
 #include <NFS3/NFS3Loader.h>
 #include <fstream>
@@ -13,7 +16,7 @@ int main(int argc, char **argv) {
     try {
         if (argc != 3 && argc != 4)
             throw std::runtime_error(
-                "Usage: PerformanceMenuProbe modern|compact|classic output.ppm [NFS3-car-path], or loading output.ppm [stage]");
+                "Usage: PerformanceMenuProbe modern|compact|classic|modern-track|classic-track|modern-dropdown|classic-dropdown output.ppm [NFS3-car-path], or loading output.ppm [stage]");
         auto worker = g3::LogWorker::createLogWorker();
         g3::initializeLogging(worker.get());
         if (!glfwInit())
@@ -22,7 +25,9 @@ int main(int argc, char **argv) {
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        bool const classic = std::string(argv[1]) == "classic";
+        bool const classic = std::string(argv[1]).starts_with("classic");
+        bool const track = std::string(argv[1]).ends_with("-track");
+        bool const race = std::string(argv[1]).ends_with("-race");
         bool const compact = std::string(argv[1]) == "compact";
         int const width = classic || compact ? 1280 : 1600, height = classic ? 960 : compact ? 720 : 900;
         window = glfwCreateWindow(width, height, "Performance layout verification", nullptr, nullptr);
@@ -46,8 +51,20 @@ int main(int argc, char **argv) {
                 if (auto error = glGetError(); error != GL_NO_ERROR)
                     throw std::runtime_error("Loading screen draw error: " + std::to_string(error));
             } else {
-                OpenNFS::UIManager ui(std::string("../resources/ui/menu/layout/") + (classic ? "classic/" : "") + "vehicleSelection.json",
+                OpenNFS::UIManager ui(std::string("../resources/ui/menu/layout/") + (classic ? "classic/" : "") + (race ? "raceSetup.json" : track ? "trackSelection.json" : "vehicleSelection.json"),
                                       {});
+                std::unique_ptr<OpenNFS::TrackModelPreview> model;
+                if (race) {
+                    ui.SetOptions("physics", {"Physics: Bullet", "Physics: NFS3"}, 1);
+                    ui.SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, 1);
+                } else if (track) {
+                    model = std::make_unique<OpenNFS::TrackModelPreview>();
+                    if (!model->Load(NFSVersion::NFS_3, "trk000")) throw std::runtime_error("Track model missing");
+                    auto route = std::static_pointer_cast<OpenNFS::UIImage>(ui.GetElementWithID("routePreview"));
+                    route->resource = model->Render(0);
+                    route->visible = true;
+                    ui.SetOptions("trackName", {"Hometown", "Redrock Ridge", "Atlantica"}, 0);
+                } else {
                 LibOpenNFS::Car car(LibOpenNFS::Car::MetaData(), NFSVersion::NFS_3, "fixture");
                 car.physicsData.torqueCurve = {0,   80,  110, 150, 180, 200, 230, 250, 260, 270, 280,
                                                285, 280, 275, 265, 250, 225, 200, 170, 140, 100};
@@ -63,6 +80,13 @@ int main(int argc, char **argv) {
                 ui.SetText("torqueTitle", "TORQUE CURVE (relative to peak)");
                 ui.SetText("torqueAxis", data.torqueAxis);
                 std::static_pointer_cast<OpenNFS::UIShape>(ui.GetElementWithID("torqueGraph"))->samples = data.torque;
+                }
+                if (std::string(argv[1]).ends_with("-dropdown")) {
+                    ui.SetOptions("carName", {"Ferrari F355", "Lamborghini Diablo SV", "Mercedes CLK GTR"}, 0);
+                    auto dropdown = std::static_pointer_cast<OpenNFS::UIDropdown>(ui.GetElementWithID("carName"));
+                    dropdown->ConfigurePopup(width, height);
+                    dropdown->Open();
+                }
                 glViewport(0, 0, width, height);
                 glEnable(GL_BLEND);
                 glEnable(GL_DEPTH_TEST);

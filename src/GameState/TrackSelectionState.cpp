@@ -1,7 +1,6 @@
 #include "TrackSelectionState.h"
 #include "../Menu/MenuCatalog.h"
 #include <algorithm>
-#include "../Menu/TrackPreviewCache.h"
 #include "../UI/UIImage.h"
 
 namespace OpenNFS {
@@ -23,8 +22,7 @@ namespace OpenNFS {
             {"onSettings", [this] { m_context.menuPage = "settings"; m_nextState = GameState::MainMenu; }},
             {"onBack", [this] { m_nextState = GameState::MainMenu; }},
             {"onGo", [this] { m_nextState = GameState::MainMenu; }},
-            {"onPreviousTrack", [this] { SelectTrack(-1); }},
-            {"onNextTrack", [this] { SelectTrack(1); }},
+            {"onTrack", [this] { SelectTrack(m_uiManager->GetSelection("trackName")); }},
             {"onVersion", [this] { if (!m_versions.empty()) { m_version = m_uiManager->GetSelection("version"); SwitchVersion(); } }}
         };
         m_uiManager = std::make_unique<UIManager>(m_context.MenuLayoutPath("trackSelection"), callbacks);
@@ -45,9 +43,9 @@ namespace OpenNFS {
         RefreshLabels();
     }
 
-    void TrackSelectionState::SelectTrack(int direction) {
-        if (m_tracks.empty()) return;
-        m_selection = (m_selection + m_tracks.size() + direction) % m_tracks.size();
+    void TrackSelectionState::SelectTrack(int index) {
+        if (index < 0 || index >= static_cast<int>(m_tracks.size()) || index == m_selection) return;
+        m_selection = index;
         RefreshLabels();
     }
 
@@ -58,6 +56,11 @@ namespace OpenNFS {
         auto &selection = m_context.loadedAssets;
         if (available) selection.track = m_tracks[m_selection];
         std::string const name = available ? TrackMenuValue(selection.trackTag, selection.track, "name", selection.track) : "No tracks available";
+        std::vector<std::string> trackNames;
+        for (auto const &track : m_tracks)
+            trackNames.push_back(TrackMenuValue(selection.trackTag, track, "name", track));
+        m_uiManager->SetOptions("trackName", std::move(trackNames), available ? static_cast<int>(m_selection) : -1);
+        m_uiManager->SetEnabled("trackName", m_tracks.size() > 1);
         m_uiManager->SetText("trackName", name);
         m_uiManager->SetText("version", m_versions.empty() ? "No games installed" : std::string(magic_enum::enum_name(m_versions[m_version].tag)));
         m_uiManager->SetText("counter", available ? std::to_string(m_selection + 1) + " / " + std::to_string(m_tracks.size()) : "0 / 0");
@@ -65,15 +68,6 @@ namespace OpenNFS {
         m_uiManager->SetImage("trackPreview", preview);
         m_uiManager->SetText("previewHint", preview.empty() ? "Preview unavailable" : "");
         if (auto route = m_uiManager->GetElementWithID("routePreview")) route->visible = false;
-        if (available && !m_context.classicMenu) {
-            if (!m_context.trackPreviews) m_context.trackPreviews = std::make_shared<TrackPreviewCache>();
-            auto const &capture = m_context.trackPreviews->Get(selection.trackTag, selection.track, m_inputManager);
-            auto image = std::dynamic_pointer_cast<UIImage>(m_uiManager->GetElementWithID("trackPreview"));
-            auto route = std::dynamic_pointer_cast<UIImage>(m_uiManager->GetElementWithID("routePreview"));
-            if (image) { image->resource = capture.scene; image->visible = true; }
-            if (route) { route->resource = capture.route; route->visible = true; }
-            m_uiManager->SetText("previewHint", "");
-        }
         if (available) {
             try {
                 auto model = std::make_unique<TrackModelPreview>();
@@ -91,8 +85,6 @@ namespace OpenNFS {
         for (auto const &assets : m_versions) versions.emplace_back(magic_enum::enum_name(assets.tag));
         m_uiManager->SetOptions("version", std::move(versions), static_cast<int>(m_version));
         m_uiManager->SetEnabled("version", m_versions.size() > 1);
-        m_uiManager->SetEnabled("previous", m_tracks.size() > 1);
-        m_uiManager->SetEnabled("next", m_tracks.size() > 1);
         m_uiManager->SetEnabled("go", available);
     }
 

@@ -298,6 +298,22 @@
         "x": 0,
         "y": 1
       }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "physics",
+      "text": "Physics: Bullet",
+      "onClick": "onPhysics",
+      "tabOrder": 10,
+      "position": {
+        "x": 390,
+        "y": -602
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
     }
   ]
 }

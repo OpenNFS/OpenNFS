@@ -50,7 +50,7 @@
       "text": "CHOOSE TRACK"
     },
     {
-      "type": "textfield",
+      "type": "dropdown",
       "id": "trackName",
       "position": {
         "x": 60,
@@ -60,8 +60,12 @@
         "x": 0,
         "y": 1
       },
-      "style": "title",
-      "text": ""
+      "style": "dropdown",
+      "text": "",
+      "onClick": "onTrack",
+      "tabOrder": 1,
+      "width": 340,
+      "entryWidth": 360
     },
     {
       "type": "shape",
@@ -140,23 +144,6 @@
       "tabOrder": 1
     },
     {
-      "type": "button",
-      "id": "previous",
-      "position": {
-        "x": 60,
-        "y": -837
-      },
-      "anchor": {
-        "x": 0,
-        "y": 1
-      },
-      "style": "button",
-      "text": "< Previous track",
-      "onClick": "onPreviousTrack",
-      "tabOrder": 2,
-      "width": 220
-    },
-    {
       "type": "textfield",
       "id": "counter",
       "position": {
@@ -171,51 +158,20 @@
       "text": ""
     },
     {
-      "type": "button",
-      "id": "next",
-      "position": {
-        "x": 440,
-        "y": -837
-      },
-      "anchor": {
-        "x": 0,
-        "y": 1
-      },
-      "style": "button",
-      "text": "Next track >",
-      "onClick": "onNextTrack",
-      "tabOrder": 3,
-      "width": 220
-    },
-    {
       "type": "image",
       "id": "routePreview",
       "position": {
-        "x": -330,
-        "y": 110
+        "x": -310,
+        "y": -360
       },
       "anchor": {
-        "x": 1,
-        "y": 0
+        "x": 0.65,
+        "y": 0.5
       },
       "resource": "none",
-      "width": 220,
-      "height": 220,
+      "width": 720,
+      "height": 720,
       "layer": 20
-    },
-    {
-      "type": "textfield",
-      "id": "routeLabel",
-      "position": {
-        "x": -330,
-        "y": 360
-      },
-      "anchor": {
-        "x": 1,
-        "y": 0
-      },
-      "style": "small",
-      "text": "ROUTE PREVIEW"
     },
     {
       "type": "shape",
@@ -246,23 +202,6 @@
       "colour": "#0B0D15B0",
       "fill": "fadeDown",
       "layer": 70
-    },
-    {
-      "type": "shape",
-      "id": "routeShade",
-      "position": {
-        "x": -440,
-        "y": 30
-      },
-      "anchor": {
-        "x": 1,
-        "y": 0
-      },
-      "width": 420,
-      "height": 430,
-      "colour": "#000000EE",
-      "fill": "glow",
-      "layer": 60
     }
   ]
 }

@@ -4,6 +4,7 @@
 
 #include "../Scene/Entity.h"
 #include "CollisionMasks.h"
+#include "VehiclePlacement.h"
 #include "NFS3/NFS3CarpAdapter.h"
 #include "NFS3/NFS3Simulation.h"
 #include "NFS4/NFS4CarpAdapter.h"
@@ -260,20 +261,59 @@ namespace OpenNFS {
         vehicleState.taillightsActive = apply;
     }
 
+    void Car::SetPositionOnRoad(glm::vec3 position, glm::quat orientation) {
+        if (physicsModel == PhysicsModel::BULLET && m_collisionWorld) {
+            btVector3 low, high;
+            m_carChassis->getCollisionShape()->getAabb(btTransform::getIdentity(), low, high);
+            btScalar clearance = -low.y();
+            for (int i = 0; i < m_vehicle->getNumWheels(); ++i) {
+                auto const &wheel = m_vehicle->getWheelInfo(i);
+                clearance = btMax(clearance, wheel.m_wheelsRadius + wheel.m_suspensionRestLength1 -
+                                             wheel.m_chassisConnectionPointCS.y());
+            }
+            btVector3 const up = Utils::glmToBullet(orientation * glm::vec3(0, 1, 0));
+            if (auto grounded = GroundedVehiclePosition(*m_collisionWorld, Utils::glmToBullet(position), up, clearance))
+                position = Utils::bulletToGlm(*grounded);
+        }
+        SetPosition(position, orientation);
+        if (m_nfs3Simulation) {
+            // The original road-response stage is gated until GO. Resolve the
+            // spawn overlap now, without advancing its clock or powertrain.
+            auto const &contact = m_nfs3Simulation->Contact();
+            if (contact.onPolygon) {
+                auto const body = m_nfs3Simulation->CollisionState();
+                NFS3::Vector3 const normal{contact.frame[3], contact.frame[4], contact.frame[5]};
+                float const clearance = NFS3::BoxPlaneClearance(body.position, body.basis, body.halfExtents,
+                                                               contact.point, normal);
+                float const normalLengthSquared = NFS3::Dot(normal, normal);
+                if (clearance < 0 && normalLengthSquared > 0) {
+                    float const correction = -clearance / normalLengthSquared;
+                    position += glm::vec3(-normal.x, normal.y, normal.z) * correction;
+                    SetPosition(position, orientation);
+                }
+            }
+        }
+    }
+
     void Car::SetPosition(glm::vec3 const position, glm::quat const orientation) {
         m_carChassis->clearForces();
         m_carChassis->setLinearVelocity(btVector3(0, 0, 0));
         m_carChassis->setAngularVelocity(btVector3(0, 0, 0));
-        m_vehicle->resetSuspension();
-        for (int wheelIdx = 0; wheelIdx < m_vehicle->getNumWheels(); ++wheelIdx) {
-            // Synchronize the wheels with the (interpolated) chassis world transform
-            m_vehicle->updateWheelTransform(wheelIdx, true);
-        }
-
         // Create bullet transform of new positional and directional data
         btTransform const positionTransform{Utils::MakeTransform(position, orientation)};
         m_carChassis->setWorldTransform(positionTransform);
+        m_carChassis->setInterpolationWorldTransform(positionTransform);
         m_vehicleMotionState->setWorldTransform(positionTransform);
+        m_vehicle->resetSuspension();
+        // A teleport invalidates both the chassis interpolation and wheel poses.
+        // Original simulations draw wheels at their model attachment points;
+        // Bullet uses its suspension rest length until the next contact query.
+        for (int wheelIdx = 0; wheelIdx < m_vehicle->getNumWheels(); ++wheelIdx) {
+            auto &wheel = m_vehicle->getWheelInfo(wheelIdx);
+            if (physicsModel != PhysicsModel::BULLET) wheel.m_raycastInfo.m_suspensionLength = 0;
+            wheel.m_rotation = wheel.m_deltaRotation = 0;
+            m_vehicle->updateWheelTransform(wheelIdx, false);
+        }
         if (m_nfs3Simulation) m_nfs3Simulation->Reset({-position.x, position.y, position.z}, OriginalBasis(positionTransform.getBasis()));
         if (m_nfs4Simulation) NFS4::ResetSimulation(*m_nfs4Simulation, *m_nfs4Roads,
             {-position.x, position.y, position.z}, OriginalBasis(positionTransform.getBasis()));

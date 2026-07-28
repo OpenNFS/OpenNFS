@@ -44,7 +44,7 @@ namespace OpenNFS {
         // Offset horizontally across the right vector from center
         vroadPoint += offset * m_track->virtualRoad[vroadIndex].right;
 
-        vehicle->SetPosition(vroadPoint, carOrientation);
+        vehicle->SetPositionOnRoad(vroadPoint, carOrientation);
     }
 
     void CarAgent::_UpdateNearestTrackblock() {

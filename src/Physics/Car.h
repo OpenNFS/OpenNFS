@@ -93,6 +93,9 @@ namespace OpenNFS {
                                      VehicleRenderPose::Transforms const *renderPose = nullptr);
         void InterpolateMeshes(float fraction);
         void SetPosition(glm::vec3 position, glm::quat orientation);
+        void SetPositionOnRoad(glm::vec3 position, glm::quat orientation);
+        // Non-owning: the registered vehicle is removed before its physics world dies.
+        void SetCollisionWorld(btCollisionWorld const *world) { m_collisionWorld = world; }
         void ApplyAccelerationForce(bool accelerate, bool reverse);
         void ApplyBrakingForce(bool apply);
         void ApplySteeringRight(bool apply);
@@ -171,6 +174,7 @@ namespace OpenNFS {
         std::unique_ptr<btRigidBody> m_carChassis{};
         btAlignedObjectArray<btCollisionShape *> m_collisionShapes;
         std::unique_ptr<btVehicleRaycaster> m_vehicleRayCaster{}; // Wheel simulation
+        btCollisionWorld const *m_collisionWorld{};
         std::unique_ptr<btRaycastVehicle> m_vehicle{};
         std::unique_ptr<NFS4VehiclePhysics> m_nfs4VehiclePhysics{};
         std::unique_ptr<NFS3::Simulation> m_nfs3Simulation{};

@@ -12,14 +12,27 @@
       }
     },
     {
-      "type": "textfield",
-      "style": "label",
+      "type": "dropdown",
+      "style": "dropdown",
       "id": "trackName",
       "text": "",
       "position": {
         "x": 230,
-        "y": 390
-      }
+        "y": 384
+      },
+      "onClick": "onTrack",
+      "tabOrder": 1,
+      "width": 340,
+      "entryWidth": 360,
+      "resource": "none",
+      "height": 28,
+      "entryHeight": 28,
+      "textOffset": {
+        "x": 0,
+        "y": 6
+      },
+      "textScale": 0.85,
+      "hoverResource": "none"
     },
     {
       "type": "textfield",
@@ -68,30 +81,6 @@
     {
       "type": "button",
       "style": "button",
-      "id": "previous",
-      "text": "Previous Track",
-      "onClick": "onPreviousTrack",
-      "position": {
-        "x": 4,
-        "y": 276
-      },
-      "tabOrder": 1
-    },
-    {
-      "type": "button",
-      "style": "button",
-      "id": "next",
-      "text": "Next Track",
-      "onClick": "onNextTrack",
-      "position": {
-        "x": 7,
-        "y": 231
-      },
-      "tabOrder": 2
-    },
-    {
-      "type": "button",
-      "style": "button",
       "id": "back",
       "text": "Back",
       "onClick": "onBack",
@@ -118,11 +107,11 @@
       "id": "routePreview",
       "resource": "none",
       "position": {
-        "x": 460,
-        "y": 110
+        "x": 270,
+        "y": 80
       },
-      "width": 140,
-      "height": 140,
+      "width": 300,
+      "height": 300,
       "layer": 20,
       "visible": false
     }

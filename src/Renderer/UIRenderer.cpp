@@ -82,14 +82,16 @@ namespace OpenNFS {
 
     void UIRenderer::RenderDropdown(UIDropdown const *dropdown) const {
         if (!dropdown->isVisible) return;
-        if (dropdown->resource.textureID) RenderResource(dropdown->resource, dropdown->layer, dropdown->location.x, dropdown->location.y,
+        auto const &resource = dropdown->enabled && (dropdown->hovered || dropdown->focused || dropdown->isOpened) && dropdown->hoverResource
+                                   ? *dropdown->hoverResource : dropdown->resource;
+        if (resource.textureID) RenderResource(resource, dropdown->layer, dropdown->location.x, dropdown->location.y,
                        dropdown->size.x, dropdown->size.y, dropdown->scale);
         auto const colour = dropdown->enabled ? dropdown->textColour : glm::vec4(0.35f, 0.38f, 0.48f, 1);
         auto const label = dropdown->selectedEntry >= 0 && dropdown->selectedEntry < static_cast<int>(dropdown->entries.size())
                                ? dropdown->entries[dropdown->selectedEntry] : dropdown->text;
         RenderText(label, dropdown->fontName, dropdown->layer, dropdown->location.x + dropdown->textOffset.x,
                    dropdown->location.y + dropdown->textOffset.y, dropdown->scale * dropdown->textScale, colour, true);
-        RenderText(">", dropdown->fontName, dropdown->layer,
+        if (dropdown->showArrow) RenderText(">", dropdown->fontName, dropdown->layer,
                    dropdown->location.x + (dropdown->size.x - 22) * dropdown->scale,
                    dropdown->location.y + dropdown->textOffset.y, dropdown->scale * dropdown->textScale, colour, true);
     }

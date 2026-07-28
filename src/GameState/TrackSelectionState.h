@@ -14,7 +14,7 @@ namespace OpenNFS {
 
       private:
         void SwitchVersion();
-        void SelectTrack(int direction);
+        void SelectTrack(int index);
         void RefreshLabels();
         GameContext &m_context;
         InputManager m_inputManager;

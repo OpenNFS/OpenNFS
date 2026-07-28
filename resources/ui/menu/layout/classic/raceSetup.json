@@ -190,6 +190,18 @@
         "x": 242,
         "y": 119
       }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "physics",
+      "text": "Physics: Bullet",
+      "onClick": "onPhysics",
+      "tabOrder": 10,
+      "position": {
+        "x": 242,
+        "y": 74
+      }
     }
   ]
 }

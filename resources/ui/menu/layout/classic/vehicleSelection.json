@@ -12,14 +12,27 @@
       }
     },
     {
-      "type": "textfield",
-      "style": "label",
+      "type": "dropdown",
+      "style": "dropdown",
       "id": "carName",
       "text": "",
       "position": {
         "x": 230,
-        "y": 388
-      }
+        "y": 382
+      },
+      "onClick": "onCar",
+      "tabOrder": 1,
+      "width": 340,
+      "entryWidth": 360,
+      "resource": "none",
+      "height": 28,
+      "entryHeight": 28,
+      "textOffset": {
+        "x": 0,
+        "y": 6
+      },
+      "textScale": 0.85,
+      "hoverResource": "none"
     },
     {
       "type": "textfield",
@@ -42,30 +55,6 @@
         "y": 321
       },
       "tabOrder": 0
-    },
-    {
-      "type": "button",
-      "style": "button",
-      "id": "previous",
-      "text": "Previous Car",
-      "onClick": "onPreviousCar",
-      "position": {
-        "x": 4,
-        "y": 276
-      },
-      "tabOrder": 1
-    },
-    {
-      "type": "button",
-      "style": "button",
-      "id": "next",
-      "text": "Next Car",
-      "onClick": "onNextCar",
-      "position": {
-        "x": 7,
-        "y": 231
-      },
-      "tabOrder": 2
     },
     {
       "type": "dropdown",

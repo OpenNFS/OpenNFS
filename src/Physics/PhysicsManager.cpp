@@ -190,6 +190,7 @@ namespace OpenNFS {
     }
 
     void PhysicsManager::RegisterVehicle(std::shared_ptr<Car> const &car) {
+        car->SetCollisionWorld(m_pDynamicsWorld.get());
         if (car->physicsModel == PhysicsModel::NFS4_PC) {
             if (!m_track->nfs4Collision) throw std::invalid_argument("NFS4 physics requires an NFS4 PC track");
             if (!m_nfs4Roads) {
@@ -275,6 +276,7 @@ namespace OpenNFS {
 
     PhysicsManager::~PhysicsManager() {
         for (auto const &car : m_activeVehicles) {
+            car->SetCollisionWorld(nullptr);
             m_pDynamicsWorld->removeVehicle(car->GetVehicle());
             m_pDynamicsWorld->removeRigidBody(car->GetVehicleRigidBody());
         }

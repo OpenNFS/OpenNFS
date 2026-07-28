@@ -15,7 +15,7 @@ namespace OpenNFS {
 
       private:
         void SwitchVersion();
-        void SelectCar(int direction);
+        void SelectCar(int index);
         void LoadCar();
         void ChangeColour();
         void SelectColour(int index);
