@@ -2,6 +2,11 @@ add_executable(VehicleRenderPoseTests VehicleRenderPoseTests.cpp)
 add_executable(VehiclePlacementTests VehiclePlacementTests.cpp)
 target_link_libraries(VehiclePlacementTests PRIVATE BulletCollision LinearMath)
 add_test(NAME VehiclePlacementTests COMMAND VehiclePlacementTests)
+add_executable(VehicleLightTests VehicleLightTests.cpp)
+target_link_libraries(VehicleLightTests PRIVATE LibOpenNFS)
+add_test(NAME VehicleLightTests COMMAND VehicleLightTests)
+add_executable(VehicleLampProbe ../../tools/VehicleLampProbe.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
+target_link_libraries(VehicleLampProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 add_executable(CloudRenderProbe ../../tools/CloudRenderProbe.cpp
     ../../src/Renderer/TrackSkyRenderer.cpp
     ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)

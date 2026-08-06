@@ -388,6 +388,10 @@ namespace OpenNFS {
             return;
         }
 
+        leftTailLight.active = rightTailLight.active = vehicleState.taillightsActive || vehicleState.headlightsActive;
+        float const tailBrightness = vehicleState.taillightsActive ? 1.f : .25f;
+        leftTailLight.colour = rightTailLight.colour = glm::vec4(tailBrightness, 0, 0, 1);
+
         // Update headlight direction vectors to match car body
         glm::quat const carRotation{Utils::bulletToGlm(trans.getRotation())};
         leftHeadLight.direction = Utils::bulletToGlm(trans.getBasis().getColumn(2));
@@ -464,7 +468,6 @@ namespace OpenNFS {
             break; // Consumed before the shared original-physics world tick.
         }
 
-        leftTailLight.active = rightTailLight.active = vehicleState.taillightsActive;
     }
 
     void Car::_LoadTextures() {
@@ -775,38 +778,26 @@ namespace OpenNFS {
             throw std::runtime_error(std::format("Unsupported NFSVersion {0}", magic_enum::enum_name(assetData.tag)));
         }
 
-        // Go find headlight position data inside dummies
-        if (assetData.tag == Utils::OneOf<NFSVersion::NFS_3, NFSVersion::NFS_4>()) {
-            for (auto &dummy : assetData.metadata.dummies) {
-                if (dummy.name.find("HFLO") != std::string::npos) {
-                    leftHeadLight.innerCutOff = glm::cos(glm::radians(12.5f));
-                    leftHeadLight.outerCutOff = glm::cos(glm::radians(17.5f));
-                    leftHeadLight.position = leftHeadLight.initialPosition = dummy.position;
-                    leftHeadLight.colour = glm::vec4(1, 1, 1, 0);
-                }
-                if (dummy.name.find("HFRE") != std::string::npos) {
-                    rightHeadLight.innerCutOff = glm::cos(glm::radians(12.5f));
-                    rightHeadLight.outerCutOff = glm::cos(glm::radians(17.5f));
-                    rightHeadLight.position = rightHeadLight.initialPosition = dummy.position;
-                    rightHeadLight.colour = glm::vec4(1, 1, 1, 0);
-                }
-                if (dummy.name.find("TRLN") != std::string::npos) {
-                    leftTailLight.position = leftTailLight.initialPosition = dummy.position;
-                    leftTailLight.colour = glm::vec4(1, 0, 0, 0);
-                    rightTailLight.attenuation = glm::vec4(2, 2, 2, 0);
-                }
-                if (dummy.name.find("TRRN") != std::string::npos) {
-                    rightTailLight.position = rightTailLight.initialPosition = dummy.position;
-                    rightTailLight.colour = glm::vec4(1, 0, 0, 0);
-                    rightTailLight.attenuation = glm::vec4(2, 2, 2, 0);
-                }
-            }
-        } else {
-            leftHeadLight.innerCutOff = rightHeadLight.innerCutOff = glm::cos(glm::radians(12.5f));
-            leftHeadLight.outerCutOff = rightHeadLight.outerCutOff = glm::cos(glm::radians(17.5f));
-            leftHeadLight.position = rightHeadLight.position = rightTailLight.position = leftTailLight.position = carBodyModel.position;
-            leftHeadLight.colour = rightHeadLight.colour = rightTailLight.colour = leftTailLight.colour = glm::vec4(1, 0, 1, 0);
-        }
+        auto const [low, high] = Utils::GenDimensions(carBodyModel.m_vertices);
+        auto const center = (low + high) * .5f + carBodyModel.initialPosition;
+        auto const half = (high - low) * .5f;
+        // Missing markers use a symmetric approximation from the rendered body.
+        // Real lamp markers always take precedence, independently for each lamp.
+        auto const &lamps = assetData.metadata.lamps;
+        leftHeadLight.initialPosition = lamps.frontLeft.value_or(center + glm::vec3(half.x * .75f, 0, half.z));
+        rightHeadLight.initialPosition = lamps.frontRight.value_or(center + glm::vec3(-half.x * .75f, 0, half.z));
+        leftTailLight.initialPosition = lamps.rearLeft.value_or(center + glm::vec3(half.x * .75f, 0, -half.z));
+        rightTailLight.initialPosition = lamps.rearRight.value_or(center + glm::vec3(-half.x * .75f, 0, -half.z));
+        leftHeadLight.position = leftHeadLight.initialPosition;
+        rightHeadLight.position = rightHeadLight.initialPosition;
+        leftTailLight.position = leftTailLight.initialPosition;
+        rightTailLight.position = rightTailLight.initialPosition;
+        leftHeadLight.innerCutOff = rightHeadLight.innerCutOff = glm::cos(glm::radians(12.5f));
+        leftHeadLight.outerCutOff = rightHeadLight.outerCutOff = glm::cos(glm::radians(17.5f));
+        leftHeadLight.colour = rightHeadLight.colour = glm::vec4(1, 1, 1, 1);
+        leftTailLight.colour = rightTailLight.colour = glm::vec4(1, 0, 0, 1);
+        leftTailLight.attenuation = rightTailLight.attenuation = glm::vec4(2, 2, 2, 0);
+        leftTailLight.active = rightTailLight.active = false;
     }
 
     void Car::_SetVehicleColour() {

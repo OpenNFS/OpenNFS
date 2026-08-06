@@ -1,4 +1,5 @@
 #include "TrackRenderer.h"
+#include <algorithm>
 
 #include "../Physics/Car.h"
 #include "../Scene/GlobalLight.h"
@@ -66,6 +67,10 @@ namespace OpenNFS {
                 activeSpotlights.push_back(racer->vehicle->rightHeadLight);
             }
         }
+        std::stable_sort(activeSpotlights.begin(), activeSpotlights.end(), [&](auto const &a, auto const &b) {
+            auto const da = a.position - camera.position, db = b.position - camera.position;
+            return glm::dot(da, da) < glm::dot(db, db);
+        });
         m_trackShader.loadSpotlights(activeSpotlights);
 
         // Global Light is always 0th index

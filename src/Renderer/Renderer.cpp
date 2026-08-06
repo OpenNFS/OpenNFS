@@ -262,6 +262,17 @@ namespace OpenNFS {
 
         // Perform frustum culling to get visible entities, from perspective of active camera
         _FrustumCull(activeCamera, activeLight, racers[0], userParams);
+        for (auto const &racer : racers) {
+            if (racer->vehicle->leftTailLight.active) {
+                m_visibleSet.lights.push_back(&racer->vehicle->leftTailLight);
+                m_visibleSet.lights.push_back(&racer->vehicle->rightTailLight);
+            }
+        }
+        // Keep sun/moon in slot zero; limited shader slots go to nearby lights.
+        std::stable_sort(m_visibleSet.lights.begin() + 1, m_visibleSet.lights.end(), [&](auto a, auto b) {
+            auto const da = a->position - activeCamera.position, db = b->position - activeCamera.position;
+            return glm::dot(da, da) < glm::dot(db, db);
+        });
         auto const &[visibleEntities, visibleLights] = m_visibleSet;
 
         if (userParams.drawHermiteFrustum) {
@@ -380,9 +391,6 @@ namespace OpenNFS {
         visibleSet.lights.clear();
         // The sun/moon should always contribute
         visibleSet.lights.push_back(globalLight);
-        // As should the players car
-        visibleSet.lights.push_back(&racer->vehicle->leftTailLight);
-        visibleSet.lights.push_back(&racer->vehicle->rightTailLight);
 
         if (userParams.useFrustumCull) {
             // Perform frustum culling on the current camera, on local trackblocks

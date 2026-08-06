@@ -4,6 +4,7 @@
 #include "../Physics/Car.h"
 #include "../Scene/GlobalLight.h"
 #include "Shaders/CarShader.h"
+#include "VehicleLampRenderer.h"
 
 namespace OpenNFS {
     class CarRenderer {
@@ -17,5 +18,6 @@ namespace OpenNFS {
       private:
         // Create and compile our GLSL programs from the shaders
         CarShader m_carShader;
+        VehicleLampRenderer m_lamps;
     };
 } // namespace OpenNFS

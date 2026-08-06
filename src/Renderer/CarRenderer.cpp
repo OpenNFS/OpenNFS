@@ -59,6 +59,26 @@ namespace OpenNFS {
         car->carBodyModel.Render();
 
         m_carShader.unbind();
+        if (!showroom) {
+            glm::vec3 const forward = glm::normalize(car->leftHeadLight.direction);
+            auto drawLamp = [&](glm::vec3 position, glm::vec3 direction, glm::vec3 colour, float radius) {
+                glm::vec3 const toCamera = camera.position - position;
+                float const distance = glm::length(toCamera);
+                if (distance <= .001f) return;
+                float const facing = glm::clamp(glm::dot(toCamera / distance, direction) * 2.f, 0.f, 1.f);
+                if (facing <= 0) return;
+                m_lamps.Draw(camera.projectionMatrix, camera.viewMatrix, position + direction * .025f,
+                             colour * facing, radius, fog);
+            };
+            if (car->vehicleState.headlightsActive) {
+                drawLamp(car->leftHeadLight.position, forward, {1, .95f, .85f}, .18f);
+                drawLamp(car->rightHeadLight.position, forward, {1, .95f, .85f}, .18f);
+            }
+            if (car->leftTailLight.active) {
+                drawLamp(car->leftTailLight.position, -forward, glm::vec3(car->leftTailLight.colour), .14f);
+                drawLamp(car->rightTailLight.position, -forward, glm::vec3(car->rightTailLight.colour), .14f);
+            }
+        }
     }
 
     CarRenderer::~CarRenderer() {
