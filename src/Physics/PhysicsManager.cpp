@@ -1,4 +1,6 @@
 #include "PhysicsManager.h"
+#include "RaycastVehicle.h"
+#include "BulletVehicle.h"
 
 #include <ranges>
 
@@ -228,9 +230,12 @@ namespace OpenNFS {
             }
         }
         car->SetRaycaster(std::make_unique<btDefaultVehicleRaycaster>(m_pDynamicsWorld.get()));
-        // Bullet model gets the vanilla raycaster. Custom models require our overridden implementation for raycast access outside simulation steps
+        // Bullet applies drivetrain forces on its own substeps. Original models only use the contact adapter.
         if (car->physicsModel == PhysicsModel::BULLET) {
-            car->SetPhysicsVehicle(std::make_unique<btRaycastVehicle>(car->tuning, car->GetVehicleRigidBody(), car->GetRaycaster()));
+            bool const automatic = !m_activeVehicles.empty() || Config::get().automaticTransmission;
+            car->SetBulletTransmission(automatic);
+            car->SetPhysicsVehicle(std::make_unique<BulletVehicle>(car->tuning, car->GetVehicleRigidBody(), car->GetRaycaster(),
+                                                                 car->assetData.physicsData, automatic));
         } else {
             car->SetPhysicsVehicle(std::make_unique<RaycastVehicle>(car->tuning, car->GetVehicleRigidBody(), car->GetRaycaster()));
         }

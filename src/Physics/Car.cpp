@@ -1,4 +1,5 @@
 #include "Car.h"
+#include "BulletVehicle.h"
 
 #include <utility>
 
@@ -179,6 +180,8 @@ namespace OpenNFS {
     void Car::ApplyAccelerationForce(bool const accelerate, bool const reverse) {
         switch (physicsModel) {
         case PhysicsModel::BULLET:
+            vehicleState.throttlePedal = accelerate || reverse ? 1.f : 0.f;
+            vehicleState.reverseInput = reverse && !accelerate;
             if (accelerate) {
                 if (m_vehicle->getCurrentSpeedKmHour() < assetData.physicsData.maxSpeed) {
                     vehicleState.gEngineForce = assetData.physicsData.maxEngineForce;
@@ -247,6 +250,7 @@ namespace OpenNFS {
     void Car::ApplyBrakingForce(bool const apply) {
         switch (physicsModel) {
         case PhysicsModel::BULLET:
+            vehicleState.brakePedal = apply ? 1.f : 0.f;
             if (apply) {
                 vehicleState.gBrakingForce = assetData.physicsData.maxBreakingForce;
             } else {
@@ -313,6 +317,10 @@ namespace OpenNFS {
             if (physicsModel != PhysicsModel::BULLET) wheel.m_raycastInfo.m_suspensionLength = 0;
             wheel.m_rotation = wheel.m_deltaRotation = 0;
             m_vehicle->updateWheelTransform(wheelIdx, false);
+        }
+        if (auto *vehicle = dynamic_cast<BulletVehicle *>(m_vehicle.get())) {
+            vehicle->drivetrain.Reset(static_cast<int>(vehicleState.requestedGear));
+            vehicle->output = {};
         }
         if (m_nfs3Simulation) m_nfs3Simulation->Reset({-position.x, position.y, position.z}, OriginalBasis(positionTransform.getBasis()));
         if (m_nfs4Simulation) NFS4::ResetSimulation(*m_nfs4Simulation, *m_nfs4Roads,
@@ -456,6 +464,15 @@ namespace OpenNFS {
             // Set front wheels steering value
             m_vehicle->setSteeringValue(vehicleState.gVehicleSteering, FRONT_LEFT);
             m_vehicle->setSteeringValue(vehicleState.gVehicleSteering, FRONT_RIGHT);
+            // Performance-backed vehicles compute forces at each Bullet substep.
+            if (auto *vehicle = static_cast<BulletVehicle *>(m_vehicle.get()); vehicle->drivetrain.HasPerformanceData()) {
+                vehicle->throttle = vehicleState.throttlePedal;
+                vehicle->brake = vehicleState.brakePedal;
+                vehicle->handbrake = vehicleState.handbrake;
+                vehicle->requestedGear = vehicleState.reverseInput ? 0 : static_cast<int>(vehicleState.requestedGear);
+                break;
+            }
+            // Fallback for assets without performance tables.
             // Apply engine force to rear wheels (RWD only)
             m_vehicle->applyEngineForce(vehicleState.gEngineForce, REAR_LEFT);
             m_vehicle->setBrake(vehicleState.gBrakingForce, REAR_LEFT);

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "NFS4VehiclePhysics.h"
 #include "NFS4/NFS4Simulation.h"
 #include <memory>
 #include <vector>
@@ -53,6 +52,7 @@ namespace OpenNFS {
         float throttlePedal{};
         float brakePedal{};
         bool handbrake{};
+        bool reverseInput{};
         Gear requestedGear{Gear::NEUTRAL};
 
         // Steering
@@ -108,6 +108,10 @@ namespace OpenNFS {
         [[nodiscard]] float GetSpeedKmHour() const;
 
         // Physics Engine registration
+        void SetBulletTransmission(bool automatic) {
+            m_automaticTransmission = automatic;
+            vehicleState.requestedGear = automatic ? Gear::GEAR_1 : Gear::NEUTRAL;
+        }
         void SetPhysicsVehicle(std::unique_ptr<btRaycastVehicle> &&vehicle);
         void SetNFS3Roads(std::shared_ptr<std::vector<NFS3::RoadRow> const> roads, bool automatic = false);
         void SetNFS4Roads(std::shared_ptr<NFS4::RoadScene const> roads, bool automatic = false);
@@ -122,9 +126,7 @@ namespace OpenNFS {
         void SetRaycaster(std::unique_ptr<btVehicleRaycaster> &&vehicleRayCaster) {
             m_vehicleRayCaster = std::move(vehicleRayCaster);
         }
-        [[nodiscard]] NFS4VehiclePhysics *GetNFS4VehiclePhysics() const {
-            return m_nfs4VehiclePhysics.get();
-        }
+
         [[nodiscard]] btRigidBody *GetVehicleRigidBody() const {
             return m_carChassis.get();
         }
@@ -176,7 +178,6 @@ namespace OpenNFS {
         std::unique_ptr<btVehicleRaycaster> m_vehicleRayCaster{}; // Wheel simulation
         btCollisionWorld const *m_collisionWorld{};
         std::unique_ptr<btRaycastVehicle> m_vehicle{};
-        std::unique_ptr<NFS4VehiclePhysics> m_nfs4VehiclePhysics{};
         std::unique_ptr<NFS3::Simulation> m_nfs3Simulation{};
         std::shared_ptr<NFS4::RoadScene const> m_nfs4Roads;
         std::unique_ptr<NFS4::SimulationVehicle> m_nfs4Simulation;

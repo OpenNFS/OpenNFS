@@ -17,8 +17,6 @@ namespace OpenNFS {
           m_carCamera(m_inputManager), m_canCamera(m_inputManager), m_physicsManager(m_track),
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track), m_inputManager(window) {
-        m_userParams.showNFS4PhysicsDebug = Config::get().hsPhysics;
-        m_userParams.drawNFS4PhysicsVectors = Config::get().hsPhysics;
         m_originalStart = m_track->nfsVersion == NFSVersion::NFS_3;
         if (m_track->conditions.night)
             for (auto const &racer : m_racerManager.racers) racer->vehicle->vehicleState.headlightsActive = true;

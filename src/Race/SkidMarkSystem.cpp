@@ -1,6 +1,5 @@
 #include "SkidMarkSystem.h"
 #include "../Physics/Car.h"
-#include "../Physics/RaycastVehicle.h"
 #include "Agents/CarAgent.h"
 #include "NFS4/SkidMarkSimulation.h"
 #include "NFS3/SkidMarkSimulation.h"
@@ -137,87 +136,21 @@ namespace OpenNFS {
             return false;
         }
 
-        auto const &contact = static_cast<RaycastVehicle *>(vehicle)->getWheelContact(wheelIndex);
+        auto const &contact = vehicle->getWheelInfo(wheelIndex).m_raycastInfo;
 
         // Must be in contact with ground
-        if (!contact.isInContact) {
+        if (!contact.m_isInContact) {
             return false;
         }
 
-        // Check for NFS4 physics model
-        auto const *nfs4Physics = car->GetNFS4VehiclePhysics();
-        if (nfs4Physics) {
-            auto const &state = nfs4Physics->GetState();
-            auto const &debug = nfs4Physics->GetDebugData();
-
-            // Handbrake always creates marks on rear wheels
-            if (state.handbrakeInput && wheelIndex == Utils::OneOf<REAR_LEFT,REAR_RIGHT>()) {
-                return true;
-            }
-
-            // Check for loss of grip
-            if (state.lostGrip) {
-                return true;
-            }
-
-            // Check wheel grip
-            if (debug.wheels[wheelIndex].grip < m_gripThreshold) {
-                return true;
-            }
-
-            // Heavy braking
-            if (state.brake > 0.8f && nfs4Physics->GetSpeedKMH() > 20.0f) {
-                return true;
-            }
-        } else {
-            // Fallback for non-NFS4 physics: check vehicle state
-            auto const &vehicleState = car->vehicleState;
-
-            // Handbrake on rear wheels
-            if (vehicleState.handbrake && (wheelIndex == 2 || wheelIndex == 3)) {
-                return true;
-            }
-
-            // Heavy braking
-            if (vehicleState.gBrakingForce > 50.0f) {
-                return true;
-            }
-        }
+        auto const &state = car->vehicleState;
+        if (state.handbrake && (wheelIndex == 2 || wheelIndex == 3)) return true;
+        if (state.gBrakingForce > 50.f && std::abs(car->GetSpeedKmHour()) > 5.f) return true;
 
         return false;
     }
 
     float SkidMarkSystem::CalculateSkidIntensity(std::shared_ptr<Car> const &car, int const wheelIndex) {
-        auto const *nfs4Physics = car->GetNFS4VehiclePhysics();
-        if (nfs4Physics) {
-            auto const &state = nfs4Physics->GetState();
-            auto const &debug = nfs4Physics->GetDebugData();
-
-            float intensity = 0.0f;
-
-            // Handbrake contribution
-            if (state.handbrakeInput && (wheelIndex == 2 || wheelIndex == 3)) {
-                intensity = std::max(intensity, 0.8f);
-            }
-
-            // Grip loss contribution
-            float const gripLoss = 1.0f - debug.wheels[wheelIndex].grip;
-            intensity = std::max(intensity, gripLoss);
-
-            // Brake contribution
-            if (state.brake > 0.5f) {
-                float const speedFactor = std::min(1.0f, nfs4Physics->GetSpeedKMH() / 100.0f);
-                intensity = std::max(intensity, state.brake * speedFactor * 0.7f);
-            }
-
-            // Slip angle contribution
-            float const slipContrib = std::abs(state.slipAngle) * 2.0f;
-            intensity = std::max(intensity, std::min(1.0f, slipContrib));
-
-            return std::clamp(intensity, 0.0f, 1.0f);
-        }
-
-        // Fallback for non-NFS4 physics
         auto const &vehicleState = car->vehicleState;
 
         if (vehicleState.handbrake && (wheelIndex == 2 || wheelIndex == 3)) {
@@ -243,7 +176,7 @@ namespace OpenNFS {
         auto car = racer->vehicle;
         auto *vehicle = car->GetVehicle();
 
-        if (!vehicle || !car->GetNFS4VehiclePhysics()) {
+        if (!vehicle || car->physicsModel != PhysicsModel::BULLET) {
             return;
         }
 
@@ -252,16 +185,16 @@ namespace OpenNFS {
         // Process each wheel
         for (int wheelIdx = 0; wheelIdx < 4; ++wheelIdx) {
             auto &wheelTrail = wheelTrails[wheelIdx];
-            auto const &contact = static_cast<RaycastVehicle *>(vehicle)->getWheelContact(wheelIdx);
+            auto const &contact = vehicle->getWheelInfo(wheelIdx).m_raycastInfo;
 
             bool const shouldEmit = ShouldEmitSkidMark(car, wheelIdx);
-            bool const isInContact = contact.isInContact;
+            bool const isInContact = contact.m_isInContact;
 
             if (shouldEmit && isInContact) {
                 // Get wheel position and axle direction
-                glm::vec3 contactPos(contact.contactPointWS.x(), contact.contactPointWS.y(), contact.contactPointWS.z());
-                glm::vec3 contactNormal(contact.contactNormalWS.x(), contact.contactNormalWS.y(), contact.contactNormalWS.z());
-                glm::vec3 wheelAxle(contact.wheelAxleWS.x(), contact.wheelAxleWS.y(), contact.wheelAxleWS.z());
+                glm::vec3 contactPos(contact.m_contactPointWS.x(), contact.m_contactPointWS.y(), contact.m_contactPointWS.z());
+                glm::vec3 contactNormal(contact.m_contactNormalWS.x(), contact.m_contactNormalWS.y(), contact.m_contactNormalWS.z());
+                glm::vec3 wheelAxle(contact.m_wheelAxleWS.x(), contact.m_wheelAxleWS.y(), contact.m_wheelAxleWS.z());
 
                 // Check minimum distance from last segment
                 float distFromLast = glm::length(contactPos - wheelTrail.lastPosition);
@@ -282,7 +215,7 @@ namespace OpenNFS {
                     segment.normal = contactNormal;
                     segment.age = 0.0f;
                     segment.intensity = CalculateSkidIntensity(car, wheelIdx);
-                    segment.surface = MapSurfaceType(contact.surfaceType);
+                    segment.surface = MapSurfaceType(0);
                     segment.valid = true;
 
                     wheelTrail.AddSegment(segment);

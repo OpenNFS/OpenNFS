@@ -143,8 +143,6 @@ namespace OpenNFS {
         bool drawSkydome{true};
         int highStakesFogMode{1}; // Original modes: off, full, exclude clouds.
         bool drawMinimap{true};
-        bool drawNFS4PhysicsVectors{true};
-        bool showNFS4PhysicsDebug{true};
         bool drawSkidMarks{true};
     };
 

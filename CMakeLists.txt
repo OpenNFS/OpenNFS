@@ -63,7 +63,6 @@ set(SOURCE_FILES
         src/Physics/AABBTree.cpp
         src/Physics/Car.cpp
         src/Physics/Frustum.cpp
-        src/Physics/NFS4VehiclePhysics.cpp
         src/Physics/PhysicsManager.cpp
         src/Physics/RaycastVehicle.cpp
         src/Race/OrbitalManager.cpp

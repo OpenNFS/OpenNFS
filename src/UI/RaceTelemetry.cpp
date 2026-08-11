@@ -1,5 +1,6 @@
 #include "RaceTelemetry.h"
 #include "../Physics/Car.h"
+#include "../Physics/BulletVehicle.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include <cmath>
 
@@ -19,6 +20,11 @@ namespace OpenNFS {
         } else if (auto const *simulation = car.GetNFS3Simulation()) {
             result.rpm = simulation->State().powertrain.rpm;
             result.gear = int(simulation->State().powertrain.gear) - 1;
+            result.hasPowertrain = true;
+        } else if (auto const *vehicle = dynamic_cast<BulletVehicle const *>(car.GetVehicle());
+                   vehicle && vehicle->drivetrain.HasPerformanceData()) {
+            result.rpm = static_cast<int>(vehicle->output.rpm);
+            result.gear = vehicle->output.gear - 1;
             result.hasPowertrain = true;
         }
         return result;

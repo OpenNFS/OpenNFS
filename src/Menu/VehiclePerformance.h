@@ -16,7 +16,7 @@ namespace OpenNFS {
     inline VehiclePerformance DescribePerformance(LibOpenNFS::Car const &car, bool metric) {
         VehiclePerformance result;
         auto const &data = car.physicsData;
-        if ((car.tag != NFSVersion::NFS_3 && car.tag != NFSVersion::NFS_4) || data.torqueCurve.empty()) {
+        if (data.torqueCurve.empty()) {
             result.lines = {"Performance data unavailable"};
             return result;
         }
@@ -46,7 +46,7 @@ namespace OpenNFS {
                 result.torque = curve;
                 for (auto &sample : result.torque)
                     sample /= peak;
-                unsigned const sampleSpacingRpm = car.tag == NFSVersion::NFS_3 ? 256 : 500;
+                unsigned const sampleSpacingRpm = static_cast<unsigned>(data.torqueCurveRpmStep);
                 result.lines.push_back("Peak torque  " + number(peak, 1) + " (game units)");
                 result.torqueAxis = "0 - " + std::to_string((curve.size() - 1) * sampleSpacingRpm) + " rpm";
             }
