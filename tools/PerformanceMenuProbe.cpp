@@ -26,6 +26,7 @@ int main(int argc, char **argv) {
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
         bool const classic = std::string(argv[1]).starts_with("classic");
+        bool const settings = std::string(argv[1]).ends_with("-settings");
         bool const track = std::string(argv[1]).ends_with("-track");
         bool const race = std::string(argv[1]).ends_with("-race");
         bool const compact = std::string(argv[1]) == "compact";
@@ -51,10 +52,14 @@ int main(int argc, char **argv) {
                 if (auto error = glGetError(); error != GL_NO_ERROR)
                     throw std::runtime_error("Loading screen draw error: " + std::to_string(error));
             } else {
-                OpenNFS::UIManager ui(std::string("../resources/ui/menu/layout/") + (classic ? "classic/" : "") + (race ? "raceSetup.json" : track ? "trackSelection.json" : "vehicleSelection.json"),
+                OpenNFS::UIManager ui(std::string("../resources/ui/menu/layout/") + (classic ? "classic/" : "") + (settings ? "settings.json" : race ? "raceSetup.json" : track ? "trackSelection.json" : "vehicleSelection.json"),
                                       {});
                 std::unique_ptr<OpenNFS::TrackModelPreview> model;
-                if (race) {
+                if (settings) {
+                    ui.SetOptions("raceHud", {"HUD: Automatic", "HUD: NFS3", "HUD: NFS4", "HUD: Off"}, 2);
+                    ui.SetOptions("hudInstruments", {"Gauges: Digital", "Gauges: Analog"}, 0);
+                } else if (race) {
+                    ui.SetText("physicsNotice", "NFS3 player physics; opponents currently use Bullet.");
                     ui.SetOptions("physics", {"Physics: Bullet", "Physics: NFS3"}, 1);
                     ui.SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, 1);
                 } else if (track) {

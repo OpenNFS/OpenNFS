@@ -89,7 +89,7 @@ namespace OpenNFS {
     }
 
     void TrackSelectionState::OnUpdate(float const deltaTime) {
-        m_inputManager.Scan();
+        m_inputManager.Scan(false);
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         m_uiManager->HandleInput(m_inputManager);
         if (m_modelPreview) {

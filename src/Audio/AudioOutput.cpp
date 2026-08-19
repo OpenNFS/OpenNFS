@@ -2,22 +2,41 @@
 #include <miniaudio.h>
 #include <stdexcept>
 #include <string>
+#include <atomic>
+#include <algorithm>
+#include <cmath>
 
 namespace OpenNFS {
+    namespace { std::atomic<float> effectsVolume{1.f}; }
+
+    void AudioOutput::SetEffectsVolume(float volume) {
+        effectsVolume.store(std::isfinite(volume) ? std::clamp(volume, 0.f, 1.f) : 0.f, std::memory_order_relaxed);
+    }
+
     struct AudioOutput::Device {
+        AudioSource *source{};
+        Category category{};
         ma_device device{};
         bool initialized{};
         ~Device() { if (initialized) ma_device_uninit(&device); }
     };
 
-    AudioOutput::AudioOutput(AudioSource &source,std::uint32_t sampleRate) : m_device(std::make_unique<Device>()) {
+    AudioOutput::AudioOutput(AudioSource &source,std::uint32_t sampleRate, Category category) : m_device(std::make_unique<Device>()) {
         auto config=ma_device_config_init(ma_device_type_playback);
         config.playback.format=ma_format_f32;
         config.playback.channels=2;
         config.sampleRate=sampleRate;
-        config.pUserData=&source;
+        m_device->source = &source;
+        m_device->category = category;
+        config.pUserData=m_device.get();
         config.dataCallback=[](ma_device *device,void *output,void const *,ma_uint32 frames) {
-            static_cast<AudioSource *>(device->pUserData)->Render({static_cast<float *>(output),std::size_t(frames)*2});
+            auto &state = *static_cast<Device *>(device->pUserData);
+            std::span<float> samples{static_cast<float *>(output), std::size_t(frames) * 2};
+            state.source->Render(samples);
+            if (state.category == Category::Effects) {
+                float const gain = effectsVolume.load(std::memory_order_relaxed);
+                for (auto &sample : samples) sample *= gain;
+            }
         };
         auto result=ma_device_init(nullptr,&config,&m_device->device);
         if (result!=MA_SUCCESS) throw std::runtime_error("Cannot initialize audio output: "+std::to_string(result));

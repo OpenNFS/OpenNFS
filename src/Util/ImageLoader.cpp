@@ -15,7 +15,10 @@ GLuint ImageLoader::LoadImage(std::string const &imagePath, int *width, int *hei
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapParam);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapParam);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, sampleParam);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, sampleParam);
+    // Magnification accepts only nearest/linear; mipmap modes apply to minification.
+    GLint const magnification = sampleParam == GL_NEAREST || sampleParam == GL_NEAREST_MIPMAP_NEAREST ||
+                                sampleParam == GL_NEAREST_MIPMAP_LINEAR ? GL_NEAREST : GL_LINEAR;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magnification);
     // No need to change this dependent on nChannels, we've always requested an RGBA load from stb
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, *width, *height, 0, GL_RGBA, GL_UNSIGNED_BYTE, image);
     glGenerateMipmap(GL_TEXTURE_2D);

@@ -5,6 +5,7 @@
 #include "../Menu/MenuCatalog.h"
 #include "../Race/VehicleSelection.h"
 #include "../UI/UIShape.h"
+#include "../Audio/AudioOutput.h"
 #include <cmath>
 
 namespace OpenNFS {
@@ -46,6 +47,11 @@ namespace OpenNFS {
                 if (m_context.classicMenu) m_context.hotPursuit = false;
                 m_pendingPage = "settings";
             }},
+            {"onMusicVolume", [this] { Config::get().musicVolume = m_uiManager->GetValue("musicVolume"); }},
+            {"onEffectsVolume", [this] {
+                Config::get().effectsVolume = m_uiManager->GetValue("effectsVolume");
+                AudioOutput::SetEffectsVolume(Config::get().effectsVolume);
+            }},
             {"onSettings", [this] { m_pendingPage = "settings"; }},
             {"onWeather", [this] { Config::get().raceWeather = m_uiManager->GetSelection("weather") == 1; }},
             {"onNight", [this] { Config::get().raceNight = m_uiManager->GetSelection("night") == 1; }},
@@ -57,7 +63,14 @@ namespace OpenNFS {
                 RefreshSummary();
             }},
             {"onTransmission", [this] { Config::get().automaticTransmission = m_uiManager->GetSelection("transmission") == 1; }},
-            {"onRaceHud", [this] { Config::get().raceHud = m_uiManager->GetSelection("raceHud") == 0; }},
+            {"onRaceHud", [this] {
+                int const choice = m_uiManager->GetSelection("raceHud");
+                Config::get().raceHud = choice != 3;
+                if (choice >= 0 && choice < 3) Config::get().hudTheme = static_cast<Config::HudTheme>(choice);
+            }},
+            {"onDebugTools", [this] { Config::get().debugOverlay = m_uiManager->GetSelection("debugTools") == 1; }},
+            {"onRearView", [this] { Config::get().rearViewMirror = m_uiManager->GetSelection("rearView") == 0; }},
+            {"onHudInstruments", [this] { Config::get().analogHud = m_uiManager->GetSelection("hudInstruments") == 1; }},
             {"onHudUnits", [this] { Config::get().metricHud = m_uiManager->GetSelection("hudUnits") == 0; }},
             {"onMusicSong", [this] { m_musicSelection = m_uiManager->GetSelection("musicSong"); RefreshSummary(); }},
             {"onMusicEligible", [this] {
@@ -92,6 +105,8 @@ namespace OpenNFS {
     }
 
     void MainMenuState::RefreshSummary() {
+        m_uiManager->SetValue("musicVolume", static_cast<float>(Config::get().musicVolume));
+        m_uiManager->SetValue("effectsVolume", Config::get().effectsVolume);
         m_uiManager->SetOptions("weather", {"Weather: Off", "Weather: On"}, Config::get().raceWeather ? 1 : 0);
         m_uiManager->SetOptions("night", {"Time: Day", "Time: Night"}, Config::get().raceNight ? 1 : 0);
         bool const trackConditions = m_context.loadedAssets.trackTag == NFSVersion::NFS_3 ||
@@ -99,7 +114,11 @@ namespace OpenNFS {
         m_uiManager->SetEnabled("weather", trackConditions);
         m_uiManager->SetEnabled("night", trackConditions);
         m_uiManager->SetOptions("transmission", {"Transmission: Manual", "Transmission: Auto"}, Config::get().automaticTransmission ? 1 : 0);
-        m_uiManager->SetOptions("raceHud", {"Race HUD: On", "Race HUD: Off"}, Config::get().raceHud ? 0 : 1);
+        m_uiManager->SetOptions("raceHud", {"HUD: Automatic", "HUD: NFS3", "HUD: NFS4", "HUD: Off"},
+                                Config::get().raceHud ? static_cast<int>(Config::get().hudTheme) : 3);
+        m_uiManager->SetOptions("hudInstruments", {"Gauges: Digital", "Gauges: Analog"}, Config::get().analogHud ? 1 : 0);
+        m_uiManager->SetOptions("debugTools", {"Debug tools: Off", "Debug tools: On"}, Config::get().debugOverlay ? 1 : 0);
+        m_uiManager->SetOptions("rearView", {"Mirror: On", "Mirror: Off"}, Config::get().rearViewMirror ? 0 : 1);
         m_uiManager->SetOptions("hudUnits", {"Speed: km/h", "Speed: mph"}, Config::get().metricHud ? 0 : 1);
         if (m_context.menuMusic) {
             auto const &songs = m_context.menuMusic->Songs();
@@ -125,9 +144,11 @@ namespace OpenNFS {
         m_uiManager->SetOptions("physics", std::move(physicsOptions), config.nfs3Physics || config.hsPhysics ? 1 : 0);
         m_uiManager->SetEnabled("physics", nfs3Pair || nfs4Pair);
 
-        m_uiManager->SetEnabled("transmission",
-            (Config::get().nfs3Physics && selection.carTag == NFSVersion::NFS_3) ||
-            (Config::get().hsPhysics && selection.carTag == NFSVersion::NFS_4));
+        m_uiManager->SetEnabled("transmission", true);
+        m_uiManager->SetText("physicsNotice", config.nfs3Physics ? "NFS3 player physics; opponents currently use Bullet." :
+            config.hsPhysics ? "High Stakes physics for player and opponents." :
+            nfs3Pair || nfs4Pair ? "Bullet physics for player and opponents." :
+            "Original physics needs a matching car and track. Using Bullet.");
         if (m_uiManager->GetElementWithID("opponentCars")) {
             if (m_opponentCatalogVersion != selection.carTag) {
                 m_opponentCatalog = LoadOpponentCatalog(selection.carTag);
@@ -184,7 +205,7 @@ namespace OpenNFS {
     }
 
     void MainMenuState::OnUpdate(float const deltaTime) {
-        m_inputManager.Scan();
+        m_inputManager.Scan(false);
         glfwSetInputMode(m_context.window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         m_uiManager->HandleInput(m_inputManager);
         if (m_uiManager->BackRequested())

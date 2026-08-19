@@ -12,17 +12,7 @@ namespace OpenNFS {
         bool noUi = false;
 
         // Option name/short name, description, bound variable for parameter
-        program.add_argument("--vulkan").help("Use the Vulkan renderer instead of GL default").flag().store_into(vulkanRender);
         program.add_argument("--no-ui").help("Skip the menu and launch directly into a race").flag().store_into(noUi);
-        program.add_argument("--no-music").help("Disable race music").flag().store_into(noMusic);
-        program.add_argument("--no-sound").help("Disable engine and effect audio").flag().store_into(noSound);
-        program.add_argument("--music").help("Play a specific EA ASF music file").store_into(musicFile);
-        program.add_argument("--music-volume").help("Music volume from 0 to 1").default_value(0.35).store_into(musicVolume);
-        program.add_argument("--weather").help("Use the NFS3/4 track weather conditions").flag().store_into(raceWeather);
-        program.add_argument("--night").help("Use the NFS3/4 track night conditions").flag().store_into(raceNight);
-        program.add_argument("--hs").help("Enable the NFS4 High Stakes PC Physics model").flag().store_into(hsPhysics);
-        program.add_argument("--nfs3-physics").help("Enable the recovered NFS3 PC physics model (NFS3 car and track required)").flag().store_into(nfs3Physics);
-        program.add_argument("--nracers", "-r").help("Number of AI Racers to spawn").default_value(DEFAULT_NUM_RACERS).store_into(nRacers);
         program.add_argument("--car", "-c").help("Name of desired car").default_value(DEFAULT_CAR).store_into(car);
         program.add_argument("--carv", "-cv")
             .help("NFS Version containing desired car (NFS_2, NFS_3, NFS_3_PS1, NFS_4, NFS_4_PS1, NFS_5)")

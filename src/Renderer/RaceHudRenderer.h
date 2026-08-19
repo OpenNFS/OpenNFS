@@ -3,12 +3,14 @@
 #include <GL/glew.h>
 #include <imgui.h>
 #include <Common/NFSVersion.h>
-#include "../UI/HudLayout.h"
-#include "../UI/UIBitmapFont.h"
+#include <Shared/HUD/HudLayout.h>
+#include <Entities/BitmapFont.h>
 #include "../UI/RaceTelemetry.h"
 #include "../Race/RaceStanding.h"
 
 namespace OpenNFS {
+    using LibOpenNFS::Shared::HudLayout;
+    using LibOpenNFS::Shared::HudRectangle;
     // Owns only HUD resources and presentation; receives a read-only telemetry snapshot.
     class RaceHudRenderer {
       public:
@@ -17,13 +19,15 @@ namespace OpenNFS {
         RaceHudRenderer(RaceHudRenderer const &) = delete;
         RaceHudRenderer &operator=(RaceHudRenderer const &) = delete;
         bool Draw(RaceTelemetry const &telemetry, NFSVersion version, bool metric,
-                  std::optional<RaceStanding> const &standing = {});
+                  std::optional<RaceStanding> const &standing = {}, bool analog = false, GLuint rearView = 0);
+        std::optional<HudRectangle> RearViewRectangle(NFSVersion version, int redlineRpm);
       private:
+        bool Prepare(NFSVersion version, int redlineRpm);
         void Load(NFSVersion version, int redlineRpm);
         void DrawLabel(ImDrawList &draw, std::string const &text, ImVec2 position, float scale, ImU32 colour) const;
         void Clear();
         HudLayout m_layout;
-        UIBitmapFont m_font;
+        LibOpenNFS::BitmapFont m_font;
         GLuint m_atlas{}, m_tachometer{}, m_fontTexture{};
         int m_face{};
         NFSVersion m_version{NFSVersion::NFS_4};

@@ -15,6 +15,8 @@ namespace OpenNFS {
                  std::string const &_fontName = "default", bool const visible = true);
         void Update(glm::vec2 const &cursorPosition, bool click) override;
 
+        void UpdateAt(glm::vec2 const &cursor, bool click, std::chrono::steady_clock::time_point now);
+
         void AddEntry(std::string entry);
 
         int GetSelectedEntryIndex() const { return selectedEntry; }

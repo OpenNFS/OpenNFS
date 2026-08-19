@@ -50,6 +50,7 @@ namespace OpenNFS {
 
     void UIDropdown::Open() {
         if (!visible || !enabled || !isVisible || entries.empty()) return;
+        m_scrollDirection = 0;
         isOpened = true;
         highlighted = std::max(0, selectedEntry);
         MoveHighlight(0);
@@ -73,6 +74,10 @@ namespace OpenNFS {
     }
 
     void UIDropdown::Update(glm::vec2 const &cursor, bool click) {
+        UpdateAt(cursor, click, std::chrono::steady_clock::now());
+    }
+
+    void UIDropdown::UpdateAt(glm::vec2 const &cursor, bool click, std::chrono::steady_clock::time_point now) {
         if (!isVisible || !visible || !enabled || entries.empty()) { isOpened = false; hovered = false; return; }
         bool const moved = cursor != lastCursor;
         lastCursor = cursor;
@@ -82,11 +87,18 @@ namespace OpenNFS {
             // Dwell at an edge to reveal long lists without requiring a wheel.
             // Row-sized steps keep labels readable and never commit a choice.
             int direction = 0;
-            if (entry >= 0 && !click && visibleRows < static_cast<int>(entries.size())) {
-                if (entry == firstVisible && firstVisible > 0) direction = -1;
-                else if (entry == firstVisible + visibleRows - 1 && firstVisible + visibleRows < static_cast<int>(entries.size())) direction = 1;
+            float const rowHeight = entryHeight * scale;
+            float const top = popupLocation.y + visibleRows * rowHeight;
+            // Include the border and a small outside margin: resting on the
+            // bottom/top edge must work as well as hovering over its last row.
+            float const margin = 8.f * scale;
+            bool const withinColumn = cursor.x >= popupLocation.x - margin &&
+                cursor.x <= popupLocation.x + entryWidth * scale + margin;
+            if (withinColumn && !click && visibleRows < static_cast<int>(entries.size())) {
+                if (cursor.y >= top - rowHeight && cursor.y <= top + margin && firstVisible > 0) direction = -1;
+                else if (cursor.y >= popupLocation.y - margin && cursor.y <= popupLocation.y + rowHeight &&
+                         firstVisible + visibleRows < static_cast<int>(entries.size())) direction = 1;
             }
-            auto const now = std::chrono::steady_clock::now();
             constexpr auto edgeDelay = std::chrono::milliseconds(350);
             constexpr auto scrollInterval = std::chrono::milliseconds(120);
             if (direction != m_scrollDirection) {
@@ -94,7 +106,7 @@ namespace OpenNFS {
                 m_nextScroll = now + edgeDelay;
             } else if (direction && now >= m_nextScroll) {
                 firstVisible += direction;
-                highlighted = EntryAt(cursor);
+                highlighted = direction < 0 ? firstVisible : firstVisible + visibleRows - 1;
                 m_nextScroll = now + scrollInterval;
             }
             if (entry >= 0) {

@@ -46,22 +46,6 @@
       "tabOrder": 0
     },
     {
-      "type": "dropdown",
-      "id": "opponents",
-      "position": {
-        "x": 48,
-        "y": -480
-      },
-      "anchor": {
-        "x": 0,
-        "y": 1
-      },
-      "style": "dropdown",
-      "text": "Opponents: 0",
-      "onClick": "onOpponents",
-      "tabOrder": 1
-    },
-    {
       "type": "button",
       "id": "back",
       "position": {
@@ -203,24 +187,8 @@
     {
       "type": "dropdown",
       "style": "dropdown",
-      "id": "opponentCars",
-      "text": "Rivals: Same class",
-      "onClick": "onOpponentCars",
-      "tabOrder": 6,
-      "position": {
-        "x": 650,
-        "y": -660
-      },
-      "anchor": {
-        "x": 0,
-        "y": 1
-      }
-    },
-    {
-      "type": "dropdown",
-      "style": "dropdown",
       "id": "raceHud",
-      "text": "Race HUD: On",
+      "text": "HUD: Automatic",
       "onClick": "onRaceHud",
       "tabOrder": 7,
       "position": {
@@ -242,6 +210,102 @@
       "position": {
         "x": 48,
         "y": -770
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "hudInstruments",
+      "text": "Gauges: Digital",
+      "onClick": "onHudInstruments",
+      "tabOrder": 9,
+      "position": {
+        "x": 650,
+        "y": -730
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "rearView",
+      "text": "Mirror: On",
+      "onClick": "onRearView",
+      "tabOrder": 10,
+      "position": {
+        "x": 1040,
+        "y": -730
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "slider",
+      "id": "musicVolume",
+      "text": "Music",
+      "value": 0.35,
+      "onClick": "onMusicVolume",
+      "tabOrder": 11,
+      "layer": 10,
+      "width": 240,
+      "height": 30,
+      "font": "Modern",
+      "textScale": 0.8,
+      "colour": "#D6DDE8",
+      "accent": "#729BE5",
+      "hoverColour": "#FFFFFF",
+      "position": {
+        "x": 650,
+        "y": -660
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "slider",
+      "id": "effectsVolume",
+      "text": "Sound effects",
+      "value": 1,
+      "onClick": "onEffectsVolume",
+      "tabOrder": 12,
+      "layer": 10,
+      "width": 240,
+      "height": 30,
+      "font": "Modern",
+      "textScale": 0.8,
+      "colour": "#D6DDE8",
+      "accent": "#729BE5",
+      "hoverColour": "#FFFFFF",
+      "position": {
+        "x": 1000,
+        "y": -660
+      },
+      "anchor": {
+        "x": 0,
+        "y": 1
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "debugTools",
+      "text": "Debug tools: Off",
+      "onClick": "onDebugTools",
+      "tabOrder": 13,
+      "position": {
+        "x": 48,
+        "y": -480
       },
       "anchor": {
         "x": 0,

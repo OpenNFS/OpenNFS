@@ -12,18 +12,6 @@
       }
     },
     {
-      "type": "dropdown",
-      "style": "dropdown",
-      "id": "opponents",
-      "text": "Opponents: 0",
-      "onClick": "onOpponents",
-      "position": {
-        "x": 8,
-        "y": 321
-      },
-      "tabOrder": 0
-    },
-    {
       "type": "button",
       "style": "button",
       "id": "back",
@@ -122,7 +110,7 @@
       "text": "F1     Show / hide race debug controls",
       "position": {
         "x": 232,
-        "y": 80
+        "y": 44
       }
     },
     {
@@ -134,7 +122,7 @@
       "tabOrder": 2,
       "position": {
         "x": 4,
-        "y": 276
+        "y": 321
       }
     },
     {
@@ -146,7 +134,7 @@
       "tabOrder": 3,
       "position": {
         "x": 4,
-        "y": 231
+        "y": 283
       }
     },
     {
@@ -158,31 +146,19 @@
       "tabOrder": 4,
       "position": {
         "x": 4,
-        "y": 186
-      }
-    },
-    {
-      "type": "dropdown",
-      "style": "dropdown",
-      "id": "opponentCars",
-      "text": "Rivals: Same class",
-      "onClick": "onOpponentCars",
-      "tabOrder": 6,
-      "position": {
-        "x": 232,
-        "y": 112
+        "y": 245
       }
     },
     {
       "type": "dropdown",
       "style": "dropdown",
       "id": "raceHud",
-      "text": "Race HUD: On",
+      "text": "HUD: Automatic",
       "onClick": "onRaceHud",
       "tabOrder": 7,
       "position": {
         "x": 4,
-        "y": 141
+        "y": 207
       }
     },
     {
@@ -194,7 +170,83 @@
       "tabOrder": 8,
       "position": {
         "x": 4,
-        "y": 96
+        "y": 169
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "hudInstruments",
+      "text": "Gauges: Digital",
+      "onClick": "onHudInstruments",
+      "tabOrder": 9,
+      "position": {
+        "x": 4,
+        "y": 131
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "rearView",
+      "text": "Mirror: On",
+      "onClick": "onRearView",
+      "tabOrder": 10,
+      "position": {
+        "x": 4,
+        "y": 93
+      }
+    },
+    {
+      "type": "slider",
+      "id": "musicVolume",
+      "text": "Music",
+      "value": 0.35,
+      "onClick": "onMusicVolume",
+      "tabOrder": 11,
+      "layer": 10,
+      "width": 210,
+      "height": 25,
+      "font": "Menu",
+      "textScale": 0.7,
+      "colour": "#C0CDE8",
+      "accent": "#729BE5",
+      "hoverColour": "#FFF16A",
+      "position": {
+        "x": 232,
+        "y": 110
+      }
+    },
+    {
+      "type": "slider",
+      "id": "effectsVolume",
+      "text": "Sound effects",
+      "value": 1,
+      "onClick": "onEffectsVolume",
+      "tabOrder": 12,
+      "layer": 10,
+      "width": 210,
+      "height": 25,
+      "font": "Menu",
+      "textScale": 0.7,
+      "colour": "#C0CDE8",
+      "accent": "#729BE5",
+      "hoverColour": "#FFF16A",
+      "position": {
+        "x": 232,
+        "y": 65
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "debugTools",
+      "text": "Debug tools: Off",
+      "onClick": "onDebugTools",
+      "tabOrder": 13,
+      "position": {
+        "x": 455,
+        "y": 74
       }
     }
   ]

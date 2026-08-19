@@ -8,7 +8,7 @@ namespace OpenNFS {
         glfwSetScrollCallback(m_window.get(), ScrollCallback);
     }
 
-    void InputManager::Scan() {
+    void InputManager::Scan(bool allowDrivingCapture) {
         accelerate = glfwGetKey(m_window.get(), GLFW_KEY_W) == GLFW_PRESS;
         reverse = glfwGetKey(m_window.get(), GLFW_KEY_R) == GLFW_PRESS;
         brakes = glfwGetKey(m_window.get(), GLFW_KEY_S) == GLFW_PRESS;
@@ -50,7 +50,10 @@ namespace OpenNFS {
         uiCursorY = (Config::get().windowSizeY) - cursorY;
 
         // Detect a click on the 3D Window by detecting a click that isn't on ImGui
-        if (mouseLeft && !ImGui::GetIO().WantCaptureMouse) {
+        if (!allowDrivingCapture) {
+            m_windowStatus = UI;
+            glfwSetInputMode(m_window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        } else if (mouseLeft && !ImGui::GetIO().WantCaptureMouse) {
             m_windowStatus = GAME;
             glfwSetInputMode(m_window.get(), GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
         } else if (escape) {

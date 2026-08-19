@@ -1,3 +1,4 @@
+#include "../Camera/RearView.h"
 #include "Renderer.h"
 
 #include "../Race/Agents/RacerAgent.h"
@@ -339,9 +340,20 @@ namespace OpenNFS {
         _RenderWeather(activeCamera,totalTime);
         if (startFrame) m_gfxTextRenderer.DrawCountdown(startFrame->tick, startFrame->signal, startFrame->colour);
         if (ImGui::IsKeyPressed(ImGuiKey_F1)) Config::get().debugOverlay = !Config::get().debugOverlay;
-        if (Config::get().raceHud && (loadedAssets.carTag == NFSVersion::NFS_4 ||
-                                      loadedAssets.carTag == NFSVersion::NFS_3) && !racers.empty())
-            m_raceHudRenderer.Draw(ReadRaceTelemetry(*racers.front()->vehicle), loadedAssets.carTag, Config::get().metricHud, standing);
+        if (Config::get().raceHud && !racers.empty()) {
+            auto const theme = Config::get().hudTheme;
+            auto const version = theme == Config::HudTheme::HighStakes ? NFSVersion::NFS_4 :
+                theme == Config::HudTheme::HotPursuit ? NFSVersion::NFS_3 :
+                loadedAssets.carTag == NFSVersion::NFS_4 ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
+            auto const telemetry = ReadRaceTelemetry(*racers.front()->vehicle);
+            GLuint mirrorTexture{};
+            if (Config::get().rearViewMirror) {
+                if (auto rectangle = m_raceHudRenderer.RearViewRectangle(version, telemetry.redlineRpm)) {
+                    mirrorTexture = _RenderRearView(activeCamera, activeLight, userParams, racers, *rectangle, totalTime, skidMarkSystem);
+                }
+            }
+            m_raceHudRenderer.Draw(telemetry, version, Config::get().metricHud, standing, Config::get().analogHud, mirrorTexture);
+        }
 
         if (!Config::get().debugOverlay) return newAssetSelected;
         if (this->_DrawMenuBar(loadedAssets)) {
@@ -357,6 +369,56 @@ namespace OpenNFS {
 
 
         return newAssetSelected;
+    }
+
+    GLuint Renderer::_RenderRearView(BaseCamera const &activeCamera, GlobalLight const *activeLight, ParamData const &userParams,
+                                     std::vector<std::shared_ptr<CarAgent>> const &racers, HudRectangle const &rectangle,
+                                     float totalTime, SkidMarkSystem const *skidMarkSystem) {
+        if (ImGui::GetIO().DisplaySize.x <= 0 || ImGui::GetIO().DisplaySize.y <= 0 || rectangle.width <= 0 || rectangle.height <= 0) return 0;
+        float const ambientFactor = m_track->conditions.night ? 0.f :
+            std::max(0.f, activeLight->position.y / OrbitalManager::SKYDOME_RADIUS * .5f);
+        auto const display = ImGui::GetIO().DisplaySize;
+        float const aspect = rectangle.width * display.x / (rectangle.height * display.y);
+        int const width = std::clamp(int(rectangle.width * display.x), 128, 768);
+        int const height = std::clamp(int(width / aspect), 32, 512);
+        auto const &car = *racers.front()->vehicle;
+        btVector3 minimum, maximum;
+        car.GetVehicleRigidBody()->getCollisionShape()->getAabb(btTransform::getIdentity(), minimum, maximum);
+        auto const orientation = car.carBodyModel.orientation;
+        auto const origin = car.carBodyModel.position - orientation * car.carBodyModel.initialPosition;
+        auto const view = MakeRearView(origin, orientation, maximum.y(), float(width) / height);
+        BaseCamera mirror = activeCamera;
+        mirror.position = view.position; mirror.viewMatrix = view.view; mirror.projectionMatrix = view.projection;
+        mirror.UpdateFrustum();
+        auto &rearVisible = m_rearVisibleSet;
+        _FrustumCull(mirror, activeLight, racers.front(), userParams, &rearVisible);
+        for (auto const &racer : racers) {
+            if (racer->vehicle->leftTailLight.active) {
+                rearVisible.lights.push_back(&racer->vehicle->leftTailLight);
+                rearVisible.lights.push_back(&racer->vehicle->rightTailLight);
+            }
+        }
+        std::stable_sort(rearVisible.lights.begin() + 1, rearVisible.lights.end(), [&](auto a, auto b) {
+            auto const da = a->position - mirror.position, db = b->position - mirror.position;
+            return glm::dot(da, da) < glm::dot(db, db);
+        });
+        m_rearView.Render(width, height, [&] {
+            if (userParams.drawSkydome)
+                m_skyRenderer.Render(mirror, activeLight, totalTime, userParams.weatherMixFactor, m_skyFog);
+            m_trackRenderer.Render(racers, mirror, m_track->textureArrayID, rearVisible.entities, rearVisible.lights,
+                                   userParams, m_shadowMapRenderer.GetTextureArrayID(), ambientFactor, m_fog);
+            m_trackRenderer.RenderLights(mirror, rearVisible.lights);
+            if (userParams.drawSkidMarks && skidMarkSystem) {
+                m_skidMarkRenderer.Render(mirror, skidMarkSystem->GetAllTrails(), skidMarkSystem->GetLifetime(),
+                                           skidMarkSystem->GetFadeStart(), m_fog);
+                m_skidMarkRenderer.RenderOriginal(mirror, skidMarkSystem->OriginalBlocks(), m_fog);
+            }
+            // The mirror is mounted on the player; do not draw its own body across the view.
+            for (size_t i = 1; i < racers.size(); ++i)
+                m_carRenderer.Render(racers[i]->vehicle, mirror, rearVisible.lights,
+                                     m_shadowMapRenderer.GetTextureArrayID(), false, m_fog);
+        });
+        return m_rearView.Texture();
     }
 
     uint32_t Renderer::GetCameraTargetVehicleID() const {
@@ -376,8 +438,8 @@ namespace OpenNFS {
     }
 
     void Renderer::_FrustumCull(BaseCamera const &camera, GlobalLight const *globalLight,
-                               std::shared_ptr<CarAgent> const &racer, ParamData const &userParams) {
-        auto &visibleSet = m_visibleSet;
+                               std::shared_ptr<CarAgent> const &racer, ParamData const &userParams, VisibleSet *output) {
+        auto &visibleSet = output ? *output : m_visibleSet;
         visibleSet.entities.clear();
         visibleSet.lights.clear();
         // The sun/moon should always contribute
@@ -477,27 +539,38 @@ namespace OpenNFS {
         }
         smoothedDeltaTime /= static_cast<float>(kDeltaTimeHistorySize);
 
+        static bool showShadowMaps = false, showLog = false;
+        ImGui::SetNextWindowSize(ImVec2(420, 600), ImGuiCond_FirstUseEver);
+        bool const expanded = ImGui::Begin("OpenNFS tools", &Config::get().debugOverlay);
+        if (!expanded) { ImGui::End(); return; }
+        ImGui::TextUnformatted("F1: toggle tools | Esc: release driving cursor");
+        ImGui::Text("%.2f ms/frame | %.1f FPS", smoothedDeltaTime * 1000,
+                    smoothedDeltaTime > 0 ? 1.f / smoothedDeltaTime : 0.f);
+        ImGui::Checkbox("Show log", &showLog);
+        ImGui::SameLine();
+        ImGui::Checkbox("Show shadow maps", &showShadowMaps);
+        if (showLog) m_logger->onScreenLog.Draw("ONFS Log");
         // Draw Shadow Map
 #ifndef __APPLE__
-        ImGui::Begin("Shadow Map Cascades");
-        ImGui::Image(m_shadowMapRenderer.GetTextureViewID(m_dbgVizShadowMapCascadeID), ImVec2(256, 256), ImVec2(0, 0), ImVec2(1, -1));
-        if (ImGui::Button("<")) {
-            --m_dbgVizShadowMapCascadeID;
+        if (showShadowMaps) {
+            ImGui::Begin("Shadow Map Cascades");
+            ImGui::Image(m_shadowMapRenderer.GetTextureViewID(m_dbgVizShadowMapCascadeID), ImVec2(256, 256), ImVec2(0, 0), ImVec2(1, -1));
+            if (ImGui::Button("<")) {
+                --m_dbgVizShadowMapCascadeID;
+            }
+            ImGui::SameLine();
+            ImGui::Text("Cascade ID: %u", m_dbgVizShadowMapCascadeID);
+            ImGui::SameLine();
+            if (ImGui::Button(">")) {
+                ++m_dbgVizShadowMapCascadeID;
+            }
+            m_dbgVizShadowMapCascadeID %= CSM_NUM_CASCADES;
+            ImGui::End();
         }
-        ImGui::SameLine();
-        ImGui::Text("Cascade ID: %u", m_dbgVizShadowMapCascadeID);
-        ImGui::SameLine();
-        if (ImGui::Button(">")) {
-            ++m_dbgVizShadowMapCascadeID;
-        }
-        m_dbgVizShadowMapCascadeID %= CSM_NUM_CASCADES;
-        ImGui::End();
 #endif
-        // Draw Logger UI
-        m_logger->onScreenLog.Draw("ONFS Log");
+        // Runtime controls
         // Draw UI (Tactically)
-        ImGui::Text("OpenNFS Engine");
-        ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", smoothedDeltaTime * 1000, 1.f / smoothedDeltaTime);
+        ImGui::SeparatorText("Simulation and camera");
         ImGui::SliderFloat("Time Scale Factor", &userParams.timeScaleFactor, 0, 10);
         ImGui::SliderFloat("Weather Mix Factor", &userParams.weatherMixFactor, 0.5f, 1.f);
         ImGui::Checkbox("Frustum Cull", &userParams.useFrustumCull);
@@ -506,6 +579,7 @@ namespace OpenNFS {
         ImGui::Checkbox("Track camera flythrough", &userParams.attachCamToHermite);
         ImGui::Checkbox("Car Cam", &userParams.attachCamToCar);
         ImGui::Text("X %f Y %f Z %f", camera.position.x, camera.position.y, camera.position.z);
+        ImGui::SeparatorText("Diagnostics and rendering");
         ImGui::Checkbox("Draw Herm Frustum", &userParams.drawHermiteFrustum);
         ImGui::Checkbox("Draw Track AABBs", &userParams.drawTrackAABB);
         ImGui::Checkbox("Raycast Viz", &userParams.drawRaycast);
@@ -535,6 +609,7 @@ namespace OpenNFS {
                           reinterpret_cast<float *>(&userParams.sunAttenuation)); // Edit 3 floats representing a colour
         ImGui::SliderFloat("Track Specular Damper", &userParams.trackSpecDamper, 0, 100);
         ImGui::SliderFloat("Track Specular Reflectivity", &userParams.trackSpecReflectivity, 0, 10);
+        ImGui::End();
     }
 
     bool Renderer::_DrawMenuBar(AssetData &loadedAssets) const {

@@ -17,12 +17,13 @@ namespace OpenNFS {
           m_carCamera(m_inputManager), m_canCamera(m_inputManager), m_physicsManager(m_track),
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track), m_inputManager(window) {
+        AudioOutput::SetEffectsVolume(Config::get().effectsVolume);
         m_originalStart = m_track->nfsVersion == NFSVersion::NFS_3;
         if (m_track->conditions.night)
             for (auto const &racer : m_racerManager.racers) racer->vehicle->vehicleState.headlightsActive = true;
         if (m_track->nfsVersion == NFSVersion::NFS_3)
             m_canCamera.Load(m_track->cameraAnimation, m_track->cameraAnimationTicksPerFrame);
-        if (!Config::get().noSound && m_track->nfsVersion == NFSVersion::NFS_3) {
+        if (Config::get().effectsVolume > 0 && m_track->nfsVersion == NFSVersion::NFS_3) {
             try {
                 auto const path = std::filesystem::path(m_track->basePath).parent_path().parent_path() /
                                   "audio/speech/english/cnteng.bnk";
@@ -33,7 +34,7 @@ namespace OpenNFS {
                 LOG(WARNING) << "Countdown speech unavailable: " << error.what();
             }
         }
-        if (!Config::get().noSound && (m_track->nfsVersion==NFSVersion::NFS_3 || m_track->nfsVersion==NFSVersion::NFS_4) && m_track->conditions.weather &&
+        if (Config::get().effectsVolume > 0 && (m_track->nfsVersion==NFSVersion::NFS_3 || m_track->nfsVersion==NFSVersion::NFS_4) && m_track->conditions.weather &&
             m_track->sky && m_track->sky->weather.type==LibOpenNFS::Shared::TrackPrecipitation::Rain) {
             try {
                 auto const path=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio/sfx/rain.bnk";
@@ -45,7 +46,7 @@ namespace OpenNFS {
                 LOG(WARNING)<<"Rain impacts unavailable: "<<error.what();
             }
         }
-        if (!Config::get().noSound && currentCar->GetNFS4Simulation() && m_track->nfsVersion==NFSVersion::NFS_4) {
+        if (Config::get().effectsVolume > 0 && currentCar->GetNFS4Simulation() && m_track->nfsVersion==NFSVersion::NFS_4) {
             try {
                 auto const carDirectory=std::filesystem::path(CAR_PATH)/"NFS_4"/currentCar->assetPath;
                 auto const fallback=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio"/"sfx";
@@ -63,7 +64,7 @@ namespace OpenNFS {
                 m_skidMarkSystem.UpdateNFS4(context.tick, *scene, *m_track, m_racerManager.racers);
         });
         m_physicsManager.SetNFS3PostTick([this] { m_skidMarkSystem.UpdateNFS3(*m_track, m_racerManager.racers); });
-        if (!Config::get().noSound && m_track->nfsVersion == NFSVersion::NFS_4 && m_physicsManager.GetNFS4RoadScene()) {
+        if (Config::get().effectsVolume > 0 && m_track->nfsVersion == NFSVersion::NFS_4 && m_physicsManager.GetNFS4RoadScene()) {
             try {
                 auto scene = NFS4::TrackAudioFromAssets(*m_track);
                 auto const directory = std::filesystem::path(m_track->basePath).parent_path().parent_path() / "audio" / "sfx";
@@ -72,11 +73,10 @@ namespace OpenNFS {
                 LOG(INFO) << "Started static track audio from " << bank.string();
             } catch (std::exception const &error) { LOG(WARNING) << "Track audio unavailable: " << error.what(); }
         }
-        if (!Config::get().noMusic) {
+        if (Config::get().musicVolume > 0) {
             try {
                 StreamingMusic::Selection selectNext;
-                if (!Config::get().musicFile.empty()) selectNext=[path=Config::get().musicFile] { return path; };
-                else if (m_track->nfsVersion==NFSVersion::NFS_4) {
+                if (m_track->nfsVersion==NFSVersion::NFS_4) {
                     auto const directory=std::filesystem::path(m_track->basePath).parent_path().parent_path()/"audio"/"music";
                     if (std::filesystem::is_directory(directory))
                         selectNext=[directory,random=NFS4::MusicRandom{}]() mutable {

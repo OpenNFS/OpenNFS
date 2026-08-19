@@ -1,8 +1,3 @@
-#ifdef VULKAN_BUILD
-#define GLFW_INCLUDE_VULKAN
-#include "Renderer/vkRenderer.h"
-#endif
-
 #include <LibOpenNFS.h>
 #include <cstdlib>
 #include <filesystem>
@@ -31,16 +26,7 @@ class OpenNFSEngine {
         InitDirectories();
         installedNFS = OpenNFS::Utils::PopulateAssets();
 
-        if (Config::get().vulkanRender) {
-#ifdef VULKAN_BUILD
-            vkRenderer renderer;
-            renderer.run();
-#else
-            CHECK_F(false, "This build of OpenNFS was not compiled with Vulkan support!");
-#endif
-        } else {
-            run();
-        }
+        run();
     }
 
     void run() const {
@@ -87,7 +73,7 @@ class OpenNFSEngine {
                 stateManager.Update(deltaTime);
                 auto const state = stateManager.GetCurrentState();
                 context.menuMusic->Update(state == GameState::MainMenu || state == GameState::VehicleSelection ||
-                                          state == GameState::TrackSelection, Config::get().noMusic,
+                                          state == GameState::TrackSelection, Config::get().musicVolume <= 0,
                                           static_cast<float>(Config::get().musicVolume));
                 if (context.menuMusic->Error() != lastMusicError) {
                     lastMusicError = context.menuMusic->Error();

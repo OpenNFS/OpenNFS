@@ -26,6 +26,8 @@ namespace OpenNFS {
         void SetImage(std::string const &id, std::string const &resource);
         void SetEnabled(std::string const &id, bool enabled);
         void SetOptions(std::string const &id, std::vector<std::string> options, int selected);
+        void SetValue(std::string const &id, float value);
+        float GetValue(std::string const &id);
         int GetSelection(std::string const &id);
         bool HasOpenDropdown() const;
         bool CapturedInput() const { return m_popupCaptured; }
@@ -44,6 +46,7 @@ namespace OpenNFS {
         uint64_t m_scrollEvent{};
         bool m_mouseHeld{true};
         bool m_upHeld{true}, m_downHeld{true}, m_enterHeld{true}, m_escapeHeld{true};
+        bool m_leftHeld{true}, m_rightHeld{true};
         bool m_backRequested{false};
         int m_focus{-1};
         std::string m_layoutPath;

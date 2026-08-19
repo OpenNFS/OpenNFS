@@ -10,6 +10,7 @@
 #include "UILayoutLoader.h"
 #include "UIResource.h"
 #include "UIShape.h"
+#include "UISlider.h"
 #include "UITextField.h"
 
 namespace OpenNFS {
@@ -57,6 +58,15 @@ namespace OpenNFS {
     void UIManager::SetOptions(std::string const &id, std::vector<std::string> options, int selected) {
         if (auto dropdown = std::dynamic_pointer_cast<UIDropdown>(GetElementWithID(id)))
             dropdown->SetOptions(std::move(options), selected);
+    }
+
+    void UIManager::SetValue(std::string const &id, float value) {
+        if (auto slider = std::dynamic_pointer_cast<UISlider>(GetElementWithID(id))) slider->SetValue(value);
+    }
+
+    float UIManager::GetValue(std::string const &id) {
+        auto slider = std::dynamic_pointer_cast<UISlider>(GetElementWithID(id));
+        return slider ? slider->value : 0.f;
     }
 
     int UIManager::GetSelection(std::string const &id) {
@@ -115,6 +125,7 @@ namespace OpenNFS {
                 std::static_pointer_cast<UIImage>(current)->resource = image->resource;
             if (auto shape = std::dynamic_pointer_cast<UIShape>(old))
                 std::static_pointer_cast<UIShape>(current)->samples = shape->samples;
+            if (auto slider = std::dynamic_pointer_cast<UISlider>(old)) SetValue(old->id, slider->value);
             if (auto dropdown = std::dynamic_pointer_cast<UIDropdown>(old)) {
                 auto target = std::static_pointer_cast<UIDropdown>(current);
                 target->entries = dropdown->entries;
@@ -131,6 +142,9 @@ namespace OpenNFS {
         m_mouseHeld = inputManager.mouseLeft;
         auto *window = glfwGetCurrentContext();
         auto pressed = [window](int key) { return window && glfwGetKey(window, key) == GLFW_PRESS; };
+        bool const left = pressed(GLFW_KEY_LEFT), right = pressed(GLFW_KEY_RIGHT);
+        bool const leftEdge = left && !m_leftHeld, rightEdge = right && !m_rightHeld;
+        m_leftHeld = left; m_rightHeld = right;
         bool const up = pressed(GLFW_KEY_UP);
         bool const down = pressed(GLFW_KEY_DOWN) || pressed(GLFW_KEY_TAB);
         bool const enter = pressed(GLFW_KEY_ENTER) || pressed(GLFW_KEY_SPACE);
@@ -148,6 +162,11 @@ namespace OpenNFS {
         UIDropdown *open = nullptr;
         for (auto const &element : m_uiElements) {
             bool control = false;
+            if (auto *slider = dynamic_cast<UISlider *>(element.get())) {
+                slider->focused = false;
+                if (!inputManager.mouseLeft) slider->dragging = false;
+                control = true;
+            }
             if (auto *button = dynamic_cast<UIButton *>(element.get())) { button->focused = false; control = true; }
             if (auto *dropdown = dynamic_cast<UIDropdown *>(element.get())) {
                 dropdown->focused = false;
@@ -182,6 +201,10 @@ namespace OpenNFS {
             if (m_focus >= static_cast<int>(controls.size())) m_focus = 0;
             if (m_focus >= 0) {
                 auto *control = controls[m_focus];
+                if (auto *slider = dynamic_cast<UISlider *>(control)) {
+                    slider->focused = true;
+                    if (leftEdge || rightEdge) slider->SetValue(slider->value + (rightEdge ? 0.05f : -0.05f), true);
+                }
                 if (auto *button = dynamic_cast<UIButton *>(control)) {
                     button->focused = true;
                     if (enterEdge) button->Activate();
@@ -197,6 +220,7 @@ namespace OpenNFS {
             auto const &element = *it;
             if (!element->visible) continue;
             bool hit = false;
+            if (auto slider = std::dynamic_pointer_cast<UISlider>(element)) hit = slider->Contains(cursor);
             if (auto button = std::dynamic_pointer_cast<UIButton>(element)) hit = button->Contains(cursor);
             if (auto dropdown = std::dynamic_pointer_cast<UIDropdown>(element)) hit = dropdown->Contains(cursor);
             element->Update(cursor, click && !consumed);
@@ -222,6 +246,7 @@ namespace OpenNFS {
         for (auto const &element : m_uiElements) {
             if (!element->visible || element->layer < firstLayer || element->layer > lastLayer) continue;
             switch (element->type) {
+            case UIElementType::Slider: m_uiRenderer.RenderSlider(static_cast<UISlider *>(element.get())); break;
             case UIElementType::Button: m_uiRenderer.RenderButton(static_cast<UIButton *>(element.get())); break;
             case UIElementType::Dropdown: m_uiRenderer.RenderDropdown(static_cast<UIDropdown *>(element.get())); break;
             case UIElementType::TextField: m_uiRenderer.RenderTextField(static_cast<UITextField *>(element.get())); break;

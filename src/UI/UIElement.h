@@ -8,6 +8,7 @@
 namespace OpenNFS {
     enum class UIElementType {
         Button,
+        Slider,
         Dropdown,
         TextField,
         Image,

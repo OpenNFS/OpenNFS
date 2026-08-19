@@ -168,7 +168,7 @@ namespace OpenNFS {
     }
 
     void VehicleSelectionState::OnUpdate(float deltaTime) {
-        m_inputManager.Scan();
+        m_inputManager.Scan(false);
         m_uiManager->HandleInput(m_inputManager);
         if (m_context.showroomOnly && !m_context.classicMenu) {
             auto tab = m_uiManager->GetElementWithID("activeTab");

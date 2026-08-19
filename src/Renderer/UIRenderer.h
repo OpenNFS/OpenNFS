@@ -14,6 +14,7 @@
 
 namespace OpenNFS {
     class UIButton;
+    class UISlider;
     class UIDropdown;
     class UITextField;
     class UIImage;
@@ -29,6 +30,7 @@ namespace OpenNFS {
         static void EndRenderPass();
 
         // Per-UI Element render calls
+        void RenderSlider(UISlider const *slider) const;
         void RenderButton(UIButton const *button) const;
         void RenderDropdown(UIDropdown const *dropdown) const;
         void RenderDropdownPopup(UIDropdown const *dropdown) const;

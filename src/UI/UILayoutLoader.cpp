@@ -13,6 +13,7 @@
 #include "UIDropdown.h"
 #include "UIImage.h"
 #include "UIShape.h"
+#include "UISlider.h"
 #include "UITextField.h"
 
 using json = nlohmann::json;
@@ -258,6 +259,17 @@ namespace OpenNFS {
                         std::string const font = elemJson.value("font", "default");
 
                         element = std::make_unique<UITextField>(text, colour, scale, layer, position, id, font);
+                    } else if (type == "slider") {
+                        auto slider = std::make_unique<UISlider>(scale, layer, position, id);
+                        slider->size = {std::max(1.f, width), std::max(1.f, height)};
+                        slider->text = elemJson.value("text", "");
+                        slider->fontName = elemJson.value("font", "default");
+                        slider->textScale = elemJson.value("textScale", 1.f);
+                        slider->colour = ParseColour(elemJson.value("colour", "#FFFFFF"));
+                        slider->accent = ParseColour(elemJson.value("accent", "#729BE5"));
+                        slider->hoverColour = ParseColour(elemJson.value("hoverColour", "#FFFFFF"));
+                        slider->SetValue(elemJson.value("value", 0.f));
+                        element = std::move(slider);
                     } else if (type == "button") {
                         std::string const resourceName = elemJson.value("resource", "missingResource");
                         auto const it = m_resourceMap.find(resourceName);

@@ -90,7 +90,7 @@ namespace OpenNFS {
         static void ParseFile(std::ifstream &inStream);
         void InitFromCommandLine(int argc, char **argv);
 
-        // Cmd Line Arg backing variables
+        // Runtime settings and command-line asset selection
         /* -- User Vehicle/Track Params --*/
         std::string car{};
         std::string track{};
@@ -100,18 +100,19 @@ namespace OpenNFS {
         OpponentSettings opponents;
         bool automaticTransmission{};
         bool raceWeather{}, raceNight{};
+        enum class HudTheme { Automatic, HotPursuit, HighStakes };
+        HudTheme hudTheme{HudTheme::Automatic};
+        bool analogHud{false};
+        bool rearViewMirror{true};
         bool raceHud{true};
         bool metricHud{true};
         bool debugOverlay{false};
         bool ui{true};
         bool hsPhysics{};
         bool nfs3Physics{};
-        bool noMusic{};
-        bool noSound{};
         double musicVolume{0.35};
-        std::string musicFile;
+        float effectsVolume{1.f};
         /* ------- Render Params ------- */
-        bool vulkanRender{};
         float fov{DEFAULT_FOV};
         uint32_t resX{};
         uint32_t resY{};

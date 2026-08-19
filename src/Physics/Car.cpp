@@ -31,9 +31,7 @@ namespace OpenNFS {
 
     Car::Car(LibOpenNFS::Car carData, std::string const &_assetPath) : assetData(std::move(carData)), assetPath(_assetPath) {
         // Load in vehicle texture data to OpenGL
-        if (!Config::get().vulkanRender) {
-            this->_LoadTextures();
-        }
+        this->_LoadTextures();
 
         // Configure performance data
         this->_SetVehicleColour();
@@ -508,7 +506,7 @@ namespace OpenNFS {
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, imageData.data());
                 glGenerateMipmap(GL_TEXTURE_2D);
                 glBindTexture(GL_TEXTURE_2D, 0);

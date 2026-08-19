@@ -4,6 +4,7 @@
 #include "../UI/UIDropdown.h"
 #include "../UI/UIImage.h"
 #include "../UI/UIShape.h"
+#include "../UI/UISlider.h"
 #include "../UI/UITextField.h"
 
 #include <algorithm>
@@ -60,6 +61,24 @@ namespace OpenNFS {
 
     void UIRenderer::EndRenderPass() {
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    void UIRenderer::RenderSlider(UISlider const *slider) const {
+        auto const accent = slider->hovered || slider->focused || slider->dragging ? slider->hoverColour : slider->accent;
+        auto const label = slider->text + ": " + std::to_string(static_cast<int>(std::lround(slider->value * 100))) + "%";
+        RenderText(label, slider->fontName, slider->layer, slider->location.x,
+                   slider->location.y + slider->size.y * slider->scale, slider->scale * slider->textScale,
+                   slider->colour, true);
+        auto const origin = slider->location + glm::vec2(0, 6 * slider->scale);
+        UIShape const rail(ShapeType::Rectangle, {0.16f, 0.19f, 0.25f, 1.f}, slider->size.x, 3,
+                           slider->scale, slider->layer, origin);
+        UIShape const fill(ShapeType::Rectangle, accent, slider->size.x * slider->value, 3,
+                           slider->scale, slider->layer, origin);
+        UIShape const thumb(ShapeType::Rectangle, accent, 6, 13, slider->scale, slider->layer,
+                            origin + glm::vec2((slider->size.x * slider->value - 3) * slider->scale, -5 * slider->scale));
+        RenderShape(&rail);
+        RenderShape(&fill);
+        RenderShape(&thumb);
     }
 
     void UIRenderer::RenderButton(UIButton const *button) const {

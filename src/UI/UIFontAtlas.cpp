@@ -1,5 +1,5 @@
 #include "UIFontAtlas.h"
-#include "UIBitmapFont.h"
+#include <Shared/FFN/BitmapFontReader.h>
 
 #include "g3log/g3log.hpp"
 
@@ -149,7 +149,7 @@ namespace OpenNFS {
 
     bool UIFontAtlas::InitialiseBitmap(std::string const &path, int size) {
         try {
-            auto const font = UIBitmapFont::Load(path);
+            auto const font = LibOpenNFS::Shared::LoadBitmapFont(path);
             m_atlasWidth = font.width;
             m_atlasHeight = font.height;
             m_scale = size / font.baseline;

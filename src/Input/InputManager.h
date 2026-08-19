@@ -44,7 +44,7 @@ namespace OpenNFS {
         double mouseDeltaY{};
 
         explicit InputManager(std::shared_ptr<GLFWwindow> const &window);
-        void Scan();
+        void Scan(bool allowDrivingCapture = true);
         void ResetCursorPosition() const;
         [[nodiscard]] WindowStatus GetWindowStatus() const;
 

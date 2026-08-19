@@ -53,7 +53,6 @@ set(SOURCE_FILES
         src/Loaders/MusicLoader.cpp
         src/Loaders/TrackLoader.cpp
         src/Menu/CarMenuData.cpp
-        src/UI/HudLayout.cpp
         src/UI/RaceTelemetry.cpp
         src/Renderer/RaceHudRenderer.cpp
         src/Renderer/GfxTextRenderer.cpp
@@ -229,6 +228,10 @@ include_directories(lib/googletest/googletest/include)
 # Add test cpp files
 file(GLOB TEST_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp)
 list(REMOVE_ITEM SOURCE_FILES "src/main.cpp")
+# Explicit real-asset scene probe; avoid recompiling the engine for normal builds.
+add_executable(RaceSceneProbe EXCLUDE_FROM_ALL tools/RaceSceneProbe.cpp ${SOURCE_FILES})
+target_link_libraries(RaceSceneProbe ${ONFS_LIBRARIES} NFS3Handling NFS4Handling)
+
 # From list of files we'll create tests test_name.cpp -> test_name
 foreach (_test_file ${TEST_SRC_FILES})
     get_filename_component(_test_name ${_test_file} NAME_WE)

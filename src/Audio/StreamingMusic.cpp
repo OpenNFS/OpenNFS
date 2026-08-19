@@ -66,7 +66,7 @@ namespace OpenNFS {
         p.stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(p.selectNext());
         SetVolume(volume);
         while (p.Fill()) {} // Prime before the first device callback.
-        p.output=std::make_unique<AudioOutput>(p,p.stream->Format().sampleRate);
+        p.output=std::make_unique<AudioOutput>(p,p.stream->Format().sampleRate,AudioOutput::Category::Music);
         p.worker=std::jthread([&p](std::stop_token stop) {
             try {
                 while (!stop.stop_requested()) {

@@ -202,6 +202,17 @@
         "x": 242,
         "y": 74
       }
+    },
+    {
+      "type": "textfield",
+      "style": "small",
+      "id": "physicsNotice",
+      "text": "Bullet physics for player and opponents.",
+      "position": {
+        "x": 232,
+        "y": 45
+      },
+      "scale": 0.55
     }
   ]
 }

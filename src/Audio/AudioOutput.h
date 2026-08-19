@@ -14,7 +14,9 @@ namespace OpenNFS {
 
     class AudioOutput {
       public:
-        AudioOutput(AudioSource &source,std::uint32_t sampleRate);
+        enum class Category { Effects, Music };
+        AudioOutput(AudioSource &source,std::uint32_t sampleRate, Category category = Category::Effects);
+        static void SetEffectsVolume(float volume);
         ~AudioOutput();
         AudioOutput(AudioOutput const &)=delete;
         AudioOutput &operator=(AudioOutput const &)=delete;

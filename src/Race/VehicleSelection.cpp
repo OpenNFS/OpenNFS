@@ -28,7 +28,7 @@ namespace OpenNFS {
     }
 
     void VehicleSelection::Update(float const deltaTime, float const aspectRatio, bool const allowInteraction, double const scroll, bool const stage) {
-        m_inputManager.Scan();
+        m_inputManager.Scan(false);
         m_inputManager.scrollY = scroll;
         // Menu clicks must not spin or zoom the car.
         if (!allowInteraction) {

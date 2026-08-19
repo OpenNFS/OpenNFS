@@ -17,6 +17,7 @@
 #include "DebugRenderer.h"
 #include "MiniMapRenderer.h"
 #include "RaceHudRenderer.h"
+#include "RearViewTarget.h"
 #include "GfxTextRenderer.h"
 #include "../Race/NFS3/RaceStartSequence.h"
 #include "ShadowMapRenderer.h"
@@ -67,6 +68,9 @@ namespace OpenNFS {
         static void EndFrame();
 
       private:
+        GLuint _RenderRearView(BaseCamera const &activeCamera, GlobalLight const *activeLight, ParamData const &userParams,
+                               std::vector<std::shared_ptr<CarAgent>> const &racers, HudRectangle const &rectangle,
+                               float totalTime, SkidMarkSystem const *skidMarkSystem);
         void _RenderWeather(BaseCamera const &camera, float elapsed);
         void _UpdateFog(BaseCamera const &camera, bool renderSky, int highStakesFogMode,
                         std::optional<CameraTrackContact> cameraContact);
@@ -74,13 +78,14 @@ namespace OpenNFS {
         void _DrawDebugUI(ParamData &userParams, float deltaTime, BaseCamera const &camera);
         static std::vector<uint32_t> _GetLocalTrackBlockIDs(std::shared_ptr<Track> const &track, BaseCamera const &camera);
         void _FrustumCull(BaseCamera const &camera, GlobalLight const *globalLight,
-                          std::shared_ptr<CarAgent> const &racer, ParamData const &userParams);
+                          std::shared_ptr<CarAgent> const &racer, ParamData const &userParams, VisibleSet *output = nullptr);
 
         std::shared_ptr<GLFWwindow> m_window;
         std::shared_ptr<Logger> m_logger;
         std::vector<NfsAssetList> m_nfsAssetList;
         std::shared_ptr<Track> m_track;
         VisibleSet m_visibleSet;
+        VisibleSet m_rearVisibleSet;
         std::vector<unsigned> m_cullStack;
         uint32_t m_cameraTargetVehicleID{0};
         uint32_t m_dbgVizShadowMapCascadeID{0};
@@ -93,6 +98,7 @@ namespace OpenNFS {
         DebugRenderer m_debugRenderer;
         MiniMapRenderer m_miniMapRenderer;
         RaceHudRenderer m_raceHudRenderer;
+        RearViewTarget m_rearView;
         GfxTextRenderer m_gfxTextRenderer;
         SkidMarkRenderer m_skidMarkRenderer;
         WeatherRenderer m_weatherRenderer;

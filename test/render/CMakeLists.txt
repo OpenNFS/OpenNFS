@@ -20,7 +20,8 @@ add_executable(SkyFogRenderProbe ../../tools/SkyFogRenderProbe.cpp
 target_link_libraries(SkyFogRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
 target_link_libraries(VehicleRenderPoseTests PRIVATE LinearMath)
 add_test(NAME VehicleRenderPoseTests COMMAND VehicleRenderPoseTests)
-add_executable(HudLayoutTests HudLayoutTests.cpp ../../src/UI/HudLayout.cpp)
+add_executable(HudLayoutTests HudLayoutTests.cpp)
+target_link_libraries(HudLayoutTests PRIVATE LibOpenNFS)
 add_test(NAME HudLayoutTests COMMAND HudLayoutTests)
 add_library(HudGaugeBridge SHARED HudGaugeBridge.cpp)
 add_executable(HudGaugeTests HudGaugeTests.cpp)
@@ -98,3 +99,25 @@ endif()
 add_executable(BulletDrivetrainTests BulletDrivetrainTests.cpp)
 target_link_libraries(BulletDrivetrainTests PRIVATE LibOpenNFS BulletDynamics BulletCollision LinearMath)
 add_test(NAME BulletDrivetrainTests COMMAND BulletDrivetrainTests)
+
+add_executable(RaceHudProbe ../../tools/RaceHudProbe.cpp ../../src/Renderer/RaceHudRenderer.cpp
+    ../../include/imgui/imgui.cpp ../../include/imgui/imgui_draw.cpp
+    ../../include/imgui/imgui_tables.cpp ../../include/imgui/imgui_widgets.cpp
+    ../../include/imgui/backends/imgui_impl_opengl3.cpp)
+target_link_libraries(RaceHudProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
+
+add_executable(RearViewTests RearViewTests.cpp)
+target_link_libraries(RearViewTests PRIVATE LibOpenNFS)
+add_test(NAME RearViewTests COMMAND RearViewTests)
+
+add_executable(BitmapFontTests ../ui/bitmap_font_test.cpp)
+target_link_libraries(BitmapFontTests PRIVATE LibOpenNFS)
+add_test(NAME BitmapFontTests COMMAND BitmapFontTests)
+
+add_executable(SliderTests ../ui/slider_test.cpp ../../src/UI/UIElement.cpp)
+target_link_libraries(SliderTests PRIVATE glm)
+add_test(NAME SliderTests COMMAND SliderTests)
+
+add_executable(DropdownTests ../ui/dropdown_test.cpp ../../src/UI/UIDropdown.cpp ../../src/UI/UIElement.cpp)
+target_link_libraries(DropdownTests PRIVATE glm libglew_static)
+add_test(NAME DropdownTests COMMAND DropdownTests)
