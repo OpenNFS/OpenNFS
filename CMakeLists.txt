@@ -53,7 +53,7 @@ set(SOURCE_FILES
         src/Loaders/MusicLoader.cpp
         src/Loaders/TrackLoader.cpp
         src/Menu/CarMenuData.cpp
-        src/UI/RaceTelemetry.cpp
+        src/Race/RaceTelemetry.cpp
         src/Renderer/RaceHudRenderer.cpp
         src/Renderer/GfxTextRenderer.cpp
         src/Renderer/WeatherRenderer.cpp

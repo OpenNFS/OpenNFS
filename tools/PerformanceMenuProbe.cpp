@@ -1,4 +1,5 @@
 #include "../src/Menu/RaceLoadingScreen.h"
+#include "../src/GameState/MainMenuState.h"
 #include "../src/Menu/VehiclePerformance.h"
 #include "../src/UI/UIManager.h"
 #include "../src/UI/UIShape.h"
@@ -28,7 +29,8 @@ int main(int argc, char **argv) {
         bool const classic = std::string(argv[1]).starts_with("classic");
         bool const settings = std::string(argv[1]).ends_with("-settings");
         bool const track = std::string(argv[1]).ends_with("-track");
-        bool const race = std::string(argv[1]).ends_with("-race");
+        bool const play = std::string(argv[1]) == "modern-play";
+        bool const race = play || std::string(argv[1]).ends_with("-race");
         bool const compact = std::string(argv[1]) == "compact";
         int const width = classic || compact ? 1280 : 1600, height = classic ? 960 : compact ? 720 : 900;
         window = glfwCreateWindow(width, height, "Performance layout verification", nullptr, nullptr);
@@ -52,8 +54,11 @@ int main(int argc, char **argv) {
                 if (auto error = glGetError(); error != GL_NO_ERROR)
                     throw std::runtime_error("Loading screen draw error: " + std::to_string(error));
             } else {
-                OpenNFS::UIManager ui(std::string("../resources/ui/menu/layout/") + (classic ? "classic/" : "") + (settings ? "settings.json" : race ? "raceSetup.json" : track ? "trackSelection.json" : "vehicleSelection.json"),
-                                      {});
+                OpenNFS::GameContext context;
+                context.classicMenu = classic;
+                auto const page = play ? "mainMenu" : settings ? "settings" : race ? "raceSetup" : track ? "trackSelection" : "vehicleSelection";
+                OpenNFS::UIManager ui(context.MenuLayoutPath(page), {});
+                if (race && !ui.GetElementWithID("physics")) throw std::runtime_error("Race setup has no physics selector");
                 std::unique_ptr<OpenNFS::TrackModelPreview> model;
                 if (settings) {
                     ui.SetOptions("raceHud", {"HUD: Automatic", "HUD: NFS3", "HUD: NFS4", "HUD: Off"}, 2);

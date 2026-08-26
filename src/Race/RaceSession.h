@@ -1,4 +1,5 @@
 #pragma once
+#include "../Audio/NFS3/EnginePlayback.h"
 #include "../Audio/NFS3/RainPlayback.h"
 
 #include <GL/glew.h>
@@ -46,6 +47,7 @@ namespace OpenNFS {
     private:
         BaseCamera &_GetActiveCamera();
         void _UpdateCameras(float deltaTime);
+        void _UpdatePlayerEngineAudio();
         void _UpdateEngineAudio(NFS4::SimulationContext const &context);
 
         AssetData &m_loadedAssets;
@@ -85,6 +87,8 @@ namespace OpenNFS {
         std::vector<NFS4::NearbyCar> m_nearbyAudioCandidates;
         std::array<NFS4::StartingGridEngine, 3> m_startingGridEngines{};
         NFS4::MusicRandom m_engineRandom;
+        std::unique_ptr<NFS3::EnginePlayback> m_nfs3EngineAudio;
+        std::unique_ptr<AudioOutput> m_nfs3EngineOutput;
         std::unique_ptr<NFS4::EnginePlayback> m_engineAudio;
         std::unique_ptr<NFS4::TrackPlayback> m_trackAudio;
         NFS4::RoadContact m_audioRoadContact;

@@ -55,3 +55,8 @@ target_link_libraries(BankVoicePoolProbe PRIVATE LibOpenNFS)
 add_executable(BankVoicePoolTests BankVoicePoolTests.cpp)
 target_link_libraries(BankVoicePoolTests PRIVATE LibOpenNFS)
 add_test(NAME BankVoicePoolTests COMMAND BankVoicePoolTests)
+
+add_library(NFS3EngineBlendBridge SHARED NFS3EngineBlendBridge.cpp)
+
+add_executable(NFS3EngineAudioProbe ../../tools/NFS3EngineAudioProbe.cpp)
+target_link_libraries(NFS3EngineAudioProbe PRIVATE OpenNFSAudio)

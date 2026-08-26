@@ -5,7 +5,7 @@
 #include <Common/NFSVersion.h>
 #include <Shared/HUD/HudLayout.h>
 #include <Entities/BitmapFont.h>
-#include "../UI/RaceTelemetry.h"
+#include "../Race/RaceTelemetry.h"
 #include "../Race/RaceStanding.h"
 
 namespace OpenNFS {

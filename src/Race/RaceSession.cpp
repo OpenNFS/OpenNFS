@@ -1,4 +1,6 @@
 #include "RaceSession.h"
+#include "RaceTelemetry.h"
+#include "../Physics/NFS3/NFS3Simulation.h"
 #include "../Audio/NFS4/MusicSelection.h"
 #include "../Audio/NFS4/CameraListener.h"
 #include "../Audio/NFS4/NearbyVoice.h"
@@ -58,12 +60,37 @@ namespace OpenNFS {
                 LOG(INFO)<<"Started car-specific engine audio from "<<carDirectory.string();
             } catch (std::exception const &error) { LOG(WARNING)<<"Engine audio unavailable: "<<error.what(); }
         }
+        if (Config::get().effectsVolume > 0 && currentCar->assetData.tag == NFSVersion::NFS_3) {
+            try {
+                auto bank = std::filesystem::path(CAR_PATH) / "NFS_3" / currentCar->assetPath / "car.bnk";
+                if (!std::filesystem::is_regular_file(bank))
+                    bank = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/gencar.bnk";
+                m_nfs3EngineAudio = std::make_unique<NFS3::EnginePlayback>(bank);
+                for (auto const &racer : m_racerManager.racers) {
+                    if (racer == m_playerAgent) continue;
+                    auto nearbyBank = std::filesystem::path(CAR_PATH) / "NFS_3" / racer->vehicle->assetPath / "ocar.bnk";
+                    if (!std::filesystem::is_regular_file(nearbyBank))
+                        nearbyBank = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/sfx/genocar.bnk";
+                    try { m_nfs3EngineAudio->AddNearby(nearbyBank); }
+                    catch (std::exception const &error) { LOG(WARNING) << "Opponent engine unavailable: " << error.what(); }
+                }
+                _UpdatePlayerEngineAudio();
+                m_nfs3EngineOutput = std::make_unique<AudioOutput>(*m_nfs3EngineAudio, NFS3::EnginePlayback::OutputRate);
+                LOG(INFO) << "Started NFS3 player engine audio from " << bank.string();
+            } catch (std::exception const &error) {
+                m_nfs3EngineAudio.reset();
+                LOG(WARNING) << "NFS3 engine audio unavailable: " << error.what();
+            }
+        }
         m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) {
             _UpdateEngineAudio(context);
             if (auto const *scene = m_physicsManager.GetNFS4RoadScene())
                 m_skidMarkSystem.UpdateNFS4(context.tick, *scene, *m_track, m_racerManager.racers);
         });
-        m_physicsManager.SetNFS3PostTick([this] { m_skidMarkSystem.UpdateNFS3(*m_track, m_racerManager.racers); });
+        m_physicsManager.SetNFS3PostTick([this] {
+            m_skidMarkSystem.UpdateNFS3(*m_track, m_racerManager.racers);
+            _UpdatePlayerEngineAudio();
+        });
         if (Config::get().effectsVolume > 0 && m_track->nfsVersion == NFSVersion::NFS_4 && m_physicsManager.GetNFS4RoadScene()) {
             try {
                 auto scene = NFS4::TrackAudioFromAssets(*m_track);
@@ -104,6 +131,17 @@ namespace OpenNFS {
                       << m_engineAudio->NearbyAudibleFrames() << " nearby-car frames, "
                       << m_engineAudio->DroppedUpdates() << " dropped control updates";
         }
+    }
+
+    void RaceSession::_UpdatePlayerEngineAudio() {
+        if (!m_nfs3EngineAudio) return;
+        auto const &car = *m_playerAgent->vehicle;
+        auto const state = ReadRaceTelemetry(car);
+        // Bullet has not stepped during the opening camera animation. The
+        // engine should already idle while the grid is waiting to start.
+        int const rpm = state.rpm > 0 ? state.rpm : static_cast<int>(car.assetData.physicsData.engineMinimumRpm);
+        m_nfs3EngineAudio->Update(rpm, state.redlineRpm,
+            static_cast<std::uint8_t>(std::clamp(state.throttle, 0.f, 1.f) * 255.f), state.airborneTicks);
     }
 
     void RaceSession::_UpdateEngineAudio(NFS4::SimulationContext const &context) {
@@ -271,6 +309,7 @@ namespace OpenNFS {
             m_physicsManager.StepSimulation(simulationTime, m_racerManager.GetRacerResidentTrackblocks());
             m_skidMarkSystem.Update(simulationTime, m_racerManager.racers);
         }
+        if (!m_playerAgent->vehicle->GetNFS3Simulation()) _UpdatePlayerEngineAudio();
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
@@ -279,6 +318,20 @@ namespace OpenNFS {
 
         // Set the active camera dependent upon user input and update Frustum
         activeCamera.UpdateFrustum();
+        if (m_nfs3EngineAudio) {
+            glm::vec3 const right{activeCamera.viewMatrix[0][0], activeCamera.viewMatrix[1][0], activeCamera.viewMatrix[2][0]};
+            std::size_t index = 0;
+            for (auto const &racer : m_racerManager.racers) {
+                if (racer == m_playerAgent) continue;
+                auto const &car = *racer->vehicle;
+                auto const state = ReadRaceTelemetry(car);
+                auto const offset = car.carBodyModel.position - activeCamera.position;
+                float const distance = glm::length(offset);
+                int const rpm = state.rpm > 0 ? state.rpm : static_cast<int>(car.assetData.physicsData.engineMinimumRpm);
+                m_nfs3EngineAudio->UpdateNearby(index++, rpm, state.redlineRpm, distance,
+                    distance > .001f ? glm::dot(offset, right) / distance : 0.f);
+            }
+        }
         if (m_trackAudio) {
             if (m_trackAudio->Stats().failed) {
                 LOG(WARNING) << "Track audio stopped after a playback error";

@@ -147,7 +147,7 @@ void main(){
     }
 
     if (useClassic){
-        color = vec4(nfsColor.rgb * (vec3(1.0) + HeadlightContribution()), nfsColor.a);
+        color = vec4(nfsColor.rgb + texColour.rgb * HeadlightContribution(), nfsColor.a);
     } else {
         // Lay down summed diffuse and specular on top of NFS fragment colour
         vec3 unitNormal = normalize(surfaceNormal);
@@ -157,6 +157,7 @@ void main(){
         vec3 totalSpecular = vec3(0.0f);
 
         for (int i = 0; i < MAX_TRACK_CONTRIB_LIGHTS; ++i){
+            if (length(lightColour[i].rgb) < 0.001) continue;
             // Calculate light vector in fragment shader (saves varying slots)
             vec3 toLightVector = lightPosition[i] - fragPosWorldSpace;
             float distance = length(toLightVector);
@@ -177,9 +178,12 @@ void main(){
         totalDiffuse = max(totalDiffuse, ambientFactor);// Min brightness
 
         float shadow = ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
-        vec3 ambient = 1.f * nfsColor.rgb;
+        // The asset colour already contains ambient lighting. Apply it once;
+        // headlights illuminate the material independently of baked darkness.
+        vec3 ambient = nfsColor.rgb;
         float spotlightVisibility = clamp(1.0 - ambientFactor * SPOTLIGHT_WASHOUT_RATE, SPOTLIGHT_MIN_VISIBILITY, SPOTLIGHT_MAX_VISIBILITY);
-        vec3 lighting = (ambient + (1.0 - shadow) * (totalDiffuse + totalSpecular) + HeadlightContribution() * spotlightVisibility) * nfsColor.rgb;
+        vec3 lighting = ambient + (1.0 - shadow) * (totalDiffuse + totalSpecular) * nfsColor.rgb
+                      + HeadlightContribution() * spotlightVisibility * texColour.rgb;
         color = vec4(lighting, 1.0);
     }
     color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);

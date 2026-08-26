@@ -47,6 +47,29 @@ int main() {
                 throw std::runtime_error("Classic lighting did not preserve base colour and respond to headlight toggle");
             if (glGetError()!=GL_NO_ERROR) throw std::runtime_error("Lighting probe GL error");
             std::cout<<"Classic track: base="<<unsigned(unlit[0])<<", headlight="<<unsigned(lit[0])<<", restored="<<unsigned(restored[0])<<'\n';
+            // Both modes must retain baked ambient once, and a headlight must
+            // illuminate even a surface whose baked ambient is exactly black.
+            std::array<float,16> outsideShadow{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,2,1};
+            for (int i=0;i<3;++i) {
+                auto const name="lightSpaceMatrices["+std::to_string(i)+"]";
+                glUniformMatrix4fv(glGetUniformLocation(*program,name.c_str()),1,GL_FALSE,outsideShadow.data());
+            }
+            glUniform3f(glGetUniformLocation(*program,"cameraPosition"),0,0,2);
+            for (int classic : {0,1}) {
+                glUniform1i(glGetUniformLocation(*program,"useClassic"),classic);
+                glUniform1f(glGetUniformLocation(*program,"probeAmbient"),.2f);
+                auto const base=pixel();
+                if (base[0]<50 || base[0]>52) throw std::runtime_error("Baked ambient was multiplied twice");
+                glUniform1f(glGetUniformLocation(*program,"probeAmbient"),0.f);
+                auto const dark=pixel();
+                glUniform3f(glGetUniformLocation(*program,"spotlightColour[0]"),1,1,1);
+                auto const beam=pixel();
+                if (dark[0]!=0 || beam[0]<200) throw std::runtime_error("Headlight cannot illuminate black ambient");
+                glUniform3f(glGetUniformLocation(*program,"spotlightColour[0]"),0,0,0);
+                if (pixel()!=dark) throw std::runtime_error("Headlight toggle did not restore darkness");
+                std::cout<<"Mode "<<classic<<": ambient="<<unsigned(base[0])<<", black="<<unsigned(dark[0])
+                         <<", headlight="<<unsigned(beam[0])<<'\n';
+            }
             glDeleteTextures(1,&texture); glDeleteVertexArrays(1,&vao);
         }
         glfwDestroyWindow(window); glfwTerminate();
