@@ -15,7 +15,10 @@ namespace OpenNFS {
       public:
         explicit RacerManager(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager,
                               std::shared_ptr<Track> const &track);
-        void Simulate() const;
+        ~RacerManager();
+        RacerManager(RacerManager const &) = delete;
+        RacerManager &operator=(RacerManager const &) = delete;
+        void Simulate(bool enabled = true);
         [[nodiscard]] std::vector<uint32_t> GetRacerResidentTrackblocks() const;
         [[nodiscard]] std::optional<RaceStanding> PlayerStanding() const {
             return m_nfs4Rules ? std::optional{m_nfs4Rules->Standing(0)} : std::nullopt;
@@ -28,6 +31,8 @@ namespace OpenNFS {
         void _SpawnRacers(PhysicsManager &physicsManager);
         void _LoadRacerData(std::string const &jsonPath);
 
+        PhysicsManager &m_physicsManager; // Outlives this manager and its callbacks.
+        bool m_simulationEnabled{true};
         std::shared_ptr<Track> m_currentTrack;
         std::vector<RacerData> m_racerData;
         std::unique_ptr<NFS4::AIRaceSimulation> m_nfs4Race;

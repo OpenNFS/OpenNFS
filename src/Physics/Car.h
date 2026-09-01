@@ -2,6 +2,7 @@
 
 #include "NFS4/NFS4Simulation.h"
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <BulletDynamics/Dynamics/btDiscreteDynamicsWorld.h>
@@ -57,6 +58,7 @@ namespace OpenNFS {
 
         // Steering
         float gVehicleSteering{};
+        std::optional<float> steeringInput; // Normalized original-model control: positive right.
         bool steerRight{};
         bool steerLeft{};
 

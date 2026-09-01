@@ -130,6 +130,7 @@ namespace OpenNFS {
             m_nfs3Accumulator += std::max(0.0f, dt);
             constexpr float tick = NFS3::kPositionStepSeconds;
             while (m_nfs3Accumulator >= tick) {
+                if ((m_nfs3Tick & 1u) == 0 && m_nfs3ControlTick) m_nfs3ControlTick();
                 for (auto const &car : m_activeVehicles) {
                     if (car->physicsModel == PhysicsModel::NFS3_PC) car->BeginNFS3Tick();
                     else car->Update(m_pDynamicsWorld.get(), tick);
@@ -156,6 +157,7 @@ namespace OpenNFS {
                     if (car->physicsModel == PhysicsModel::NFS3_PC) car->Update(m_pDynamicsWorld.get(), tick);
                 m_pDynamicsWorld->stepSimulation(tick, 0);
                 if (m_nfs3PostTick) m_nfs3PostTick();
+                ++m_nfs3Tick;
                 m_nfs3Accumulator -= tick;
             }
         } else {
@@ -221,7 +223,7 @@ namespace OpenNFS {
         if (car->physicsModel == PhysicsModel::NFS3_PC) {
             if (!m_track->nfs3Collision) throw std::invalid_argument("NFS3 physics requires an NFS3 PC track");
             if (!m_nfs3Roads) m_nfs3Roads = std::make_shared<std::vector<NFS3::RoadRow>>(NFS3::RoadsFromTrack(*m_track->nfs3Collision));
-            car->SetNFS3Roads(m_nfs3Roads, m_activeVehicles.empty() && Config::get().automaticTransmission);
+            car->SetNFS3Roads(m_nfs3Roads, !m_activeVehicles.empty() || Config::get().automaticTransmission);
             if (m_track->sky && m_track->conditions.weather) {
                 using LibOpenNFS::Shared::TrackPrecipitation;
                 auto const type = m_track->sky->weather.type;

@@ -2,6 +2,7 @@
 
 #include "CarAgent.h"
 #include <string>
+#include <random>
 
 namespace OpenNFS {
     struct RacerData {
@@ -22,7 +23,7 @@ namespace OpenNFS {
 
     class RacerAgent final : public CarAgent {
       public:
-        RacerAgent(RacerData const &racerData, std::shared_ptr<Car> const &car, std::shared_ptr<Track> const &raceTrack);
+        RacerAgent(RacerData const &racerData, std::shared_ptr<Car> const &car, std::shared_ptr<Track> const &raceTrack, uint32_t racerID = 0);
         void Simulate() override;
         RacerState State() const;
 
@@ -50,6 +51,7 @@ namespace OpenNFS {
 
         // Identity and tracking
         uint32_t m_racerID = 0;
+        std::mt19937 m_resetRandom;
         uint32_t m_lastTrackBlockID = 0;
         float m_steeringAngle = 0.f;
 

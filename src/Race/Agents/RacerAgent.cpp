@@ -1,14 +1,16 @@
 #include "RacerAgent.h"
 
 #include "../../Physics/Car.h"
+#include "../../Physics/NFS3/NFS3Simulation.h"
 #include "lib/glm/glm/gtx/vector_angle.hpp"
 
 namespace OpenNFS {
-    RacerAgent::RacerAgent(RacerData const &racerData, std::shared_ptr<Car> const &car, std::shared_ptr<Track> const &raceTrack)
-        : CarAgent(AgentType::AI, car, raceTrack) {
+    RacerAgent::RacerAgent(RacerData const &racerData, std::shared_ptr<Car> const &car, std::shared_ptr<Track> const &raceTrack, uint32_t racerID)
+        : CarAgent(AgentType::AI, car, raceTrack), m_racerID(racerID), m_resetRandom(Config::get().opponents.seed + racerID) {
         name = racerData.name;
         this->vehicle = std::make_shared<Car>(car->assetData, car->assetPath);
-        vehicle->physicsModel = Config::get().hsPhysics && car->assetData.tag == NFSVersion::NFS_4 ?
+        vehicle->physicsModel = Config::get().nfs3Physics && car->assetData.tag == NFSVersion::NFS_3 ?
+            PhysicsModel::NFS3_PC : Config::get().hsPhysics && car->assetData.tag == NFSVersion::NFS_4 ?
             PhysicsModel::NFS4_PC : PhysicsModel::BULLET;
         if (vehicle->physicsModel == PhysicsModel::BULLET) vehicle->assetData.physicsData.maxSpeed = 100.f;
     }
@@ -22,11 +24,15 @@ namespace OpenNFS {
         // independently of rendering frequency and this legacy controller.
         if (vehicle->physicsModel == PhysicsModel::NFS4_PC) return;
 
+        // Countdown time must not count as a stuck car. Keep policy ownership
+        // outside the physics model so the original AI can replace this follower.
+        if (auto const *simulation = vehicle->GetNFS3Simulation(); simulation && !simulation->RaceRunning()) return;
+
         // FSM: State transitions and logic
         switch (m_state) {
         case RacerState::RESETTING:
             // Reset position and state
-            ResetToVroad(m_nearestVroadID, Utils::RandomFloat(-.5f, .5f));
+            ResetToVroad(m_nearestVroadID, static_cast<float>(m_resetRandom() / double(std::mt19937::max()) - .5));
             m_nextState = RacerState::TRACK_FOLLOWING;
             m_ticksInBlock = 0;
             m_lastTrackBlockID = m_nearestTrackblockID;
@@ -144,7 +150,10 @@ namespace OpenNFS {
                 }
 
                 vehicle->ApplyAbsoluteSteerAngle(reverseSteerAngle);
-                vehicle->ApplyAccelerationForce(false, true); // Accelerate in reverse
+                if (vehicle->physicsModel == PhysicsModel::NFS3_PC) {
+                    vehicle->vehicleState.requestedGear = Gear::REVERSE;
+                    vehicle->ApplyAccelerationForce(true, false);
+                } else vehicle->ApplyAccelerationForce(false, true);
                 vehicle->ApplyBrakingForce(false);
             }
             break;
@@ -168,6 +177,8 @@ namespace OpenNFS {
                 } else {
                     vehicle->ApplyAbsoluteSteerAngle(m_steeringAngle);
                 }
+                if (vehicle->physicsModel == PhysicsModel::NFS3_PC && vehicle->vehicleState.requestedGear == Gear::REVERSE)
+                    vehicle->vehicleState.requestedGear = Gear::GEAR_1;
                 vehicle->ApplyAccelerationForce(accelerate, false);
                 vehicle->ApplyBrakingForce(vehicle->rangefinderInfo.rangefinders[RayDirection::FORWARD_RAY] <= 1.f);
             }

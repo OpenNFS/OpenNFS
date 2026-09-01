@@ -30,6 +30,8 @@ namespace OpenNFS {
     }
 
     Car::Car(LibOpenNFS::Car carData, std::string const &_assetPath) : assetData(std::move(carData)), assetPath(_assetPath) {
+        if (assetData.tag == NFSVersion::NFS_3 && assetData.metadata.meshes.size() < 5)
+            throw std::invalid_argument("NFS3 vehicle requires a body and four wheel meshes");
         // Load in vehicle texture data to OpenGL
         this->_LoadTextures();
 
@@ -134,7 +136,8 @@ namespace OpenNFS {
     void Car::BeginNFS3Tick() {
         m_nfs3Simulation->BeginTick({static_cast<std::uint8_t>(vehicleState.throttlePedal * 255),
                                     static_cast<std::uint8_t>(vehicleState.brakePedal * 255),
-                                    vehicleState.steerRight ? 128 : vehicleState.steerLeft ? -128 : 0},
+                                    vehicleState.steeringInput ? static_cast<int>(*vehicleState.steeringInput * 128.f) :
+                                        vehicleState.steerRight ? 128 : vehicleState.steerLeft ? -128 : 0},
                                    static_cast<int>(vehicleState.requestedGear), vehicleState.handbrake);
     }
     void Car::PrepareNFS4Input() {
@@ -204,10 +207,12 @@ namespace OpenNFS {
     }
 
     void Car::ApplySteeringRight(bool const apply) {
+        vehicleState.steeringInput.reset();
         vehicleState.steerRight = apply;
     }
 
     void Car::ApplySteeringLeft(bool const apply) {
+        vehicleState.steeringInput.reset();
         vehicleState.steerLeft = apply;
     }
 
@@ -239,6 +244,11 @@ namespace OpenNFS {
                 std::max(-assetData.physicsData.steeringClamp, std::min(finalSteering, assetData.physicsData.steeringClamp));
         } break;
         case PhysicsModel::NFS3_PC:
+            // Legacy path following requests a Bullet wheel angle (positive
+            // left). Translate at the vehicle boundary into original controls.
+            vehicleState.steeringInput = std::clamp(-targetAngle / std::max(assetData.physicsData.steeringClamp, .01f), -1.f, 1.f);
+            vehicleState.steerLeft = vehicleState.steerRight = false;
+            break;
         case PhysicsModel::NFS4_PC:
             LOG(WARNING) << "Absolute steering mode unavailable with NFS4 PC Physics Model";
             break;

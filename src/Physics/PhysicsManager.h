@@ -33,6 +33,8 @@ namespace OpenNFS {
         // must remain alive while StepSimulation is called.
         void SetNFS4RaceCallbacks(NFS4::SimulationCallbacks callbacks) { m_nfs4Callbacks = std::move(callbacks); }
         void SetNFS4PostTick(std::function<void(NFS4::SimulationContext const &)> callback) { m_nfs4PostTick=std::move(callback); }
+        // Decisions run at 32 Hz before the 64 Hz integration step.
+        void SetNFS3ControlTick(std::function<void()> callback) { m_nfs3ControlTick = std::move(callback); }
         void SetNFS3PostTick(std::function<void()> callback) { m_nfs3PostTick = std::move(callback); }
         [[nodiscard]] std::optional<Entity *> CheckForPicking(double x, double y, glm::mat4 const &viewMatrix,
                                                               glm::mat4 const &projectionMatrix) const;
@@ -46,6 +48,7 @@ namespace OpenNFS {
         std::vector<std::shared_ptr<Car>> m_activeVehicles;
         std::shared_ptr<std::vector<NFS3::RoadRow> const> m_nfs3Roads;
         double m_nfs3Accumulator{};
+        std::uint64_t m_nfs3Tick{};
         std::shared_ptr<NFS4::RoadScene const> m_nfs4Roads;
         double m_nfs4Accumulator{};
         NFS4::SimulationContext m_nfs4Context;
@@ -53,6 +56,7 @@ namespace OpenNFS {
         NFS4::SimulationCallbacks m_nfs4Callbacks;
         std::function<void(NFS4::SimulationContext const &)> m_nfs4PostTick;
         std::function<void()> m_nfs3PostTick;
+        std::function<void()> m_nfs3ControlTick;
         std::vector<std::vector<NFS4::RoadsideObject>> m_nfs4RoadsideObjects;
         NFS4::RoadsideState m_nfs4RoadsideState;
         NFS4::AnimatedScenery m_nfs4Scenery;

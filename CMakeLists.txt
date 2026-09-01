@@ -243,3 +243,6 @@ endforeach ()
 
 #[[Link Up Ting]]
 target_link_libraries(OpenNFS ${ONFS_LIBRARIES})
+
+add_executable(NFS3RaceFieldProbe EXCLUDE_FROM_ALL tools/NFS3RaceFieldProbe.cpp ${SOURCE_FILES})
+target_link_libraries(NFS3RaceFieldProbe ${ONFS_LIBRARIES} NFS3Handling NFS4Handling)

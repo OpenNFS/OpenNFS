@@ -9,6 +9,8 @@
 #include "OpponentRoster.h"
 #include <map>
 #include "../Physics/NFS4/NFS4CarpAdapter.h"
+#include "../Physics/NFS3/NFS3CarpAdapter.h"
+#include "../Physics/NFS3/NFS3Simulation.h"
 #include "../Physics/NFS4/NFS4TrackAdapter.h"
 
 using json = nlohmann::json;
@@ -16,10 +18,17 @@ using json = nlohmann::json;
 namespace OpenNFS {
     RacerManager::RacerManager(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager,
                                std::shared_ptr<Track> const &track)
-        : m_currentTrack(track) {
+        : m_physicsManager(physicsManager), m_currentTrack(track) {
         this->_LoadRacerData(RACER_NAME_PATH);
         this->_InitialisePlayerVehicle(playerAgent, physicsManager);
         this->_SpawnRacers(physicsManager);
+        if (playerAgent->vehicle->GetNFS3Simulation()) {
+            physicsManager.SetNFS3ControlTick([this] {
+                if (!m_simulationEnabled) return;
+                for (auto const &racer : racers)
+                    if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) racer->Simulate();
+            });
+        }
         if (playerAgent->vehicle->GetNFS4Simulation()) {
             m_nfs4Rules = std::make_unique<NFS4::RaceRules>(2);
             auto const &collision = *track->nfs4Collision;
@@ -55,8 +64,16 @@ namespace OpenNFS {
         }
     }
 
-    void RacerManager::Simulate() const {
+    RacerManager::~RacerManager() {
+        m_physicsManager.SetNFS3ControlTick({});
+        m_physicsManager.SetNFS4RaceCallbacks({});
+    }
+
+    void RacerManager::Simulate(bool enabled) {
+        m_simulationEnabled = enabled;
+        if (!enabled) return;
         for (auto &racer : racers) {
+            if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) continue;
             racer->Simulate();
         }
     }
@@ -99,9 +116,30 @@ namespace OpenNFS {
         for (uint32_t racerIdx = 0; racerIdx < Config::get().nRacers; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();
             auto &racerVehicle = templates[roster[racerIdx]];
-            if (!racerVehicle) racerVehicle = CarLoader::LoadCar(player->assetData.tag, roster[racerIdx]);
-            LOG(INFO) << "Opponent " << racerIdx + 1 << ": " << roster[racerIdx];
-            auto racer{std::make_shared<RacerAgent>(m_racerData[racerDataIdx], racerVehicle, m_currentTrack)};
+            if (!racerVehicle) {
+                try { racerVehicle = CarLoader::LoadCar(player->assetData.tag, roster[racerIdx]); }
+                catch (std::exception const &error) {
+                    LOG(WARNING) << "Cannot load opponent " << roster[racerIdx] << ": " << error.what()
+                                 << "; substituting " << player->assetData.id;
+                    racerVehicle = player;
+                }
+            }
+            if (player->physicsModel == PhysicsModel::NFS3_PC) {
+                try {
+                    auto const &size = racerVehicle->assetData.metadata.nfs3ModelHalfSize;
+                    auto const body = NFS3::PrepareBody(racerVehicle->assetData.physicsData.mass, {size.x, size.y, size.z});
+                    (void)NFS3::ParametersFromCarp(racerVehicle->assetData.physicsData,
+                        NFS3::Transmission::Automatic, body.inverseYawInertia);
+                } catch (std::exception const &error) {
+                    // A mod may contain CARP values outside the original model's
+                    // domain. Keep the field on one model using the valid player car.
+                    LOG(WARNING) << "Opponent " << roster[racerIdx] << " cannot use NFS3 physics: " << error.what()
+                                 << "; substituting " << player->assetData.id;
+                    racerVehicle = player;
+                }
+            }
+            LOG(INFO) << "Opponent " << racerIdx + 1 << ": " << racerVehicle->assetData.id;
+            auto racer{std::make_shared<RacerAgent>(m_racerData[racerDataIdx], racerVehicle, m_currentTrack, racerIdx + 1)};
             physicsManager.RegisterVehicle(racer->vehicle);
             racer->ResetToIndexInTrackblock(0, static_cast<int>(racerIdx + 1), racerSpawnOffset);
             racerSpawnOffset = -racerSpawnOffset;

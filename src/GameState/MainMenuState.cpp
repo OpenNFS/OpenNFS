@@ -145,7 +145,7 @@ namespace OpenNFS {
         m_uiManager->SetEnabled("physics", nfs3Pair || nfs4Pair);
 
         m_uiManager->SetEnabled("transmission", true);
-        m_uiManager->SetText("physicsNotice", config.nfs3Physics ? "NFS3 player physics; opponents currently use Bullet." :
+        m_uiManager->SetText("physicsNotice", config.nfs3Physics ? "NFS3 physics for player and opponents." :
             config.hsPhysics ? "High Stakes physics for player and opponents." :
             nfs3Pair || nfs4Pair ? "Bullet physics for player and opponents." :
             "Original physics needs a matching car and track. Using Bullet.");
