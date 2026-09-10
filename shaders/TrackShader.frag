@@ -31,11 +31,6 @@ uniform float spotlightOuterCutOff[MAX_SPOTLIGHTS];
 uniform float shineDamper;
 uniform float reflectivity;
 
-// Spotlight daylight washout constants
-const float SPOTLIGHT_WASHOUT_RATE = 1.5;
-const float SPOTLIGHT_MIN_VISIBILITY = 0.1;
-const float SPOTLIGHT_MAX_VISIBILITY = 1.0;
-
 // CSM uniforms
 uniform mat4 lightSpaceMatrices[CSM_NUM_CASCADES];
 uniform float cascadePlaneDistances[CSM_NUM_CASCADES];
@@ -62,7 +57,7 @@ float ShadowCalculationCSM(int cascadeIndex, vec3 worldPos) {
     projCoords = projCoords * 0.5 + 0.5;
 
     // Check if outside shadow map
-    if (projCoords.z > 1.0) {
+    if (any(lessThan(projCoords, vec3(0.0))) || any(greaterThan(projCoords, vec3(1.0)))) {
         return 0.0;
     }
 
@@ -87,6 +82,7 @@ float ShadowCalculationCSM(int cascadeIndex, vec3 worldPos) {
 
 // Calculate shadow with cascade blending for smooth transitions
 float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
+    if (viewDepth >= cascadePlaneDistances[CSM_NUM_CASCADES - 1]) return 0.0;
     int cascadeIndex = SelectCascade(viewDepth);
     float shadow = ShadowCalculationCSM(cascadeIndex, worldPos);
 
@@ -103,7 +99,8 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
         }
     }
 
-    return shadow;
+    float fade = 1.0 - smoothstep(cascadePlaneDistances[CSM_NUM_CASCADES - 1] * .85, cascadePlaneDistances[CSM_NUM_CASCADES - 1], viewDepth);
+    return shadow * fade;
 }
 
 vec3 HeadlightContribution() {
@@ -156,12 +153,14 @@ void main(){
         vec3 totalDiffuse = vec3(0.0f);
         vec3 totalSpecular = vec3(0.0f);
 
+        float shadow = ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
         for (int i = 0; i < MAX_TRACK_CONTRIB_LIGHTS; ++i){
             if (length(lightColour[i].rgb) < 0.001) continue;
             // Calculate light vector in fragment shader (saves varying slots)
-            vec3 toLightVector = lightPosition[i] - fragPosWorldSpace;
+            vec3 toLightVector = i == 0 ? lightPosition[i] : lightPosition[i] - fragPosWorldSpace;
             float distance = length(toLightVector);
-            float attenFactor = attenuation[i].x + (attenuation[i].y * distance) + (attenuation[i].z * distance * distance);
+            float attenFactor = i == 0 ? 1.0 : max(.001, attenuation[i].x + attenuation[i].y * distance + attenuation[i].z * distance * distance);
+            float visibility = i == 0 ? 1.0 - shadow : 1.0;
             vec3 unitLightVector = normalize(toLightVector);
             // Diffuse
             float nDot1 = dot(unitNormal, unitLightVector);
@@ -172,18 +171,14 @@ void main(){
             float specularFactor = dot(reflectedLightDirection, unitVectorToCamera);
             specularFactor = max(specularFactor, 0.0);
             float dampedFactor = pow(specularFactor, shineDamper);
-            totalDiffuse += (brightness * lightColour[i].xyz)/attenFactor;
-            totalSpecular += (dampedFactor * reflectivity * lightColour[i].xyz)/attenFactor;
+            totalDiffuse += (visibility * brightness * lightColour[i].xyz)/attenFactor;
+            totalSpecular += (visibility * dampedFactor * reflectivity * lightColour[i].xyz)/attenFactor;
         }
-        totalDiffuse = max(totalDiffuse, ambientFactor);// Min brightness
-
-        float shadow = ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
-        // The asset colour already contains ambient lighting. Apply it once;
-        // headlights illuminate the material independently of baked darkness.
-        vec3 ambient = nfsColor.rgb;
-        float spotlightVisibility = clamp(1.0 - ambientFactor * SPOTLIGHT_WASHOUT_RATE, SPOTLIGHT_MIN_VISIBILITY, SPOTLIGHT_MAX_VISIBILITY);
-        vec3 lighting = ambient + (1.0 - shadow) * (totalDiffuse + totalSpecular) * nfsColor.rgb
-                      + HeadlightContribution() * spotlightVisibility * texColour.rgb;
+        // Retain authored shading as fill. Sun shadows affect only the sun,
+        // never street lamps or headlights, and dry scenery stays mostly matte.
+        float bakedFill = length(lightColour[0].rgb) > .001 ? .72 : 1.0;
+        vec3 lighting = nfsColor.rgb * (bakedFill + totalDiffuse) + totalSpecular
+                      + HeadlightContribution() * texColour.rgb;
         color = vec4(lighting, 1.0);
     }
     color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);

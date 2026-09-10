@@ -14,9 +14,11 @@
 using namespace OpenNFS;
 int main(int argc, char **argv) {
     try {
-        if (argc != 4 && argc != 5) throw std::runtime_error("Usage: NFS3RaceFieldProbe 3 track car [32|60|64|128|144]");
-        int const frameRate = argc == 5 ? std::stoi(argv[4]) : 64;
+        if (argc < 4 || argc > 6) throw std::runtime_error("Usage: NFS3RaceFieldProbe 3 track car [32|60|64|128|144] [seconds]");
+        int const frameRate = argc >= 5 ? std::stoi(argv[4]) : 64;
         if (frameRate != 32 && frameRate != 60 && frameRate != 64 && frameRate != 128 && frameRate != 144) throw std::runtime_error("Unsupported test frame rate");
+        int const seconds = argc == 6 ? std::stoi(argv[5]) : 30;
+        if (seconds < 1 || seconds > 3600) throw std::runtime_error("Invalid duration");
         auto logger = std::make_shared<Logger>();
         if (std::string(argv[1]) != "3") throw std::runtime_error("This probe requires NFS3");
         auto const version = NFSVersion::NFS_3;
@@ -56,6 +58,8 @@ int main(int argc, char **argv) {
             std::vector<glm::vec3> starts;
             std::vector<float> travel(8), speed(8);
             std::vector<int> highestGear(8);
+            std::vector<unsigned> resets(8), previousRow(8), forwardRows(8);
+            std::vector<RacerState> previousState(8, RacerState::TRACK_FOLLOWING);
             for (auto const &racer : field.racers) {
                 if (!racer->vehicle->GetNFS3Simulation()) throw std::runtime_error("Racer uses different physics");
                 if (racer != player && racer->vehicle->vehicleState.requestedGear != Gear::GEAR_1)
@@ -68,7 +72,8 @@ int main(int argc, char **argv) {
             unsigned ticks = 0;
             physics.SetNFS3PostTick([&] {
                 ++ticks;
-                for (auto const &racer : field.racers) {
+                for (unsigned index = 0; index < field.racers.size(); ++index) {
+                    auto const &racer = field.racers[index];
                     auto const &simulation = *racer->vehicle->GetNFS3Simulation();
                     for (float value : {simulation.Position().x, simulation.Position().y, simulation.Position().z,
                          simulation.State().motion.velocity.x, simulation.State().motion.velocity.y, simulation.State().motion.velocity.z})
@@ -76,9 +81,19 @@ int main(int argc, char **argv) {
                     hash(simulation.State().powertrain.rpm);
                     hash(simulation.State().powertrain.gear);
                     hash(simulation.State().inputs.steering);
+                    if (index) {
+                        auto const state = static_cast<RacerAgent const &>(*racer).State();
+                        if (state == RacerState::RESETTING && previousState[index] != state) ++resets[index];
+                        previousState[index] = state;
+                        unsigned const row = simulation.Contact().row;
+                        unsigned const count = track->virtualRoad.size();
+                        unsigned const delta = (row + count - previousRow[index]) % count;
+                        if (ticks > 1 && delta < count / 2) forwardRows[index] += delta;
+                        previousRow[index] = row;
+                    }
                 }
             });
-            for (int frame = 0; frame < frameRate * 30; ++frame) {
+            for (int frame = 0; frame < frameRate * seconds; ++frame) {
                 physics.RestoreSimulationMeshes();
                 field.Simulate();
                 physics.StepSimulation(1.f / frameRate, field.GetRacerResidentTrackblocks());
@@ -93,11 +108,11 @@ int main(int argc, char **argv) {
                 physics.InterpolateVehicleMeshes();
             }
             for (unsigned i = 1; i < field.racers.size(); ++i) {
-                std::cout << "Opponent " << i << ": displacement " << travel[i] << ", peak km/h " << speed[i] << '\n';
+                std::cout << "Opponent " << i << ": displacement " << travel[i] << ", peak km/h " << speed[i] << ", forward rows " << forwardRows[i] << ", resets " << resets[i] << '\n';
                 if (travel[i] < 10 || speed[i] < 20) throw std::runtime_error("Opponent failed to drive");
             }
             physics.SetNFS3PostTick({});
-            if (ticks != 64 * 30) throw std::runtime_error("Unexpected simulation tick count");
+            if (ticks != 64 * seconds) throw std::runtime_error("Unexpected simulation tick count");
             std::cout << "Field trace " << trace << " ticks " << ticks << '\n';
             if (std::none_of(highestGear.begin() + 1, highestGear.end(), [](int gear) { return gear > static_cast<int>(Gear::GEAR_1); }))
                 throw std::runtime_error("No opponent shifted automatically");

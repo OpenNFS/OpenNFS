@@ -9,7 +9,8 @@
 
 namespace OpenNFS {
     struct StreamingMusic::Playback final : AudioSource {
-        Selection selectNext;
+        SegmentSelection selectNext;
+        bool sequential{};
         std::size_t blockOffset{};
         std::unique_ptr<LibOpenNFS::Shared::EaAudioStream> stream;
         std::vector<std::int16_t> block;
@@ -35,16 +36,25 @@ namespace OpenNFS {
 
         // Returns false when the ring is full. Called only by the producer.
         bool Fill() {
+            // Interactive music should respond at the next section boundary,
+            // without a whole ring of old intensity decisions queued ahead.
+            auto const limit = sequential ? PcmQueue::CapacityFrames : std::size_t(stream->Format().sampleRate / 4);
+            auto const buffered = queue.BufferedFrames();
+            if (buffered >= limit) return false;
             if (blockOffset==block.size()) {
                 blockOffset=0;
                 if (!stream->ReadBlock(block)) {
                     auto const rate=stream->Format().sampleRate;
-                    if (!stream->NextSection()) stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(selectNext());
+                    if (!sequential || !stream->NextSection()) {
+                        auto const segment = selectNext();
+                        stream = std::make_unique<LibOpenNFS::Shared::EaAudioStream>(segment.path, segment.offset);
+                        sequential = segment.sequential;
+                    }
                     if (stream->Format().sampleRate!=rate) throw std::runtime_error("Music playlist sample rates differ");
                     if (!stream->ReadBlock(block)) throw std::runtime_error("Empty music stream");
                 }
             }
-            auto const written=queue.Write(std::span(block).subspan(blockOffset));
+            auto const written=queue.Write(std::span(block).subspan(blockOffset, std::min(block.size() - blockOffset, (limit - buffered) * 2)));
             blockOffset+=written*2;
             return written!=0;
         }
@@ -59,11 +69,19 @@ namespace OpenNFS {
         },volume) {}
 
     StreamingMusic::StreamingMusic(Selection selectNext,float volume)
+        : StreamingMusic(SegmentSelection{[selectNext=std::move(selectNext)] {
+            if (!selectNext) throw std::runtime_error("Missing music selection policy");
+            return Segment{selectNext(), 0, true};
+        }}, volume) {}
+
+    StreamingMusic::StreamingMusic(SegmentSelection selectNext,float volume)
         : m_playback(std::make_unique<Playback>()) {
         if (!selectNext) throw std::runtime_error("Missing music selection policy");
         auto &p=*m_playback;
         p.selectNext=std::move(selectNext);
-        p.stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(p.selectNext());
+        auto const segment = p.selectNext();
+        p.sequential = segment.sequential;
+        p.stream=std::make_unique<LibOpenNFS::Shared::EaAudioStream>(segment.path, segment.offset);
         SetVolume(volume);
         while (p.Fill()) {} // Prime before the first device callback.
         p.output=std::make_unique<AudioOutput>(p,p.stream->Format().sampleRate,AudioOutput::Category::Music);

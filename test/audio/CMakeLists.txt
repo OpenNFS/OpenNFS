@@ -60,3 +60,10 @@ add_library(NFS3EngineBlendBridge SHARED NFS3EngineBlendBridge.cpp)
 
 add_executable(NFS3EngineAudioProbe ../../tools/NFS3EngineAudioProbe.cpp)
 target_link_libraries(NFS3EngineAudioProbe PRIVATE OpenNFSAudio)
+
+add_executable(NFS3MusicProbe ../../tools/NFS3MusicProbe.cpp)
+target_link_libraries(NFS3MusicProbe PRIVATE OpenNFSAudio)
+
+add_executable(MusicSequenceTests MusicSequenceTests.cpp)
+target_link_libraries(MusicSequenceTests PRIVATE LibOpenNFS)
+add_test(NAME MusicSequenceTests COMMAND MusicSequenceTests)

@@ -74,8 +74,8 @@ namespace OpenNFS {
         // Render cars
         for (auto &racer : racers) {
             if (racer->vehicle->renderInfo.isMultitexturedModel) {
-                m_depthShader.bindTextureArray(racer->vehicle->renderInfo.textureArrayID);
-            }
+                m_depthShader.bindTextureArray(racer->vehicle->renderInfo.textureArrayID, true);
+            } else m_depthShader.bindCarTexture(racer->vehicle->renderInfo.textureID);
             for (auto &misc_model : racer->vehicle->miscModels) {
                 m_depthShader.loadTransformMatrix(misc_model.ModelMatrix);
                 misc_model.Render();

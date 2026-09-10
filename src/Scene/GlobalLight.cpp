@@ -15,15 +15,16 @@ namespace OpenNFS {
         : BaseLight(0, 0, GLOBAL_LIGHT, position, glm::vec4(0, 0, 0, 0)) {
         this->initialPosition = position;
         this->ChangeTarget(lookAt);
-        this->Update(0.f);
+        this->Update();
     }
     void GlobalLight::ChangeTarget(glm::vec3 const lookAt) {
         m_lookAt = lookAt;
     }
 
-    void GlobalLight::Update(float const timeScaleFactor) {
-        position = position * glm::normalize(glm::quat(glm::vec3(timeScaleFactor * RADIANS_PER_TICK, 0, 0)));
-        viewMatrix = glm::lookAt(position, m_lookAt, glm::vec3(0, 1.0, 0));
+    void GlobalLight::Update() {
+        auto const direction = glm::normalize(position);
+        auto const up = std::abs(direction.y) > .95f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0);
+        viewMatrix = glm::lookAt(m_lookAt + position, m_lookAt, up);
         lightSpaceMatrix = m_lightProjection * viewMatrix;
     }
 
@@ -84,7 +85,7 @@ namespace OpenNFS {
 
         // Light view matrix looking at frustum center
         glm::vec3 const lightDir = glm::normalize(position);
-        glm::mat4 const lightView = glm::lookAt(center + lightDir * 100.0f, center, glm::vec3(0.0f, 1.0f, 0.0f));
+        glm::mat4 const lightView = glm::lookAt(center + lightDir * 100.0f, center, std::abs(lightDir.y) > .95f ? glm::vec3(0, 0, 1) : glm::vec3(0, 1, 0));
 
         // Transform frustum corners to light space and find bounding box
         float minX = std::numeric_limits<float>::max();
@@ -107,11 +108,26 @@ namespace OpenNFS {
         // Add margin for shadow casters outside visible frustum
         constexpr float zMargin = 150.0f;
         minZ -= zMargin;
+        maxZ += zMargin;
+
+        // A sphere has the same footprint when the camera rotates. Snap its
+        // projected centre to shadow texels to avoid crawling edges in motion.
+        float radius = 0;
+        for (auto const &corner : corners) radius = std::max(radius, glm::length(glm::vec3(corner) - center));
+        radius = std::ceil(radius * 16.f) / 16.f;
+        minX = minY = -radius;
+        maxX = maxY = radius;
 
         // Create tight orthographic projection
         glm::mat4 const lightProj = glm::ortho(minX, maxX, minY, maxY, -maxZ, -minZ);
 
-        return lightProj * lightView;
+        glm::mat4 result = lightProj * lightView;
+        glm::vec4 origin = result * glm::vec4(0, 0, 0, 1);
+        glm::vec2 const texels = glm::vec2(origin) * (float(SHADOW_WIDTH) * .5f);
+        glm::vec2 const offset = (glm::round(texels) - texels) * (2.f / float(SHADOW_WIDTH));
+        result[3][0] += offset.x;
+        result[3][1] += offset.y;
+        return result;
     }
 
     void GlobalLight::UpdateCascades(BaseCamera const &camera) {

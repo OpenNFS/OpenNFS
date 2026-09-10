@@ -11,6 +11,10 @@ namespace OpenNFS {
     class PcmQueue {
       public:
         static constexpr std::size_t CapacityFrames=65536;
+        // Producer-side queue depth; the consumer can only make more room.
+        std::size_t BufferedFrames() const {
+            return static_cast<std::size_t>(m_write.load(std::memory_order_relaxed) - m_read.load(std::memory_order_acquire));
+        }
         std::size_t Write(std::span<std::int16_t const> stereo) {
             auto const write=m_write.load(std::memory_order_relaxed);
             auto const read=m_read.load(std::memory_order_acquire);

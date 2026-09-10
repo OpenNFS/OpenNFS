@@ -18,16 +18,31 @@ namespace OpenNFS {
     void DepthShader::getAllUniformLocations() {
         lightSpaceMatrixLocation = getUniformLocation("lightSpaceMatrix");
         transformationMatrixLocation = getUniformLocation("transformationMatrix");
+        carTextureLocation = getUniformLocation("carTexture");
+        singleTextureLocation = getUniformLocation("singleTexture");
+        alphaCutoffLocation = getUniformLocation("alphaCutoff");
         textureArrayLocation = getUniformLocation("textureArray");
     }
 
     void DepthShader::customCleanup() {
     }
 
-    void DepthShader::bindTextureArray(GLuint const textureArrayID) const {
+    void DepthShader::bindTextureArray(GLuint const textureArrayID, bool const car) const {
+        glUniform1i(singleTextureLocation, 0);
+        glUniform1i(carTextureLocation, 1);
+        glUniform1f(alphaCutoffLocation, car ? .35f : .7f);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D_ARRAY, textureArrayID);
         glUniform1i(textureArrayLocation, 0);
+    }
+
+    void DepthShader::bindCarTexture(GLuint const textureID) const {
+        glUniform1i(singleTextureLocation, 1);
+        glUniform1i(carTextureLocation, 1);
+        glUniform1i(textureArrayLocation, 0);
+        glUniform1f(alphaCutoffLocation, .35f);
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, textureID);
     }
 
     void DepthShader::loadLightSpaceMatrix(glm::mat4 const &lightSpaceMatrix) const {

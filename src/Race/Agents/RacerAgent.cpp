@@ -1,4 +1,5 @@
 #include "RacerAgent.h"
+#include "RecoveryPolicy.h"
 
 #include "../../Physics/Car.h"
 #include "../../Physics/NFS3/NFS3Simulation.h"
@@ -41,29 +42,27 @@ namespace OpenNFS {
             m_reverseAttempts = 0;
             break;
         case RacerState::TRACK_FOLLOWING: {
-            bool const goingBackwards{m_lastTrackBlockID > m_nearestTrackblockID};
+            bool const goingBackwards = MovedBackwardsOnLoop(m_lastTrackBlockID, m_nearestTrackblockID,
+                static_cast<uint32_t>(m_track->trackBlocks.size()));
             bool const noProgress{m_ticksInBlock > kBlockTickLimit};
             bool const upsideDown{vehicle->rangefinderInfo.upDistance <= 0.1f && vehicle->rangefinderInfo.downDistance > 1.f};
-
-            // Check critical failure conditions that require position reset
-            bool const stuckAfterAllAttempts{m_ticksStuck >= kStuckTicksThreshold && m_reverseAttempts >= kMaxReverseAttempts};
-
-            // Track if moving slowly (potential stuck situation)
-            if (noProgress) {
-                ++m_ticksStuck;
-
-                // Transition to STUCK_REVERSING if stuck threshold reached and have attempts left
-                if (m_ticksStuck >= kStuckTicksThreshold && m_reverseAttempts < kMaxReverseAttempts) {
-                    m_nextState = RacerState::STUCK_REVERSING;
-                    m_ticksReversing = 0;
-                    ++m_reverseAttempts;
-                }
-            } else if (upsideDown || goingBackwards || stuckAfterAllAttempts) {
+            if (noProgress) ++m_ticksStuck;
+            switch (ChooseRecovery(upsideDown || goingBackwards, noProgress, m_ticksStuck,
+                                   m_reverseAttempts, kStuckTicksThreshold, kMaxReverseAttempts)) {
+            case RecoveryAction::Reset:
                 m_nextState = RacerState::RESETTING;
-            } else {
-                // Car is moving well, reset stuck tracking
-                m_ticksStuck = 0;
-                m_reverseAttempts = 0;
+                break;
+            case RecoveryAction::Reverse:
+                m_nextState = RacerState::STUCK_REVERSING;
+                m_ticksReversing = 0;
+                ++m_reverseAttempts;
+                break;
+            case RecoveryAction::Follow:
+                if (!noProgress) {
+                    m_ticksStuck = 0;
+                    m_reverseAttempts = 0;
+                }
+                break;
             }
         } break;
         case RacerState::STUCK_REVERSING:

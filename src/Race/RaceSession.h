@@ -73,6 +73,7 @@ namespace OpenNFS {
         uint64_t m_ticks{0}; // Engine ticks elapsed
         float m_totalTime{0};
         bool m_assetChanged{false};
+        std::shared_ptr<std::atomic<unsigned>> m_musicIntensity;
         std::unique_ptr<StreamingMusic> m_music;
         std::unique_ptr<OneShotBank> m_countdownSpeech;
         // Destroy the device before its source, so no callback outlives samples.

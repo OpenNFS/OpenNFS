@@ -67,7 +67,22 @@ int main(int argc, char **argv) {
             camera.UpdateFrustum();
             HermiteCamera hermite({}, input);
             OrbitalManager orbital;
-            orbital.Update(camera, 0);
+            orbital.Configure(track->sky.get(), night, conditions.weather);
+            orbital.Update(camera);
+            auto const direction = orbital.GetActiveGlobalLight()->position;
+            auto const matrices = orbital.GetActiveGlobalLight()->cascadeData.lightSpaceMatrices;
+            for (int frame = 0; frame < 144; ++frame) orbital.Update(camera);
+            if (orbital.GetActiveGlobalLight()->position != direction ||
+                orbital.GetActiveGlobalLight()->cascadeData.lightSpaceMatrices != matrices)
+                throw std::runtime_error("Lighting drifted while the camera was stationary");
+            if (night && glm::length(glm::vec3(orbital.GetActiveGlobalLight()->colour)) != 0)
+                throw std::runtime_error("Daylight remained active at night");
+            GlobalLight zenith(glm::vec3(0), glm::vec3(0, 200, 0));
+            zenith.UpdateCascades(camera);
+            for (auto const &matrix : zenith.cascadeData.lightSpaceMatrices)
+                for (int column = 0; column < 4; ++column)
+                    for (int row = 0; row < 4; ++row)
+                        if (!std::isfinite(matrix[column][row])) throw std::runtime_error("Invalid overhead-light shadow matrix");
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
             parameters.drawMinimap = false;

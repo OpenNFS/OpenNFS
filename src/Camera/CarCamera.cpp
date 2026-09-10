@@ -16,11 +16,16 @@ namespace OpenNFS {
         m_angularVelocity = 0.f;
     }
 
-    void CarCamera::FollowCar(std::shared_ptr<Car> const &targetCar, float const deltaTime) {
+    void CarCamera::FollowCar(std::shared_ptr<Car> const &targetCar, float const deltaTime, bool const allowInput) {
         // Blessed be ThinMatrix
-        this->_CalculateZoom();
-        this->_CalculatePitch();
-        this->_CalculateAngleAroundCar(deltaTime);
+        if (allowInput) {
+            this->_CalculateZoom();
+            this->_CalculatePitch();
+            this->_CalculateAngleAroundCar(deltaTime);
+        } else {
+            m_angleAroundCar = 0.f;
+            m_pitch = 10.f;
+        }
         this->_CalculateCameraPosition(targetCar, this->_CalculateHorizontalDistance(), this->_CalculateVerticalDistance());
         m_yaw = 180 - ((targetCar->GetCarBodyOrientation() + m_angleAroundCar));
 

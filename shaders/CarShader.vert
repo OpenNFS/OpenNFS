@@ -21,6 +21,7 @@ out float clipSpaceZ;
 // Values that stay constant for the whole mesh.
 uniform mat4 projectionMatrix, viewMatrix, transformationMatrix;
 uniform vec3 lightPosition[MAX_CAR_CONTRIB_LIGHTS];
+uniform bool showroom;
 
 void main(){
     vec4 worldPosition = transformationMatrix * vec4(vertexPosition_modelspace, 1.0);
@@ -44,11 +45,11 @@ void main(){
 
     // Diffuse and Specular passout
     for(int i = 0; i < MAX_CAR_CONTRIB_LIGHTS; ++i){
-        toLightVector[i] = lightPosition[i] - worldPosition.xyz;
+        toLightVector[i] = i == 0 && !showroom ? lightPosition[i] : lightPosition[i] - worldPosition.xyz;
     }
     toCameraVector = (inverse(viewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz - worldPosition.xyz;
 
-    vec3 envReflectVector = reflect( toCameraVector, surfaceNormal);
+    vec3 envReflectVector = reflect(-normalize(toCameraVector), normalize(surfaceNormal));
     float m = 2. * sqrt(
         pow( envReflectVector.x, 2. ) +
         pow( envReflectVector.y, 2. ) +

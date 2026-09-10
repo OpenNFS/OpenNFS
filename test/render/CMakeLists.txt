@@ -121,3 +121,10 @@ add_test(NAME SliderTests COMMAND SliderTests)
 add_executable(DropdownTests ../ui/dropdown_test.cpp ../../src/UI/UIDropdown.cpp ../../src/UI/UIElement.cpp)
 target_link_libraries(DropdownTests PRIVATE glm libglew_static)
 add_test(NAME DropdownTests COMMAND DropdownTests)
+
+add_executable(RecoveryPolicyTests RecoveryPolicyTests.cpp)
+add_test(NAME RecoveryPolicyTests COMMAND RecoveryPolicyTests)
+
+add_executable(CameraBlendTests CameraBlendTests.cpp)
+target_link_libraries(CameraBlendTests PRIVATE LibOpenNFS)
+add_test(NAME CameraBlendTests COMMAND CameraBlendTests)

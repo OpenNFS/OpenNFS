@@ -19,6 +19,11 @@ namespace OpenNFS::NFS3 {
         }
         [[nodiscard]] bool Available() const { return m_frames.size() >= 2; }
 
+        [[nodiscard]] unsigned EndTick() const { return Available() ? static_cast<unsigned>(m_frames.size() - 1) * CanFrameTicks(m_interval) : 0; }
+        [[nodiscard]] bool Playing(unsigned tick) const {
+            return Available() && tick / CanFrameTicks(m_interval) < m_frames.size() - 1;
+        }
+
         bool Sample(unsigned tick, bool loop, glm::vec3 carPosition, bool holdLast = false) {
             if (!Available()) return false;
             CanPose pose;

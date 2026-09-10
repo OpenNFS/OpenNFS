@@ -62,7 +62,7 @@ float ShadowCalculationCSM(int cascadeIndex, vec3 worldPos) {
     projCoords = projCoords * 0.5 + 0.5;
 
     // Check if outside shadow map
-    if (projCoords.z > 1.0) {
+    if (any(lessThan(projCoords, vec3(0.0))) || any(greaterThan(projCoords, vec3(1.0)))) {
         return 0.0;
     }
 
@@ -87,6 +87,7 @@ float ShadowCalculationCSM(int cascadeIndex, vec3 worldPos) {
 
 // Calculate shadow with cascade blending for smooth transitions
 float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
+    if (viewDepth >= cascadePlaneDistances[CSM_NUM_CASCADES - 1]) return 0.0;
     int cascadeIndex = SelectCascade(viewDepth);
     float shadow = ShadowCalculationCSM(cascadeIndex, worldPos);
 
@@ -103,7 +104,8 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
         }
     }
 
-    return shadow;
+    float fade = 1.0 - smoothstep(cascadePlaneDistances[CSM_NUM_CASCADES - 1] * .85, cascadePlaneDistances[CSM_NUM_CASCADES - 1], viewDepth);
+    return shadow * fade;
 }
 
 void main(){
@@ -135,9 +137,12 @@ void main(){
     vec3 totalDiffuse = vec3(0.0f);
     vec3 totalSpecular = vec3(0.0f);
 
+    float shadow = showroom ? 0.0 : ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
     for(int i = 0; i < MAX_CAR_CONTRIB_LIGHTS; ++i){
+        if (length(lightColour[i].rgb) < .001) continue;
         float distance = length(toLightVector[i]);
-        float attenFactor = attenuation[i].x + (attenuation[i].y * distance) + (attenuation[i].z * distance * distance);
+        float attenFactor = i == 0 && !showroom ? 1.0 : max(.001, attenuation[i].x + attenuation[i].y * distance + attenuation[i].z * distance * distance);
+        float visibility = i == 0 ? 1.0 - shadow : 1.0;
         vec3 unitLightVector = normalize(toLightVector[i]);
         // Diffuse
         float nDot1 = dot(unitNormal, unitLightVector);
@@ -148,12 +153,10 @@ void main(){
         float specularFactor = dot(reflectedLightDirection, unitVectorToCamera);
         specularFactor = max(specularFactor, 0.0);
         float dampedFactor = pow(specularFactor, showroom ? 32.0 : shineDamper);
-        totalDiffuse += (brightness * lightColour[i].xyz)/attenFactor;
-        totalSpecular += (dampedFactor * (showroom ? max(reflectivity, 0.65) : reflectivity) * lightColour[i].xyz)/attenFactor;
+        totalDiffuse += (visibility * brightness * lightColour[i].xyz)/attenFactor;
+        totalSpecular += (visibility * dampedFactor * (showroom ? max(reflectivity, 0.65) : reflectivity) * lightColour[i].xyz)/attenFactor;
     }
 
-    // CSM shadow calculation
-    float shadow = showroom ? 0.0 : ShadowCalculationWithBlending(fragPosWorldSpace, clipSpaceZ);
 
     if (showroom) {
         // A white studio key and fill lights reveal the original paint and mesh.
@@ -165,11 +168,9 @@ void main(){
         return;
     }
 
-    // Apply shadow to diffuse (ambient remains lit)
-    vec3 ambient = 0.3f * carTexColor.rgb;
-    totalDiffuse = max(totalDiffuse * (1.0 - shadow), 0.4f);
-
-	// Output color = color of the texture at the specified UV
-    color = vec4(totalDiffuse, 1.0) * (carTexColor + envReflectivity * envTexColor) + vec4(totalSpecular * (1.0 - shadow), 1.0);
+    float fill = length(lightColour[0].rgb) > .001 ? .32 : .18;
+    vec3 lighting = (vec3(fill) + totalDiffuse) * carTexColor.rgb + totalSpecular
+                  + envReflectivity * envTexColor.rgb * .2;
+    color = vec4(lighting, 1.0);
     color.rgb = ApplyTrackFog(color.rgb,clipSpaceZ);
 }

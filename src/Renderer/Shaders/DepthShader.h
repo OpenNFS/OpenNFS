@@ -10,7 +10,8 @@ namespace OpenNFS {
 
         void loadLightSpaceMatrix(glm::mat4 const &lightSpaceMatrix) const;
         void loadTransformMatrix(glm::mat4 const &transformationMatrix) const;
-        void bindTextureArray(GLuint textureArrayID) const;
+        void bindTextureArray(GLuint textureArrayID, bool car = false) const;
+        void bindCarTexture(GLuint textureID) const;
 
       protected:
         void bindAttributes() override;
@@ -19,6 +20,6 @@ namespace OpenNFS {
 
         GLint lightSpaceMatrixLocation;
         GLint transformationMatrixLocation;
-        GLint textureArrayLocation;
+        GLint textureArrayLocation, carTextureLocation, singleTextureLocation, alphaCutoffLocation;
     };
 } // namespace OpenNFS

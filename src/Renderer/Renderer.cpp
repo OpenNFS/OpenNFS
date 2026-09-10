@@ -1,3 +1,4 @@
+#include <unordered_set>
 #include "../Camera/RearView.h"
 #include "Renderer.h"
 
@@ -299,7 +300,18 @@ namespace OpenNFS {
         }
 
         // Render the environment (CSM shadow pass)
-        m_shadowMapRenderer.Render(activeLight, activeCamera, m_track->textureArrayID, visibleEntities, racers);
+        std::vector<std::shared_ptr<Entity>> shadowCasters;
+        std::unordered_set<Entity const *> shadowCasterSet;
+        for (auto const &matrix : activeLight->cascadeData.lightSpaceMatrices) {
+            Frustum lightFrustum;
+            lightFrustum.Update(matrix);
+            m_track->cullTree.visitOverlaps(lightFrustum, m_cullStack, [&](auto const &collision) {
+                auto entity = std::dynamic_pointer_cast<Entity>(collision);
+                if (entity && entity->Type() != EntityType::LIGHT && shadowCasterSet.insert(entity.get()).second)
+                    shadowCasters.push_back(std::move(entity));
+            });
+        }
+        m_shadowMapRenderer.Render(activeLight, activeCamera, m_track->textureArrayID, shadowCasters, racers);
         if (userParams.drawSkydome) {
             m_skyRenderer.Render(activeCamera, activeLight, totalTime, userParams.weatherMixFactor,m_skyFog);
         }
@@ -571,7 +583,7 @@ namespace OpenNFS {
         // Runtime controls
         // Draw UI (Tactically)
         ImGui::SeparatorText("Simulation and camera");
-        ImGui::SliderFloat("Time Scale Factor", &userParams.timeScaleFactor, 0, 10);
+        ImGui::TextUnformatted("Lighting follows the selected day/night and weather assets.");
         ImGui::SliderFloat("Weather Mix Factor", &userParams.weatherMixFactor, 0.5f, 1.f);
         ImGui::Checkbox("Frustum Cull", &userParams.useFrustumCull);
         ImGui::Checkbox("Bullet Debug View", &userParams.physicsDebugView);
@@ -605,8 +617,6 @@ namespace OpenNFS {
         }
         m_cameraTargetVehicleID %= m_numRacers;
         ImGui::NewLine();
-        ImGui::ColorEdit3("Sun Atten",
-                          reinterpret_cast<float *>(&userParams.sunAttenuation)); // Edit 3 floats representing a colour
         ImGui::SliderFloat("Track Specular Damper", &userParams.trackSpecDamper, 0, 100);
         ImGui::SliderFloat("Track Specular Reflectivity", &userParams.trackSpecReflectivity, 0, 10);
         ImGui::End();

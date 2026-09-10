@@ -13,8 +13,6 @@ using namespace LibOpenNFS;
 namespace OpenNFS {
     class BaseCamera;
 
-    constexpr float RADIANS_PER_TICK = 0.001f;
-
     struct CascadeData {
         std::array<float, CSM_NUM_CASCADES> splitDistances{};
         std::array<glm::mat4, CSM_NUM_CASCADES> lightSpaceMatrices{};
@@ -25,7 +23,7 @@ namespace OpenNFS {
       public:
         GlobalLight();
         explicit GlobalLight(glm::vec3 lookAt, glm::vec3 position);
-        void Update(float timeScaleFactor);
+        void Update();
         void UpdateCascades(BaseCamera const &camera);
         void ChangeTarget(glm::vec3 lookAt);
 

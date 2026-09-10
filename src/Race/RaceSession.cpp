@@ -1,5 +1,7 @@
 #include "RaceSession.h"
 #include "RaceTelemetry.h"
+#include "../Camera/CameraBlend.h"
+#include "../Audio/NFS3/RaceMusic.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include "../Audio/NFS4/MusicSelection.h"
 #include "../Audio/NFS4/CameraListener.h"
@@ -19,6 +21,7 @@ namespace OpenNFS {
           m_carCamera(m_inputManager), m_canCamera(m_inputManager), m_physicsManager(m_track),
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track), m_inputManager(window) {
+        m_orbitalManager.Configure(m_track->sky.get(), m_track->conditions.night, m_track->conditions.weather);
         AudioOutput::SetEffectsVolume(Config::get().effectsVolume);
         m_originalStart = m_track->nfsVersion == NFSVersion::NFS_3;
         if (m_track->conditions.night)
@@ -110,6 +113,14 @@ namespace OpenNFS {
                             return directory/("game"+std::to_string(NFS4::SelectRaceSong(random.Next()))+".asf");
                         };
                 }
+                if (m_track->nfsVersion == NFSVersion::NFS_3) {
+                    auto const directory = std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/audio/pc";
+                    auto const song = NFS3::RaceMusicPath(directory, m_track->tag, Config::get().opponents.seed);
+                    m_musicIntensity = std::make_shared<std::atomic<unsigned>>(0);
+                    m_music = std::make_unique<StreamingMusic>(NFS3::RaceMusicSelection(song, m_musicIntensity),
+                        static_cast<float>(Config::get().musicVolume));
+                    LOG(INFO) << "Started NFS3 dynamic race music: " << song.string();
+                }
                 if (selectNext) {
                     m_music=std::make_unique<StreamingMusic>(std::move(selectNext),static_cast<float>(Config::get().musicVolume));
                     LOG(INFO) << "Started original race music";
@@ -119,6 +130,7 @@ namespace OpenNFS {
     }
 
     RaceSession::~RaceSession() {
+        if (m_music) LOG(INFO) << "Race music: " << m_music->PlayedFrames() << " audio frames consumed";
         m_physicsManager.SetNFS4PostTick({});
         m_physicsManager.SetNFS3PostTick({});
         if (m_trackAudio) {
@@ -224,10 +236,21 @@ namespace OpenNFS {
 
     void RaceSession::_UpdateCameras(float const deltaTime) {
         if (m_originalStart && m_startSequence.Waiting()) {
+            m_carCamera.FollowCar(m_playerAgent->vehicle, deltaTime, false);
             if (m_canCamera.Available()) {
+                constexpr unsigned BlendTicks = 48; // Three quarters of a second at 64 Hz.
+                unsigned const tick = m_startSequence.Frame().tick;
+                unsigned const blendStart = std::min(m_canCamera.EndTick(), unsigned(NFS3::kRaceStartTick) - BlendTicks);
                 auto const origin = m_playerAgent->vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin();
-                m_canCamera.Sample(m_startSequence.Frame().tick, false, {origin.x(), origin.y(), origin.z()}, true);
-            } else m_carCamera.FollowCar(m_playerAgent->vehicle, deltaTime);
+                m_canCamera.Sample(std::min(tick, blendStart ? blendStart - 1 : 0), false,
+                    {origin.x(), origin.y(), origin.z()});
+                if (tick >= blendStart) {
+                    auto const pose = BlendCamera(m_canCamera.viewMatrix, m_carCamera.viewMatrix,
+                        float(tick - blendStart) / BlendTicks);
+                    m_canCamera.position = pose.position;
+                    m_canCamera.viewMatrix = pose.view;
+                }
+            }
             return;
         }
         if (m_inputManager.GetWindowStatus() == GAME) {
@@ -293,6 +316,14 @@ namespace OpenNFS {
             // Other backends on an NFS3 track still begin simulation at GO.
             if (m_playerAgent->vehicle->GetNFS3Simulation()) simulationTime = deltaTime;
         }
+        if (m_musicIntensity) {
+            // Host speed-to-intensity mapping; the original game's exact control
+            // calculation is not recovered. MAP branches remain asset-authored.
+            constexpr float FullIntensitySpeedKmh = 200.f;
+            float const speed = std::abs(m_playerAgent->vehicle->GetSpeedKmHour());
+            m_musicIntensity->store(static_cast<unsigned>(std::clamp(speed / FullIntensitySpeedKmh * 100.f, 0.f, 100.f)),
+                std::memory_order_relaxed);
+        }
         if (m_music) {
             auto const error=m_music->Error();
             if (!error.empty()) {
@@ -346,7 +377,7 @@ namespace OpenNFS {
             }
         }
 
-        m_orbitalManager.Update(activeCamera, m_userParams.timeScaleFactor);
+        m_orbitalManager.Update(activeCamera);
 
         if (m_inputManager.mouseLeft && m_inputManager.GetWindowStatus() == GAME) {
             std::optional targetedEntity{m_physicsManager.CheckForPicking(m_inputManager.cursorX, m_inputManager.cursorY,
