@@ -106,6 +106,7 @@ namespace OpenNFS {
         bool rearViewMirror{true};
         bool raceHud{true};
         bool metricHud{true};
+        bool legacyMinimap{false};
         bool debugOverlay{false};
         bool ui{true};
         bool hsPhysics{};

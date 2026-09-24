@@ -17,8 +17,9 @@ namespace OpenNFS {
       public:
         explicit Entity(LibOpenNFS::TrackEntity &track_entity);
         ~Entity() override = default;
-        void Update(); // Update Entity position based on Physics engine
+        void Update(float deltaTime = 0.f); // Update Entity position based on Physics engine
         void SetAnimatedPose(glm::vec3 const &position, glm::mat3 const &basis);
+        void AnchorProp(bool anchored);
         void UpdateMatrices() override;
         [[nodiscard]] AABB GetAABB() const override;
         [[nodiscard]] glm::vec3 GetDebugColour() const;
@@ -27,6 +28,9 @@ namespace OpenNFS {
         [[nodiscard]] bool Collidable() const;
         [[nodiscard]] bool Dynamic() const;
         [[nodiscard]] bool Animated() const;
+        [[nodiscard]] LibOpenNFS::TrackBlend Blend() const {
+            return trackEntity->blend;
+        }
         [[nodiscard]] uint32_t RawFlags() const;
         [[nodiscard]] uint32_t ID() const;
 
@@ -46,6 +50,7 @@ namespace OpenNFS {
         void _GenCollisionMesh();
         void _GenBoundingBox();
 
+        double m_animationSeconds{};
         size_t animKeyframeIndex{0};
         uint16_t animFrameCounter{0};
     };

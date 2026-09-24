@@ -257,7 +257,8 @@ namespace OpenNFS {
                           GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                           std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> const targetedEntity,
                           SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing,
-                          NFS3::RaceStartFrame const *startFrame, std::optional<CameraTrackContact> cameraContact) {
+                          NFS3::RaceStartFrame const *startFrame, std::optional<CameraTrackContact> cameraContact,
+                          std::span<RaceFieldEntry const> field) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
         _UpdateFog(activeCamera,userParams.drawSkydome,userParams.highStakesFogMode,cameraContact);
@@ -340,6 +341,7 @@ namespace OpenNFS {
         for (auto &racer : racers) {
             m_carRenderer.Render(racer->vehicle, activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID(),false,m_fog);
         }
+        m_trackRenderer.RenderAdditive(activeCamera, m_track->textureArrayID, visibleEntities, m_fog);
 
         if (userParams.drawAIState) {
             for (auto const &racer : racers) {
@@ -365,6 +367,7 @@ namespace OpenNFS {
                 }
             }
             m_raceHudRenderer.Draw(telemetry, version, Config::get().metricHud, standing, Config::get().analogHud, mirrorTexture);
+            m_raceHudRenderer.DrawField(field);
         }
 
         if (!Config::get().debugOverlay) return newAssetSelected;
@@ -429,6 +432,7 @@ namespace OpenNFS {
             for (size_t i = 1; i < racers.size(); ++i)
                 m_carRenderer.Render(racers[i]->vehicle, mirror, rearVisible.lights,
                                      m_shadowMapRenderer.GetTextureArrayID(), false, m_fog);
+            m_trackRenderer.RenderAdditive(mirror, m_track->textureArrayID, rearVisible.entities, m_fog);
         });
         return m_rearView.Texture();
     }

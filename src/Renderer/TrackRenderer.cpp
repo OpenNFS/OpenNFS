@@ -90,14 +90,51 @@ namespace OpenNFS {
         m_trackShader.loadCascadeData(globalLight->cascadeData);
         m_trackShader.loadShadowMapTextureArray(depthTextureID);
 
-        // Render the per-trackblock data
-        for (auto &entity : visibleEntities) {
+        m_trackShader.setAdditive(false);
+        for (auto const &entity : visibleEntities) {
+            if (entity->Blend() != LibOpenNFS::TrackBlend::Opaque)
+                continue;
             m_trackShader.loadTransformMatrix(entity->ModelMatrix);
             entity->Render();
         }
-
         m_trackShader.unbind();
         m_trackShader.HotReload();
+    }
+
+    void TrackRenderer::RenderAdditive(BaseCamera const &camera, GLuint texture,
+                                       std::vector<std::shared_ptr<Entity>> const &visibleEntities, FogParameters const &fog) {
+        m_trackShader.use();
+        m_trackShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
+        m_trackShader.bindTextureArray(texture);
+        m_trackShader.loadFog(fog);
+        GLint srcRGB, dstRGB, srcAlpha, dstAlpha;
+        GLboolean depthMask;
+        bool const cull = glIsEnabled(GL_CULL_FACE), blending = glIsEnabled(GL_BLEND);
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &srcRGB);
+        glGetIntegerv(GL_BLEND_DST_RGB, &dstRGB);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &srcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &dstAlpha);
+        glEnable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDepthMask(GL_FALSE);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
+        m_trackShader.setAdditive(true);
+        for (auto const &entity : visibleEntities) {
+            if (entity->Blend() != LibOpenNFS::TrackBlend::Additive)
+                continue;
+            m_trackShader.loadTransformMatrix(entity->ModelMatrix);
+            entity->Render();
+        }
+        m_trackShader.setAdditive(false);
+        glDepthMask(depthMask);
+        glBlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
+        if (cull)
+            glEnable(GL_CULL_FACE);
+        if (!blending)
+            glDisable(GL_BLEND);
+
+        m_trackShader.unbind();
     }
 
     void TrackRenderer::RenderLights(BaseCamera const &camera, std::vector<BaseLight const *> const &lights) {

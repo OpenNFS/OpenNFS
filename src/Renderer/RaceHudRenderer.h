@@ -1,12 +1,13 @@
 #pragma once
 
-#include <GL/glew.h>
-#include <imgui.h>
-#include <Common/NFSVersion.h>
-#include <Shared/HUD/HudLayout.h>
-#include <Entities/BitmapFont.h>
-#include "../Race/RaceTelemetry.h"
+#include "../Race/RaceField.h"
 #include "../Race/RaceStanding.h"
+#include "../Race/RaceTelemetry.h"
+#include <Common/NFSVersion.h>
+#include <Entities/BitmapFont.h>
+#include <GL/glew.h>
+#include <Shared/HUD/HudLayout.h>
+#include <imgui.h>
 
 namespace OpenNFS {
     using LibOpenNFS::Shared::HudLayout;
@@ -21,6 +22,8 @@ namespace OpenNFS {
         bool Draw(RaceTelemetry const &telemetry, NFSVersion version, bool metric,
                   std::optional<RaceStanding> const &standing = {}, bool analog = false, GLuint rearView = 0);
         std::optional<HudRectangle> RearViewRectangle(NFSVersion version, int redlineRpm);
+        void DrawField(std::span<RaceFieldEntry const> field);
+
       private:
         bool Prepare(NFSVersion version, int redlineRpm);
         void Load(NFSVersion version, int redlineRpm);

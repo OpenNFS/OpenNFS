@@ -67,6 +67,8 @@ namespace OpenNFS {
         // Render track entities
         m_depthShader.bindTextureArray(trackTextureArrayID);
         for (auto &entity : visibleEntities) {
+            if (entity->Blend() == LibOpenNFS::TrackBlend::Additive)
+                continue;
             m_depthShader.loadTransformMatrix(entity->ModelMatrix);
             entity->Render();
         }

@@ -67,3 +67,6 @@ target_link_libraries(NFS3MusicProbe PRIVATE OpenNFSAudio)
 add_executable(MusicSequenceTests MusicSequenceTests.cpp)
 target_link_libraries(MusicSequenceTests PRIVATE LibOpenNFS)
 add_test(NAME MusicSequenceTests COMMAND MusicSequenceTests)
+
+add_executable(SkidAudioProbe ../../tools/SkidAudioProbe.cpp)
+target_link_libraries(SkidAudioProbe PRIVATE OpenNFSAudio)

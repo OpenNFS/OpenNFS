@@ -87,7 +87,7 @@
       "type": "textfield",
       "style": "small",
       "id": "control5",
-      "text": "L     Headlights",
+      "text": "L  Headlights / TAB  Map",
       "position": {
         "x": 232,
         "y": 182
@@ -247,6 +247,28 @@
       "position": {
         "x": 455,
         "y": 74
+      }
+    },
+    {
+      "type": "dropdown",
+      "style": "dropdown",
+      "id": "minimap",
+      "text": "Map: NFS3",
+      "onClick": "onMinimap",
+      "tabOrder": 14,
+      "position": {
+        "x": 455,
+        "y": 112
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "mapControls",
+      "style": "small",
+      "text": "NUM +/-  Map zoom",
+      "position": {
+        "x": 455,
+        "y": 182
       }
     }
   ]

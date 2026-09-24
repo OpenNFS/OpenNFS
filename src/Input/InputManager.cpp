@@ -19,6 +19,14 @@ namespace OpenNFS {
         // Rising edge detection
         lights = lightsKeyCurrent && !m_lightsKeyPrev;
         m_lightsKeyPrev = lightsKeyCurrent;
+        bool const mapKey = glfwGetKey(m_window.get(), GLFW_KEY_TAB) == GLFW_PRESS;
+        cycleMap = mapKey && !m_mapKeyPrev && !ImGui::GetIO().WantCaptureKeyboard;
+        m_mapKeyPrev = mapKey;
+        bool const zoomIn = glfwGetKey(m_window.get(), GLFW_KEY_KP_ADD) == GLFW_PRESS;
+        bool const zoomOut = glfwGetKey(m_window.get(), GLFW_KEY_KP_SUBTRACT) == GLFW_PRESS;
+        mapZoom = ImGui::GetIO().WantCaptureKeyboard ? 0 : int(zoomIn && !m_mapZoomInPrev) - int(zoomOut && !m_mapZoomOutPrev);
+        m_mapZoomInPrev = zoomIn;
+        m_mapZoomOutPrev = zoomOut;
         bool const shiftUpCurrent = glfwGetKey(m_window.get(), GLFW_KEY_RIGHT_BRACKET) == GLFW_PRESS;
         shiftUp = shiftUpCurrent && !m_shiftUpKeyPrev;
         m_shiftUpKeyPrev = shiftUpCurrent;

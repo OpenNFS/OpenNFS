@@ -70,6 +70,7 @@ namespace OpenNFS {
             }},
             {"onDebugTools", [this] { Config::get().debugOverlay = m_uiManager->GetSelection("debugTools") == 1; }},
             {"onRearView", [this] { Config::get().rearViewMirror = m_uiManager->GetSelection("rearView") == 0; }},
+            {"onMinimap", [this] { Config::get().legacyMinimap = m_uiManager->GetSelection("minimap") == 1; }},
             {"onHudInstruments", [this] { Config::get().analogHud = m_uiManager->GetSelection("hudInstruments") == 1; }},
             {"onHudUnits", [this] { Config::get().metricHud = m_uiManager->GetSelection("hudUnits") == 0; }},
             {"onMusicSong", [this] { m_musicSelection = m_uiManager->GetSelection("musicSong"); RefreshSummary(); }},
@@ -117,6 +118,7 @@ namespace OpenNFS {
         m_uiManager->SetOptions("raceHud", {"HUD: Automatic", "HUD: NFS3", "HUD: NFS4", "HUD: Off"},
                                 Config::get().raceHud ? static_cast<int>(Config::get().hudTheme) : 3);
         m_uiManager->SetOptions("hudInstruments", {"Gauges: Digital", "Gauges: Analog"}, Config::get().analogHud ? 1 : 0);
+        m_uiManager->SetOptions("minimap", {"Map: NFS3", "Map: Legacy"}, Config::get().legacyMinimap ? 1 : 0);
         m_uiManager->SetOptions("debugTools", {"Debug tools: Off", "Debug tools: On"}, Config::get().debugOverlay ? 1 : 0);
         m_uiManager->SetOptions("rearView", {"Mirror: On", "Mirror: Off"}, Config::get().rearViewMirror ? 0 : 1);
         m_uiManager->SetOptions("hudUnits", {"Speed: km/h", "Speed: mph"}, Config::get().metricHud ? 0 : 1);

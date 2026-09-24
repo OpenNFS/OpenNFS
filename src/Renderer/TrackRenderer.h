@@ -22,6 +22,8 @@ namespace OpenNFS {
                     std::vector<std::shared_ptr<Entity>> const &visibleEntities, std::vector<LibOpenNFS::BaseLight const *> const &lights,
                     ParamData const &userParams, GLuint depthTextureID, float ambientFactor, FogParameters const &fog = {});
         void RenderLights(BaseCamera const &camera, std::vector<LibOpenNFS::BaseLight const *> const &lights);
+        void RenderAdditive(BaseCamera const &camera, GLuint texture, std::vector<std::shared_ptr<Entity>> const &visibleEntities,
+                            FogParameters const &fog);
 
       private:
         void InitLightQuadBuffers();

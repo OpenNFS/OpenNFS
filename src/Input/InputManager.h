@@ -22,6 +22,8 @@ namespace OpenNFS {
         bool left{};
         bool right{};
         bool lights{};
+        bool cycleMap{};
+        int mapZoom{};
         bool shiftUp{};
         bool shiftDown{};
         bool reset{};
@@ -52,6 +54,8 @@ namespace OpenNFS {
         std::shared_ptr<GLFWwindow> m_window;
         WindowStatus m_windowStatus{GAME};
         bool m_lightsKeyPrev{};
+        bool m_mapKeyPrev{};
+        bool m_mapZoomInPrev{}, m_mapZoomOutPrev{};
         bool m_shiftUpKeyPrev{};
         bool m_shiftDownKeyPrev{};
 

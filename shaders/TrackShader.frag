@@ -15,6 +15,7 @@ in float clipSpaceZ;
 out vec4 color;
 
 uniform bool useClassic;
+uniform bool additiveGeometry;
 
 uniform sampler2DArray textureArray;
 uniform sampler2DArrayShadow shadowMapArray;
@@ -131,6 +132,15 @@ vec3 HeadlightContribution() {
 void main(){
     // Get NFS texture colour
     vec4 texColour = texture(textureArray, vec3(UV, texIndex)).rgba;
+    if (additiveGeometry) {
+        // Light shafts retain authored colour without direct lighting or
+        // shadows. Black contributes no light and never occludes the scene.
+        vec3 emission = texColour.rgb * nfsDataOut.rgb;
+        // Additive surfaces fade into fog without adding the fog colour again.
+        emission = ApplyTrackFog(emission,clipSpaceZ) - ApplyTrackFog(vec3(0),clipSpaceZ);
+        color = vec4(emission, texColour.a * nfsDataOut.a);
+        return;
+    }
     // Blend with NFS vertex colour
     vec4 nfsColor = texColour * nfsDataOut;
 

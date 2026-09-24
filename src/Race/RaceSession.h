@@ -5,18 +5,18 @@
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
-#include "../Camera/CarCamera.h"
-#include "../Audio/StreamingMusic.h"
-#include "../Audio/OneShotBank.h"
 #include "../Audio/NFS4/EnginePlayback.h"
-#include "../Audio/NFS4/TrackPlayback.h"
+#include "../Audio/NFS4/MusicSelection.h"
 #include "../Audio/NFS4/NearbyCars.h"
 #include "../Audio/NFS4/StartingGridEngine.h"
-#include "../Audio/NFS4/MusicSelection.h"
+#include "../Audio/NFS4/TrackPlayback.h"
+#include "../Audio/OneShotBank.h"
+#include "../Audio/SkidPlayback.h"
+#include "../Audio/StreamingMusic.h"
+#include "../Camera/CarCamera.h"
 #include "../Camera/FreeCamera.h"
 #include "../Camera/HermiteCamera.h"
 #include "../Camera/NFS3/CanCamera.h"
-#include "NFS3/RaceStartSequence.h"
 #include "../Config.h"
 #include "../Input/InputManager.h"
 #include "../Physics/PhysicsManager.h"
@@ -24,7 +24,9 @@
 #include "../Scene/Track.h"
 #include "../Util/Logger.h"
 #include "Agents/PlayerAgent.h"
+#include "NFS3/RaceStartSequence.h"
 #include "OrbitalManager.h"
+#include "RaceField.h"
 #include "RacerManager.h"
 #include "SkidMarkSystem.h"
 
@@ -48,6 +50,7 @@ namespace OpenNFS {
         BaseCamera &_GetActiveCamera();
         void _UpdateCameras(float deltaTime);
         void _UpdatePlayerEngineAudio();
+        void _UpdateRaceField(float deltaTime);
         void _UpdateEngineAudio(NFS4::SimulationContext const &context);
 
         AssetData &m_loadedAssets;
@@ -73,6 +76,9 @@ namespace OpenNFS {
         uint64_t m_ticks{0}; // Engine ticks elapsed
         float m_totalTime{0};
         bool m_assetChanged{false};
+        std::unique_ptr<RaceFieldTiming> m_fieldTiming;
+        std::vector<double> m_roadDistances;
+        double m_fieldSeconds{};
         std::shared_ptr<std::atomic<unsigned>> m_musicIntensity;
         std::unique_ptr<StreamingMusic> m_music;
         std::unique_ptr<OneShotBank> m_countdownSpeech;
@@ -80,6 +86,8 @@ namespace OpenNFS {
         std::unique_ptr<AudioOutput> m_countdownOutput;
         std::unique_ptr<NFS3::RainPlayback> m_rainSounds;
         std::unique_ptr<AudioOutput> m_rainOutput;
+        std::unique_ptr<SkidPlayback> m_skidAudio;
+        std::unique_ptr<AudioOutput> m_skidOutput;
         NFS3::RaceStartSequence m_startSequence;
         bool m_originalStart{};
         glm::vec3 m_previousAudioCameraPosition{};

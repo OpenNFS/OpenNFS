@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 #include "../Renderer/BulletDebugDrawer.h"
@@ -28,6 +29,7 @@ namespace OpenNFS {
         void StepSimulation(float dt, std::vector<uint32_t> const &racerResidentTrackblockIDs);
         void RestoreSimulationMeshes();
         void InterpolateVehicleMeshes();
+        void UpdateTrackPresentation(float deltaTime);
         void RegisterVehicle(std::shared_ptr<Car> const &car);
         // Race/controller ownership remains outside physics. Captured owners
         // must remain alive while StepSimulation is called.
@@ -60,8 +62,14 @@ namespace OpenNFS {
         std::vector<std::vector<NFS4::RoadsideObject>> m_nfs4RoadsideObjects;
         NFS4::RoadsideState m_nfs4RoadsideState;
         NFS4::AnimatedScenery m_nfs4Scenery;
-        std::vector<std::shared_ptr<Entity>> m_nfs4AnimatedEntities;
+        std::vector<std::vector<std::shared_ptr<Entity>>> m_nfs4AnimatedEntities;
+        std::unordered_map<unsigned, std::shared_ptr<Entity>> m_nfs4Props;
+        double m_scenerySeconds{};
         void UpdateNFS4SceneryModels();
+        void StepScenery(float deltaTime);
+        // Contact-enabled kinematic shapes let lightweight props react to cars
+        // whose original solver owns their motion (and disables Bullet response).
+        std::vector<std::unique_ptr<btRigidBody>> m_propCarBodies;
 
         std::unique_ptr<btBroadphaseInterface> m_pBroadphase;
         std::unique_ptr<btDefaultCollisionConfiguration> m_pCollisionConfiguration;

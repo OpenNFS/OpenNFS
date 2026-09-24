@@ -1,15 +1,18 @@
 #include "RaceSession.h"
-#include "RaceTelemetry.h"
-#include "../Camera/CameraBlend.h"
 #include "../Audio/NFS3/RaceMusic.h"
-#include "../Physics/NFS3/NFS3Simulation.h"
-#include "../Audio/NFS4/MusicSelection.h"
-#include "../Audio/NFS4/CameraListener.h"
-#include "../Audio/NFS4/NearbyVoice.h"
-#include "../Audio/NFS4/BankAssets.h"
 #include "../Audio/NFS3/RainSound.h"
+#include "../Audio/NFS4/BankAssets.h"
+#include "../Audio/NFS4/CameraListener.h"
+#include "../Audio/NFS4/MusicSelection.h"
+#include "../Audio/NFS4/NearbyVoice.h"
+#include "../Camera/CameraBlend.h"
+#include "../Physics/NFS3/NFS3Simulation.h"
+#include "NFS3/WheelEffects.h"
+#include "NFS4/WheelEffects.h"
+#include "RaceTelemetry.h"
 #include <Shared/HRZ/TrackSky.h>
 #include <bit>
+#include <limits>
 
 namespace OpenNFS {
     RaceSession::RaceSession(std::shared_ptr<GLFWwindow> const &window, std::shared_ptr<Logger> const &onfsLogger,
@@ -102,6 +105,16 @@ namespace OpenNFS {
                 m_trackAudio = std::make_unique<NFS4::TrackPlayback>(std::move(scene), bank);
                 LOG(INFO) << "Started static track audio from " << bank.string();
             } catch (std::exception const &error) { LOG(WARNING) << "Track audio unavailable: " << error.what(); }
+        }
+        if (Config::get().effectsVolume > 0) {
+            auto const directory = std::filesystem::path(RESOURCE_PATH) /
+                                   (m_track->nfsVersion == NFSVersion::NFS_4 ? "NFS_4/data/audio/sfx" : "NFS_3/gamedata/audio/sfx");
+            try {
+                m_skidAudio = std::make_unique<SkidPlayback>(directory / "gen.bnk", m_racerManager.racers.size());
+                m_skidOutput = std::make_unique<AudioOutput>(*m_skidAudio, SkidPlayback::OutputRate);
+            } catch (std::exception const &error) {
+                LOG(WARNING) << "Skid audio unavailable: " << error.what();
+            }
         }
         if (Config::get().musicVolume > 0) {
             try {
@@ -298,9 +311,49 @@ namespace OpenNFS {
         return m_freeCamera;
     }
 
+    void RaceSession::_UpdateRaceField(float deltaTime) {
+        auto const &road = m_track->virtualRoad;
+        if (road.size() < 2)
+            return;
+        if (!m_fieldTiming) {
+            m_roadDistances.push_back(0.);
+            for (std::size_t i = 0; i < road.size(); ++i)
+                m_roadDistances.push_back(m_roadDistances.back() + glm::distance(road[i].position, road[(i + 1) % road.size()].position));
+            m_fieldTiming = std::make_unique<RaceFieldTiming>(m_roadDistances.back());
+        }
+        m_fieldSeconds += std::max(0.f, deltaTime);
+        std::vector<double> distances;
+        std::vector<std::string> names;
+        for (auto const &racer : m_racerManager.racers) {
+            auto const position = racer->vehicle->carBodyModel.position;
+            float closest = std::numeric_limits<float>::max();
+            double distance = 0.;
+            for (std::size_t i = 0; i < road.size(); ++i) {
+                auto const edge = road[(i + 1) % road.size()].position - road[i].position;
+                float const lengthSquared = glm::dot(edge, edge);
+                if (lengthSquared < .001f)
+                    continue;
+                float const fraction = std::clamp(glm::dot(position - road[i].position, edge) / lengthSquared, 0.f, 1.f);
+                auto const offset = position - (road[i].position + edge * fraction);
+                float const squared = glm::dot(offset, offset);
+                if (squared < closest) {
+                    closest = squared;
+                    distance = m_roadDistances[i] + fraction * (m_roadDistances[i + 1] - m_roadDistances[i]);
+                }
+            }
+            distances.push_back(distance);
+            names.push_back(racer == m_playerAgent ? "PLAYER" : racer->name);
+        }
+        m_fieldTiming->Update(m_fieldSeconds, distances, names);
+    }
+
     void RaceSession::Update(float const deltaTime) {
         // Clear the screen for next input and grab focus
         m_inputManager.Scan();
+        if (m_inputManager.cycleMap)
+            m_renderer.CycleMap();
+        if (m_inputManager.mapZoom)
+            m_renderer.ZoomMap(m_inputManager.mapZoom);
         float simulationTime = deltaTime;
         if (m_originalStart) {
             bool const waiting = m_startSequence.Waiting();
@@ -339,8 +392,10 @@ namespace OpenNFS {
             m_racerManager.Simulate(m_userParams.simulateCars);
             m_physicsManager.StepSimulation(simulationTime, m_racerManager.GetRacerResidentTrackblocks());
             m_skidMarkSystem.Update(simulationTime, m_racerManager.racers);
-        }
+        } else
+            m_physicsManager.UpdateTrackPresentation(deltaTime);
         if (!m_playerAgent->vehicle->GetNFS3Simulation()) _UpdatePlayerEngineAudio();
+        _UpdateRaceField(m_originalStart && m_startSequence.Waiting() ? 0.f : simulationTime);
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
@@ -349,6 +404,42 @@ namespace OpenNFS {
 
         // Set the active camera dependent upon user input and update Frustum
         activeCamera.UpdateFrustum();
+        if (m_skidAudio) {
+            glm::vec3 const right{activeCamera.viewMatrix[0][0], activeCamera.viewMatrix[1][0], activeCamera.viewMatrix[2][0]};
+            for (std::size_t index = 0; index < m_racerManager.racers.size(); ++index) {
+                auto const &car = *m_racerManager.racers[index]->vehicle;
+                float strength = 0.f;
+                for (unsigned wheel = 0; wheel < 4; ++wheel) {
+                    if (auto simulation = car.GetNFS3Simulation()) {
+                        auto const &state = simulation->State();
+                        auto const &contact = simulation->WheelContacts()[wheel];
+                        float const effect = NFS3::WheelEffectStrength(state.tires.frontSkid, state.tires.rearSkid, wheel,
+                                                                       simulation->Airborne(), simulation->RoadAlignment());
+                        if (contact.onPolygon && NFS3::EmitsWheelMark(effect, contact.surface, unsigned(simulation->WeatherCondition())))
+                            strength = std::max(strength, effect * .1f);
+                    } else if (auto simulation = car.GetNFS4Simulation()) {
+                        auto const &state = simulation->state;
+                        NFS4::WheelEffectInput input;
+                        input.roadAlignment = state.collision.body.normalInBody.y;
+                        input.airborne = state.road.landing.airborneTicks != 0;
+                        input.frontSlip = state.handling.tires.frontSlip;
+                        input.rearSlip = state.handling.tires.rearSlip;
+                        input.slipRatio = state.handling.slipRatio;
+                        float const effect = NFS4::WheelEffectStrength(input, wheel);
+                        if (NFS4::SelectWheelMark(effect, state.preparedRoad.surface, state.preparedRoad.weather) ==
+                            NFS4::WheelMarkType::Rubber)
+                            strength = std::max(strength, effect);
+                    } else {
+                        auto const &info = car.GetVehicle()->getWheelInfo(wheel);
+                        if (info.m_raycastInfo.m_isInContact && std::abs(car.GetSpeedKmHour()) > 5.f)
+                            strength = std::max(strength, 1.f - float(info.m_skidInfo));
+                    }
+                }
+                auto const offset = car.carBodyModel.position - activeCamera.position;
+                float const distance = glm::length(offset);
+                m_skidAudio->Update(index, strength, distance, distance > .001f ? glm::dot(offset, right) / distance : 0.f);
+            }
+        }
         if (m_nfs3EngineAudio) {
             glm::vec3 const right{activeCamera.viewMatrix[0][0], activeCamera.viewMatrix[1][0], activeCamera.viewMatrix[2][0]};
             std::size_t index = 0;
@@ -403,7 +494,8 @@ namespace OpenNFS {
         }
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_hermiteCamera, m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
-                                           m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr,cameraContact);
+                                           m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr,
+                                           cameraContact, m_fieldTiming ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{});
 
         if (m_rainSounds) {
             m_rainSounds->SetIntensity(m_renderer.RainIntensity());

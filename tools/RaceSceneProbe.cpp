@@ -1,20 +1,102 @@
 #include "../src/Loaders/CarLoader.h"
 #include "../src/Loaders/TrackLoader.h"
-#include "../src/Race/Agents/PlayerAgent.h"
+#include "../src/Physics/CollisionMasks.h"
 #include "../src/Physics/PhysicsManager.h"
-#include "../src/Renderer/Renderer.h"
+#include "../src/Race/Agents/PlayerAgent.h"
 #include "../src/Race/OrbitalManager.h"
+#include "../src/Renderer/Renderer.h"
 #include <backends/imgui_impl_opengl3.h>
-#include <implot.h>
 #include <chrono>
 #include <fstream>
+#include <implot.h>
 #include <iostream>
 #include <set>
 
 using namespace OpenNFS;
+static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics) {
+    unsigned animated = 0;
+    if (track.nfsVersion == NFSVersion::NFS_4) {
+        std::vector<glm::vec3> before;
+        for (auto const &entity : track.globalEntities)
+            if (entity->Animated())
+                before.push_back(entity->position);
+        if (!before.empty()) {
+            for (unsigned tick = 0; tick < 128; ++tick)
+                physics.StepSimulation(1.f / 64, {});
+            unsigned index = 0;
+            bool moved = false;
+            for (auto const &entity : track.globalEntities)
+                if (entity->Animated()) {
+                    moved |= glm::distance(entity->position, before[index++]) > .01f;
+                    auto const box = entity->GetAABB();
+                    for (unsigned axis = 0; axis < 3; ++axis)
+                        if (!std::isfinite(box.min[axis]) || !std::isfinite(box.max[axis]))
+                            throw std::runtime_error("Invalid HS animation bounds");
+                }
+            if (!moved)
+                throw std::runtime_error("HS scenery animation did not advance");
+            std::cout << "High Stakes animation clock and bounds verified\n";
+        }
+    }
+    for (auto &block : track.trackBlocks)
+        for (auto &object : block.objects) {
+            if (object.animation.empty())
+                continue;
+            Entity at60(object), at144(object);
+            for (unsigned i = 0; i < 600; ++i)
+                at60.Update(1.f / 60);
+            for (unsigned i = 0; i < 1440; ++i)
+                at144.Update(1.f / 144);
+            if (glm::distance(at60.position, at144.position) > .01f)
+                throw std::runtime_error("Animation depends on render cadence");
+            auto const bounds = at60.GetAABB();
+            for (auto vertex : object.geometry.m_vertices) {
+                auto const world = glm::vec3(at60.ModelMatrix * glm::vec4(vertex, 1));
+                if (glm::any(glm::lessThan(world, bounds.min - glm::vec3(.001f))) ||
+                    glm::any(glm::greaterThan(world, bounds.max + glm::vec3(.001f))))
+                    throw std::runtime_error("Animation escaped its culling bounds");
+            }
+            ++animated;
+        }
+    for (auto const &block : track.perTrackblockEntities)
+        for (auto const &entity : block) {
+            if (!entity->Dynamic())
+                continue;
+            if (track.nfsVersion == NFSVersion::NFS_4) {
+                if (entity->rigidBody->getInvMass() != 0.f)
+                    throw std::runtime_error("HS prop was not anchored before break");
+                entity->AnchorProp(false);
+            }
+            auto const start = entity->rigidBody->getWorldTransform().getOrigin();
+            btBoxShape shape(btVector3(1, 1, 1));
+            btRigidBody collider(0.f, nullptr, &shape);
+            collider.setCollisionFlags(btCollisionObject::CF_KINEMATIC_OBJECT);
+            collider.setActivationState(DISABLE_DEACTIVATION);
+            btTransform transform;
+            transform.setIdentity();
+            transform.setOrigin(start - btVector3(5, 0, 0));
+            collider.setWorldTransform(transform);
+            collider.setInterpolationWorldTransform(transform);
+            auto world = physics.GetDynamicsWorld();
+            world->addRigidBody(&collider, COL_CAR, COL_DYNAMIC_TRACK);
+            for (unsigned tick = 0; tick < 64; ++tick) {
+                transform.setOrigin(start + btVector3(-5 + float(tick) * .125f, 0, 0));
+                collider.setWorldTransform(transform);
+                world->stepSimulation(1.f / 64, 0);
+            }
+            world->removeRigidBody(&collider);
+            entity->Update();
+            if ((entity->rigidBody->getWorldTransform().getOrigin() - start).length() < .1f)
+                throw std::runtime_error("Dynamic prop did not respond to contact");
+            std::cout << "Validated " << animated << " animated meshes at 60/144 Hz and dynamic prop contact\n";
+            return;
+        }
+}
+
 int main(int argc, char **argv) {
     try {
-        if (argc != 7) throw std::runtime_error("Usage: RaceSceneProbe 3|4 track car road-row day|night output-prefix");
+        if (argc != 7 && argc != 8)
+            throw std::runtime_error("Usage: RaceSceneProbe 3|4 track car road-row day|night output-prefix [map-mode]");
         auto logger = std::make_shared<Logger>();
         auto const version = std::string(argv[1]) == "4" ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
         bool const night = std::string(argv[5]) == "night";
@@ -85,7 +167,11 @@ int main(int argc, char **argv) {
                         if (!std::isfinite(matrix[column][row])) throw std::runtime_error("Invalid overhead-light shadow matrix");
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
-            parameters.drawMinimap = false;
+            parameters.drawMinimap = argc == 8;
+            if (argc == 8)
+                for (int mode = 0; mode < std::stoi(argv[7]); ++mode)
+                    renderer.CycleMap();
+            std::array<RaceFieldEntry, 2> field{{{"PLAYER", 1, true, 0.}, {"OPPONENT", 2, false, 1.25}}};
             AssetData assets{version, argv[3], version, argv[2]};
             RaceStanding standing{1,2,1,2,100,100,{}, {},false};
             std::vector<unsigned char> without;
@@ -96,7 +182,8 @@ int main(int argc, char **argv) {
                     glfwPollEvents();
                     auto const start = std::chrono::steady_clock::now();
                     Renderer::NewFrame();
-                    renderer.Render(0, 1.f/60, camera, hermite, orbital.GetActiveGlobalLight(), parameters, assets, racers, {}, nullptr, standing);
+                    renderer.Render(0, 1.f / 60, camera, hermite, orbital.GetActiveGlobalLight(), parameters, assets, racers, {}, nullptr,
+                                    standing, nullptr, {}, field);
                     Renderer::EndFrame();
                     glFinish();
                     if (auto error = glGetError(); error != GL_NO_ERROR) throw std::runtime_error("Scene GL error: " + std::to_string(error));
@@ -139,6 +226,7 @@ int main(int argc, char **argv) {
                 std::cout << "Mirror " << (mirror ? "on" : "off") << ": median " << frameTimes[20]
                           << " ms/frame, p95 " << frameTimes[38] << " ms\n";
             }
+            ValidateTrackEffects(*track, physics);
         }
         ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplGlfw_Shutdown(); ImPlot::DestroyContext(); ImGui::DestroyContext();
         window.reset(); glfwTerminate();

@@ -10,6 +10,7 @@
 #include <NFS3/NFS3Loader.h>
 
 namespace OpenNFS {
+    constexpr float RoadsidePropMassKg = 100.f;
     Entity::Entity(LibOpenNFS::TrackEntity &track_entity) : GLTrackModel(track_entity.geometry), trackEntity(&track_entity) {
         this->_GenCollisionMesh();
         this->_GenBoundingBox();
@@ -29,14 +30,14 @@ namespace OpenNFS {
         case LibOpenNFS::EntityType::OBJ_POLY: {
             if (trackEntity->dynamic) {
                 // btBvhTriangleMeshShape doesn't collide when dynamic, use convex triangle mesh
-                auto const mesh = std::make_unique<btTriangleMesh>();
                 for (size_t vertIdx = 0; vertIdx < m_vertices.size() - 2; vertIdx += 3) {
                     glm::vec3 triangle0{m_vertices[vertIdx]};
                     glm::vec3 triangle1{m_vertices[vertIdx + 1]};
                     glm::vec3 triangle2{m_vertices[vertIdx + 2]};
-                    mesh->addTriangle(Utils::glmToBullet(triangle0), Utils::glmToBullet(triangle1), Utils::glmToBullet(triangle2), false);
+                    m_collisionMesh.addTriangle(Utils::glmToBullet(triangle0), Utils::glmToBullet(triangle1), Utils::glmToBullet(triangle2),
+                                                false);
                 }
-                m_collisionShape = std::make_unique<btConvexTriangleMeshShape>(mesh.get(), true);
+                m_collisionShape = std::make_unique<btConvexTriangleMeshShape>(&m_collisionMesh, true);
             } else {
                 // TODO: Use passable flags (flags&0x80) of VROAD to work out whether collidable
                 for (size_t vertIdx = 0; vertIdx < m_vertices.size() - 2; vertIdx += 3) {
@@ -54,7 +55,7 @@ namespace OpenNFS {
             return;
         }
 
-        float const entityMass{trackEntity->dynamic ? 100.f : 0.f};
+        float const entityMass{trackEntity->dynamic ? RoadsidePropMassKg : 0.f};
         btVector3 localInertia(0, 0, 0);
 
         if (trackEntity->dynamic) {
@@ -67,6 +68,18 @@ namespace OpenNFS {
             btRigidBody::btRigidBodyConstructionInfo(entityMass, m_motionState.get(), m_collisionShape.get(), localInertia));
         rigidBody->setFriction(1.f);
         rigidBody->setUserPointer(this);
+    }
+
+    void Entity::AnchorProp(bool anchored) {
+        if (!Dynamic())
+            return;
+        btVector3 inertia(0, 0, 0);
+        if (!anchored)
+            m_collisionShape->calculateLocalInertia(RoadsidePropMassKg, inertia);
+        rigidBody->setMassProps(anchored ? 0.f : RoadsidePropMassKg, inertia);
+        rigidBody->updateInertiaTensor();
+        rigidBody->setCollisionFlags(anchored ? btCollisionObject::CF_KINEMATIC_OBJECT : 0);
+        rigidBody->activate(true);
     }
 
     void Entity::_GenBoundingBox() {
@@ -95,7 +108,17 @@ namespace OpenNFS {
         }
     }
 
-    void Entity::Update() {
+    void Entity::Update(float const deltaTime) {
+        if (!trackEntity->animation.empty()) {
+            m_animationSeconds += std::max(0.f, deltaTime);
+            double const frame = m_animationSeconds / trackEntity->animationFrameSeconds;
+            auto const current = static_cast<std::size_t>(frame) % trackEntity->animation.size();
+            auto const next = (current + 1) % trackEntity->animation.size();
+            auto const &a = trackEntity->animation[current], &b = trackEntity->animation[next];
+            float const fraction = static_cast<float>(frame - std::floor(frame));
+            SetAnimatedPose(glm::mix(a.position, b.position, fraction), glm::mat3_cast(glm::slerp(a.rotation, b.rotation, fraction)));
+            return;
+        }
         if (m_externalAnimation) return;
         // We don't want to update Entities that aren't dynamic
         if (!trackEntity->dynamic && trackEntity->animKeyframes.empty()) {
@@ -134,6 +157,8 @@ namespace OpenNFS {
         } else {
             position = Utils::bulletToGlm(trans.getOrigin());
             orientation = Utils::bulletToGlm(trans.getRotation());
+            SetAnimatedPose(position, glm::mat3_cast(orientation));
+            m_externalAnimation = false; // The rigid body remains the pose owner.
         }
 
         UpdateMatrices();

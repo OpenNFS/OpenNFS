@@ -233,4 +233,30 @@ namespace OpenNFS {
         }
         return true;
     }
+    void RaceHudRenderer::DrawField(std::span<RaceFieldEntry const> field) {
+        if (!m_loaded || field.empty())
+            return;
+        auto &draw = *ImGui::GetBackgroundDrawList();
+        auto const display = ImGui::GetIO().DisplaySize;
+        float const scale = std::min(display.x / 640.f, display.y / 480.f);
+        float x = 8 * scale, y = display.y * .6542f;
+        if (auto rectangle = m_layout.Find("RacerOpponentList")) {
+            x = rectangle->x * display.x + 8 * scale;
+            y = rectangle->y * display.y;
+        }
+        float const width = 210 * scale, height = 16 * scale;
+        for (auto const &racer : field) {
+            draw.AddRectFilled({x - 4 * scale, y - 2 * scale}, {x + width, y + height - 2 * scale},
+                               racer.player ? IM_COL32(35, 45, 100, 160) : IM_COL32(8, 10, 25, 90));
+            ImU32 const colour = racer.player ? IM_COL32(255, 235, 70, 255) : IM_COL32(225, 225, 230, 255);
+            auto label = [&](std::string const &text, float offset) {
+                DrawLabel(draw, text, {x + offset * scale + scale, y + scale}, scale * .6f, IM_COL32(0, 0, 0, 230));
+                DrawLabel(draw, text, {x + offset * scale, y}, scale * .6f, colour);
+            };
+            label(std::to_string(racer.position), 4);
+            label(racer.name.substr(0, 16), 80);
+            label(racer.player ? "---" : racer.gapSeconds ? std::format("{:+.2f}", *racer.gapSeconds) : "--.--", 180);
+            y += height;
+        }
+    }
 }

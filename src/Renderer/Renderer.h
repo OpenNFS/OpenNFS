@@ -59,13 +59,19 @@ namespace OpenNFS {
                     GlobalLight const *activeLight, ParamData &userParams, AssetData &loadedAssets,
                     std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> targetedEntity,
                     SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {},
-                    NFS3::RaceStartFrame const *startFrame = nullptr,
-                    std::optional<CameraTrackContact> cameraContact = {});
+                    NFS3::RaceStartFrame const *startFrame = nullptr, std::optional<CameraTrackContact> cameraContact = {},
+                    std::span<RaceFieldEntry const> field = {});
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
         [[nodiscard]] std::span<NFS3::RainDropSound const> WeatherSounds() const { return m_weatherSounds; }
         [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }
         static void NewFrame();
         static void EndFrame();
+        void CycleMap() {
+            m_miniMapRenderer.CycleMode();
+        }
+        void ZoomMap(int direction) {
+            m_miniMapRenderer.Zoom(direction);
+        }
 
       private:
         GLuint _RenderRearView(BaseCamera const &activeCamera, GlobalLight const *activeLight, ParamData const &userParams,

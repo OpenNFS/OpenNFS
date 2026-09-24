@@ -25,6 +25,7 @@ namespace OpenNFS {
         void loadCascadeData(CascadeData const &cascadeData) const;
         void loadAmbientFactor(float ambientFactor) const;
         void setClassic(bool useClassic) const;
+        void setAdditive(bool additive) const;
 
       protected:
         void bindAttributes() override;
@@ -45,6 +46,7 @@ namespace OpenNFS {
         GLint shineDamperLocation;
         GLint reflectivityLocation;
         GLint useClassicLocation;
+        GLint additiveLocation;
         GLint shadowMapTextureLocation;
         GLint shadowMapArrayLocation;
         GLint ambientFactorLocation;

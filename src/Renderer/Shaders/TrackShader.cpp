@@ -26,6 +26,7 @@ namespace OpenNFS {
         trackTextureArrayLocation = getUniformLocation("textureArray");
         shineDamperLocation = getUniformLocation("shineDamper");
         reflectivityLocation = getUniformLocation("reflectivity");
+        additiveLocation = getUniformLocation("additiveGeometry");
         useClassicLocation = getUniformLocation("useClassic");
         shadowMapTextureLocation = getUniformLocation("shadowMap");
         shadowMapArrayLocation = getUniformLocation("shadowMapArray");
@@ -92,6 +93,10 @@ namespace OpenNFS {
                 loadFloat(spotlightOuterCutOffLocation[i], 0.0f);
             }
         }
+    }
+
+    void TrackShader::setAdditive(bool additive) const {
+        glUniform1i(additiveLocation, additive);
     }
 
     void TrackShader::setClassic(bool const useClassic) const {
