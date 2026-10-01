@@ -126,10 +126,16 @@ add_test(NAME DropdownTests COMMAND DropdownTests)
 
 add_executable(RecoveryPolicyTests RecoveryPolicyTests.cpp)
 add_test(NAME RecoveryPolicyTests COMMAND RecoveryPolicyTests)
+add_executable(RoadLocationTests RoadLocationTests.cpp)
+target_link_libraries(RoadLocationTests PRIVATE LibOpenNFS)
+add_test(NAME RoadLocationTests COMMAND RoadLocationTests)
 
 add_executable(CameraBlendTests CameraBlendTests.cpp)
 target_link_libraries(CameraBlendTests PRIVATE LibOpenNFS)
 add_test(NAME CameraBlendTests COMMAND CameraBlendTests)
+add_executable(DrivingViewTests DrivingViewTests.cpp)
+target_link_libraries(DrivingViewTests PRIVATE glm)
+add_test(NAME DrivingViewTests COMMAND DrivingViewTests)
 
 add_executable(TrackEffectsProbe ../../tools/TrackEffectsProbe.cpp)
 target_link_libraries(TrackEffectsProbe PRIVATE LibOpenNFS)

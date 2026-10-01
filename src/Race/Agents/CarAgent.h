@@ -18,8 +18,8 @@ namespace OpenNFS {
         AgentType Type() const {
             return m_agentType;
         }
-        void ResetToIndexInTrackblock(int trackBlockIndex, int posIndex, float offset) const;
-        void ResetToVroad(int vroadIndex, float offset) const;
+        void ResetToIndexInTrackblock(int trackBlockIndex, int posIndex, float offset);
+        void ResetToVroad(int vroadIndex, float offset);
         virtual void Simulate() = 0;
 
         std::string name;
@@ -27,11 +27,12 @@ namespace OpenNFS {
         uint32_t m_nearestTrackblockID = 0;
 
       protected:
-        void _UpdateNearestTrackblock();
-        void _UpdateNearestVroad();
+        void _UpdateRoadLocation();
+        void _UpdateTrackblockFromRoad();
 
         std::shared_ptr<Track> m_track;
         AgentType m_agentType;
         uint32_t m_nearestVroadID = 0;
+        bool m_hasRoadLocation = false;
     };
 } // namespace OpenNFS

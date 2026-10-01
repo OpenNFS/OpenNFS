@@ -52,8 +52,14 @@ int main(int argc, char **argv) {
             return 0;
         }
         unsigned animations = 0, props = 0, shafts = 0;
+        LibOpenNFS::NFS3::FrdFile source;
+        if (!LibOpenNFS::NFS3::FrdFile::Load((std::filesystem::path(argv[1]) / (track.name + ".frd")).string(), source))
+            throw std::runtime_error("Cannot load source object groups");
+        std::vector<std::size_t> importedVertices(source.extraObjectBlocks.size());
         for (auto const &block : track.trackBlocks)
             for (auto const &object : block.objects) {
+                if (object.type == LibOpenNFS::EntityType::XOBJ)
+                    importedVertices.at(object.entityID) += object.geometry.m_vertices.size();
                 if (!object.animation.empty()) {
                     ++animations;
                     std::cout << "Animation block " << block.id << ": " << object.animation.size() << " frames at "
@@ -78,7 +84,19 @@ int main(int argc, char **argv) {
                 }
             }
         std::cout << animations << " animations, " << props << " dynamic props, " << shafts << " additive objects\n";
-        if (!animations || !props || !shafts)
+        for (std::size_t group = 0; group < source.extraObjectBlocks.size(); ++group) {
+            std::size_t expectedVertices = 0;
+            for (auto const &object : source.extraObjectBlocks[group].obj)
+                expectedVertices += object.nPolygons * 6;
+            // Material splitting may create more entities, but must neither
+            // duplicate nor discard any source triangles, including the final
+            // shared group after the four groups belonging to each road block.
+            if (importedVertices[group] != expectedVertices)
+                throw std::runtime_error("Extra-object group " + std::to_string(group) + ": expected " +
+                    std::to_string(expectedVertices) + " vertices, imported " + std::to_string(importedVertices[group]));
+        }
+        std::cout << "Every source extra-object triangle imported exactly once\n";
+        if (track.name == "tr00" && (!animations || !props || !shafts))
             throw std::runtime_error("Expected Hometown effects missing");
     } catch (std::exception const &error) {
         std::cerr << error.what() << '\n';

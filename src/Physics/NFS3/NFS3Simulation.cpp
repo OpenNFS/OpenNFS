@@ -33,13 +33,15 @@ namespace OpenNFS::NFS3 {
         m_accumulatedTurns = m_speed = 0;
         m_normalizationTicks = 64;
         // Reset can teleport arbitrarily far. Seed the original local search
-        // with the globally nearest row only at this explicit discontinuity.
+        // with the globally nearest 3D row only at this explicit discontinuity.
+        // Ignoring height can respawn onto the other deck of an overpass.
         double nearest = INFINITY;
         for (std::size_t i = 0; i < m_roads->size(); ++i) {
             auto const &center = (*m_roads)[i].center;
-            double const x = position.x - center[0] / 65536.0, z = position.z - center[2] / 65536.0;
-            if (x * x + z * z < nearest) {
-                nearest = x * x + z * z;
+            double const x = position.x - center[0] / 65536.0, y = position.y - center[1] / 65536.0,
+                         z = position.z - center[2] / 65536.0;
+            if (x * x + y * y + z * z < nearest) {
+                nearest = x * x + y * y + z * z;
                 m_contact.row = i;
             }
         }

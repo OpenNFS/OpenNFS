@@ -18,8 +18,7 @@ namespace OpenNFS {
 
     void RacerAgent::Simulate() {
         // Update data required for track physics update
-        this->_UpdateNearestTrackblock();
-        this->_UpdateNearestVroad();
+        this->_UpdateRoadLocation();
 
         // Original NFS4 decisions and handling run at simulation priorities,
         // independently of rendering frequency and this legacy controller.

@@ -1,8 +1,23 @@
 #include "CarCamera.h"
 
 namespace OpenNFS {
+    namespace {
+        // Wider framing for OpenNFS's projection; retain the original chase lag.
+        constexpr float NearChaseDistance = 6.f;
+        constexpr float FarChaseDistance = 9.f;
+        constexpr float NearChaseHeight = 1.f;
+        constexpr float FarChaseHeight = 1.65f;
+    }
+
     CarCamera::CarCamera(InputManager const &inputManager) : BaseCamera(CameraMode::FOLLOW_CAR, inputManager) {
     }
+
+    void CarCamera::SetView(DrivingView view) {
+        m_drivingView = view;
+        m_resetChase = true;
+    }
+
+    void CarCamera::CycleView() { SetView(NextDrivingView(m_drivingView)); }
 
     void CarCamera::EnableCarouselMode(float const initialAngularVelocity, float const initialDistance, float const initialAngle) {
         m_carouselMode = true;
@@ -17,6 +32,36 @@ namespace OpenNFS {
     }
 
     void CarCamera::FollowCar(std::shared_ptr<Car> const &targetCar, float const deltaTime, bool const allowInput) {
+        interiorVehicle = nullptr;
+        if (!m_carouselMode && m_drivingView != DrivingView::Orbit) {
+            auto const centre = targetCar->carBodyModel.position;
+            auto const orientation = targetCar->carBodyModel.orientation;
+            auto const forward = orientation * glm::vec3(0, 0, 1);
+            auto const up = orientation * glm::vec3(0, 1, 0);
+            bool const reset = m_resetChase || m_previousTarget != targetCar.get() ||
+                               glm::distance(centre, m_previousCarPosition) > 32.f;
+            if (m_previousTarget != targetCar.get()) {
+                auto const [minimum, maximum] = Utils::GenDimensions(targetCar->carBodyModel.m_vertices);
+                m_bodyHalfSize = (maximum - minimum) * .5f;
+            }
+            m_previousTarget = targetCar.get();
+            m_previousCarPosition = centre;
+            m_resetChase = false;
+            if (m_drivingView == DrivingView::Cockpit) {
+                auto const cockpit = targetCar->assetData.metadata.cockpit;
+                position = centre + orientation * (cockpit ? cockpit->eyePosition : glm::vec3(0, .6f, 0));
+                viewMatrix = glm::lookAt(position, position + forward, up);
+                interiorVehicle = targetCar.get();
+            } else {
+                bool const farView = m_drivingView == DrivingView::Far;
+                auto const desired = orientation * glm::vec3(0, (farView ? FarChaseHeight : NearChaseHeight) + .5f * m_bodyHalfSize.y,
+                                                             -(farView ? FarChaseDistance : NearChaseDistance) - .5f * m_bodyHalfSize.z);
+                position = centre + m_chaseOffset.Update(desired, deltaTime, reset);
+                // Aim at the car rather than copying its instantaneous yaw.
+                viewMatrix = glm::lookAt(position, centre + glm::vec3(0, .5f, 0), glm::vec3(0, 1, 0));
+            }
+            return;
+        }
         // Blessed be ThinMatrix
         if (allowInput) {
             this->_CalculateZoom();

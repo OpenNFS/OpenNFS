@@ -3,6 +3,7 @@
 #include "../Physics/Car.h"
 
 #include "BaseCamera.h"
+#include "DrivingView.h"
 
 namespace OpenNFS {
     class CarCamera : public BaseCamera {
@@ -11,6 +12,9 @@ namespace OpenNFS {
         void FollowCar(std::shared_ptr<Car> const &targetCar, float deltaTime = 0.016f, bool allowInput = true);
         void EnableCarouselMode(float initialAngularVelocity = 20.f, float initialDistance = 10.f, float initialAngle = 0.f);
         void DisableCarouselMode();
+        void CycleView();
+        void SetView(DrivingView view);
+        DrivingView View() const { return m_drivingView; }
 
       private:
         void _CalculateZoom();
@@ -24,6 +28,12 @@ namespace OpenNFS {
         float m_angleAroundCar = 0.f;
         float m_pitch = 10.f;
         float m_yaw = 0.f;
+        DrivingView m_drivingView{DrivingView::Near};
+        ChaseOffset m_chaseOffset;
+        Car const *m_previousTarget{};
+        glm::vec3 m_previousCarPosition{};
+        glm::vec3 m_bodyHalfSize{};
+        bool m_resetChase{true};
 
         // Carousel variables
         bool m_carouselMode = false;

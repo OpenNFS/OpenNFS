@@ -233,30 +233,56 @@ namespace OpenNFS {
         }
         return true;
     }
+    void RaceHudRenderer::DrawMenuText(ImDrawList &draw, std::string const &text, ImVec2 centre, float scale, ImU32 colour) {
+        if (Prepare(NFSVersion::NFS_3, 8000)) {
+            DrawLabel(draw, text, {centre.x + scale, centre.y + scale}, scale, IM_COL32(0, 0, 0, 255));
+            DrawLabel(draw, text, centre, scale, colour);
+        } else {
+            auto const size = ImGui::CalcTextSize(text.c_str());
+            draw.AddText({centre.x - size.x * .5f, centre.y}, colour, text.c_str());
+        }
+    }
+
     void RaceHudRenderer::DrawField(std::span<RaceFieldEntry const> field) {
-        if (!m_loaded || field.empty())
-            return;
+        if (!m_loaded || field.empty()) return;
         auto &draw = *ImGui::GetBackgroundDrawList();
         auto const display = ImGui::GetIO().DisplaySize;
         float const scale = std::min(display.x / 640.f, display.y / 480.f);
-        float x = 8 * scale, y = display.y * .6542f;
-        if (auto rectangle = m_layout.Find("RacerOpponentList")) {
-            x = rectangle->x * display.x + 8 * scale;
-            y = rectangle->y * display.y;
-        }
-        float const width = 210 * scale, height = 16 * scale;
+        // PC opponent list: one bevelled translucent panel, names and signed
+        // minute:second gaps. Rows grow upwards from the bottom-left anchor.
+        constexpr float PanelWidth = 142.f, RowHeight = 11.f, Padding = 4.f;
+        float const x = scale, bottom = display.y - scale;
+        float const y = bottom - (float(field.size()) * RowHeight + Padding * 2) * scale;
+        draw.AddRectFilled({x, y}, {x + PanelWidth * scale, bottom}, IM_COL32(22, 20, 52, 115));
+        draw.AddRect({x, y}, {x + PanelWidth * scale, bottom}, IM_COL32(150, 154, 163, 255));
+        draw.AddRect({x + scale, y + scale}, {x + (PanelWidth - 1) * scale, bottom - scale}, IM_COL32(24, 23, 27, 255));
+        float rowY = y + Padding * scale;
         for (auto const &racer : field) {
-            draw.AddRectFilled({x - 4 * scale, y - 2 * scale}, {x + width, y + height - 2 * scale},
-                               racer.player ? IM_COL32(35, 45, 100, 160) : IM_COL32(8, 10, 25, 90));
-            ImU32 const colour = racer.player ? IM_COL32(255, 235, 70, 255) : IM_COL32(225, 225, 230, 255);
-            auto label = [&](std::string const &text, float offset) {
-                DrawLabel(draw, text, {x + offset * scale + scale, y + scale}, scale * .6f, IM_COL32(0, 0, 0, 230));
-                DrawLabel(draw, text, {x + offset * scale, y}, scale * .6f, colour);
+            auto const colour = ImGui::ColorConvertFloat4ToU32({racer.colour[0], racer.colour[1], racer.colour[2], 1.f});
+            auto label = [&](std::string const &text, float edge, bool right, ImU32 ink) {
+                float width{};
+                float const fontScale = scale * .65f;
+                for (unsigned char code : text)
+                    for (auto const &glyph : m_font.glyphs)
+                        if (glyph.code == code) { width += glyph.advance * fontScale; break; }
+                float const centre = x + edge * scale + (right ? -width : width) * .5f;
+                for (auto const offset : {ImVec2{-scale, 0}, ImVec2{scale, 0}, ImVec2{0, -scale}, ImVec2{0, scale}})
+                    DrawLabel(draw, text, {centre + offset.x, rowY + offset.y}, fontScale, IM_COL32(0, 0, 0, 255));
+                DrawLabel(draw, text, {centre, rowY}, fontScale, ink);
             };
-            label(std::to_string(racer.position), 4);
-            label(racer.name.substr(0, 16), 80);
-            label(racer.player ? "---" : racer.gapSeconds ? std::format("{:+.2f}", *racer.gapSeconds) : "--.--", 180);
-            y += height;
+            draw.PushClipRect({x + Padding * scale, rowY - scale}, {x + 76 * scale, rowY + RowHeight * scale}, true);
+            label(racer.name.substr(0, 12), Padding, false, colour);
+            draw.PopClipRect();
+            std::string gap = "--------";
+            if (!racer.player && racer.gapSeconds) {
+                auto const hundredths = static_cast<unsigned>(std::lround(std::min(std::abs(*racer.gapSeconds), 5999.99) * 100.));
+                gap = std::format("{} {}:{:02}.{:02}", *racer.gapSeconds < 0 ? "-" : "+",
+                                  hundredths / 6000, hundredths / 100 % 60, hundredths % 100);
+            }
+            auto const gapColour = racer.player ? IM_COL32(235, 235, 235, 255) :
+                racer.gapSeconds && *racer.gapSeconds < 0 ? IM_COL32(224, 30, 22, 255) : IM_COL32(80, 235, 70, 255);
+            label(gap, PanelWidth - Padding, true, gapColour);
+            rowY += RowHeight * scale;
         }
     }
 }

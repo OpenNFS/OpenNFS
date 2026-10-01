@@ -2,7 +2,17 @@
 
 namespace OpenNFS {
     void CarRenderer::Render(std::shared_ptr<Car> const &car, BaseCamera const &camera, std::vector<BaseLight const *> const &trackLights,
-                             GLuint const shadowMapArrayID, bool const showroom, FogParameters const &fog) const {
+                             GLuint const shadowMapArrayID, bool const showroom, FogParameters const &fog) {
+        bool const interior = camera.interiorVehicle == car.get();
+        if (interior) {
+            PrepareCockpit(car->assetData.metadata.cockpit);
+            if (!m_cockpit) return;
+            if (m_cockpitModels.empty()) {
+                auto const size = ImGui::GetIO().DisplaySize;
+                ImGui::GetBackgroundDrawList()->AddImage(m_cockpitTexture, {0, 0}, size);
+                return;
+            }
+        }
         m_carShader.use();
         m_carShader.loadFog(showroom ? FogParameters{} : fog);
         m_carShader.setShowroom(showroom);
@@ -26,6 +36,26 @@ namespace OpenNFS {
             m_carShader.bindTextureArray(car->renderInfo.textureArrayID);
         } else {
             m_carShader.loadCarTexture(car->renderInfo.textureID);
+        }
+
+        if (interior) {
+            m_carShader.setMultiTextured(false);
+            m_carShader.setPolyFlagged(false);
+            m_carShader.loadCarTexture(m_cockpitTexture);
+            m_carShader.loadSpecular(1.f, 0.f, 0.f);
+            for (std::size_t index = 0; index < m_cockpitModels.size(); ++index) {
+                using Lighting = LibOpenNFS::Car::MetaData::Cockpit::Lighting;
+                auto const lighting = index < m_cockpit->meshLighting.size() ? m_cockpit->meshLighting[index] : Lighting::Always;
+                if ((lighting == Lighting::LightsOn && !car->vehicleState.headlightsActive) ||
+                    (lighting == Lighting::LightsOff && car->vehicleState.headlightsActive)) continue;
+                auto &model = m_cockpitModels[index];
+                auto const transform = glm::translate(glm::mat4(1), car->carBodyModel.position) *
+                    glm::mat4_cast(car->carBodyModel.orientation) * glm::translate(glm::mat4(1), model.initialPosition);
+                m_carShader.loadTransformationMatrix(transform);
+                model.Render();
+            }
+            m_carShader.unbind();
+            return;
         }
 
         // Render the Car models
@@ -82,8 +112,33 @@ namespace OpenNFS {
     }
 
     CarRenderer::~CarRenderer() {
+        glDeleteTextures(1, &m_cockpitTexture);
         // Cleanup VBOs and shaders
         m_carShader.cleanup();
+    }
+
+    void CarRenderer::PrepareCockpit(std::shared_ptr<LibOpenNFS::Car::MetaData::Cockpit const> const &cockpit) {
+        if (m_cockpit == cockpit) return;
+        m_cockpitModels.clear();
+        glDeleteTextures(1, &m_cockpitTexture);
+        m_cockpitTexture = 0;
+        m_cockpit = cockpit;
+        if (!cockpit) return;
+        GLint previousTexture{};
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
+        glGenTextures(1, &m_cockpitTexture);
+        glBindTexture(GL_TEXTURE_2D, m_cockpitTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, cockpit->width, cockpit->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, cockpit->rgba.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindTexture(GL_TEXTURE_2D, previousTexture);
+        for (auto const &mesh : cockpit->meshes) {
+            auto &model = m_cockpitModels.emplace_back(mesh);
+            model.Enable();
+            model.UpdateMatrices();
+        }
     }
 
 } // namespace OpenNFS

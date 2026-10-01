@@ -7,7 +7,9 @@
 #include <cmath>
 
 namespace OpenNFS {
-    namespace { std::atomic<float> effectsVolume{1.f}; }
+    namespace { std::atomic<float> effectsVolume{1.f}; std::atomic<bool> effectsPaused{false}; }
+
+    void AudioOutput::SetEffectsPaused(bool paused) { effectsPaused.store(paused, std::memory_order_relaxed); }
 
     void AudioOutput::SetEffectsVolume(float volume) {
         effectsVolume.store(std::isfinite(volume) ? std::clamp(volume, 0.f, 1.f) : 0.f, std::memory_order_relaxed);
@@ -32,6 +34,10 @@ namespace OpenNFS {
         config.dataCallback=[](ma_device *device,void *output,void const *,ma_uint32 frames) {
             auto &state = *static_cast<Device *>(device->pUserData);
             std::span<float> samples{static_cast<float *>(output), std::size_t(frames) * 2};
+            if (state.category == Category::Effects && effectsPaused.load(std::memory_order_relaxed)) {
+                std::fill(samples.begin(), samples.end(), 0.f);
+                return; // Freeze sample cursors, including countdown speech.
+            }
             state.source->Render(samples);
             if (state.category == Category::Effects) {
                 float const gain = effectsVolume.load(std::memory_order_relaxed);

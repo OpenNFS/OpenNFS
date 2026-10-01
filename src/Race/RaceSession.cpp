@@ -143,6 +143,7 @@ namespace OpenNFS {
     }
 
     RaceSession::~RaceSession() {
+        AudioOutput::SetEffectsPaused(false);
         if (m_music) LOG(INFO) << "Race music: " << m_music->PlayedFrames() << " audio frames consumed";
         m_physicsManager.SetNFS4PostTick({});
         m_physicsManager.SetNFS3PostTick({});
@@ -249,6 +250,7 @@ namespace OpenNFS {
 
     void RaceSession::_UpdateCameras(float const deltaTime) {
         if (m_originalStart && m_startSequence.Waiting()) {
+            m_canCamera.interiorVehicle = nullptr;
             m_carCamera.FollowCar(m_playerAgent->vehicle, deltaTime, false);
             if (m_canCamera.Available()) {
                 constexpr unsigned BlendTicks = 48; // Three quarters of a second at 64 Hz.
@@ -258,6 +260,7 @@ namespace OpenNFS {
                 m_canCamera.Sample(std::min(tick, blendStart ? blendStart - 1 : 0), false,
                     {origin.x(), origin.y(), origin.z()});
                 if (tick >= blendStart) {
+                    m_canCamera.interiorVehicle = m_carCamera.interiorVehicle;
                     auto const pose = BlendCamera(m_canCamera.viewMatrix, m_carCamera.viewMatrix,
                         float(tick - blendStart) / BlendTicks);
                     m_canCamera.position = pose.position;
@@ -276,6 +279,7 @@ namespace OpenNFS {
                 m_hermiteCamera.UseSpline(m_totalTime);
                 break;
             case CAN_FLYTHROUGH: {
+                m_canCamera.interiorVehicle = nullptr;
                 auto const car = m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle;
                 auto const origin = car->GetVehicleRigidBody()->getWorldTransform().getOrigin();
                 m_canCamera.Sample(static_cast<unsigned>(m_totalTime * 64.f), true,
@@ -324,6 +328,7 @@ namespace OpenNFS {
         m_fieldSeconds += std::max(0.f, deltaTime);
         std::vector<double> distances;
         std::vector<std::string> names;
+        std::vector<std::array<float, 3>> colours;
         for (auto const &racer : m_racerManager.racers) {
             auto const position = racer->vehicle->carBodyModel.position;
             float closest = std::numeric_limits<float>::max();
@@ -343,13 +348,34 @@ namespace OpenNFS {
             }
             distances.push_back(distance);
             names.push_back(racer == m_playerAgent ? "PLAYER" : racer->name);
+            auto const colour = racer->vehicle->vehicleState.colour;
+            colours.push_back({colour.r, colour.g, colour.b});
         }
-        m_fieldTiming->Update(m_fieldSeconds, distances, names);
+        m_fieldTiming->Update(m_fieldSeconds, distances, names, colours);
     }
 
-    void RaceSession::Update(float const deltaTime) {
-        // Clear the screen for next input and grab focus
-        m_inputManager.Scan();
+    void RaceSession::SetPaused(bool paused) {
+        m_paused = paused;
+        m_inputManager.SetDrivingCapture(!paused);
+        AudioOutput::SetEffectsPaused(paused);
+        if (paused) m_pauseMenu.Reset();
+    }
+
+    void RaceSession::Update(float deltaTime) {
+        m_inputManager.Scan(!m_paused);
+        if (m_inputManager.escape && !m_escapeHeld) {
+            if (!m_paused) SetPaused(true);
+            else if (m_pauseMenu.Back()) SetPaused(false);
+        }
+        m_escapeHeld = m_inputManager.escape;
+        // A paused frame still renders and processes UI, but contributes no time
+        // to physics, AI, race rules, CAN, weather or track animation.
+        if (m_paused) deltaTime = 0.f;
+        if (!m_paused && m_inputManager.cycleCamera) {
+            m_carCamera.CycleView();
+            m_userParams.attachCamToCar = true;
+            m_userParams.attachCamToHermite = false;
+        }
         if (m_inputManager.cycleMap)
             m_renderer.CycleMap();
         if (m_inputManager.mapZoom)
@@ -394,17 +420,17 @@ namespace OpenNFS {
             m_skidMarkSystem.Update(simulationTime, m_racerManager.racers);
         } else
             m_physicsManager.UpdateTrackPresentation(deltaTime);
-        if (!m_playerAgent->vehicle->GetNFS3Simulation()) _UpdatePlayerEngineAudio();
+        if (!m_paused && !m_playerAgent->vehicle->GetNFS3Simulation()) _UpdatePlayerEngineAudio();
         _UpdateRaceField(m_originalStart && m_startSequence.Waiting() ? 0.f : simulationTime);
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
         auto &activeCamera{this->_GetActiveCamera()};
-        this->_UpdateCameras(deltaTime);
+        if (!m_paused) this->_UpdateCameras(deltaTime);
 
         // Set the active camera dependent upon user input and update Frustum
         activeCamera.UpdateFrustum();
-        if (m_skidAudio) {
+        if (!m_paused && m_skidAudio) {
             glm::vec3 const right{activeCamera.viewMatrix[0][0], activeCamera.viewMatrix[1][0], activeCamera.viewMatrix[2][0]};
             for (std::size_t index = 0; index < m_racerManager.racers.size(); ++index) {
                 auto const &car = *m_racerManager.racers[index]->vehicle;
@@ -440,7 +466,7 @@ namespace OpenNFS {
                 m_skidAudio->Update(index, strength, distance, distance > .001f ? glm::dot(offset, right) / distance : 0.f);
             }
         }
-        if (m_nfs3EngineAudio) {
+        if (!m_paused && m_nfs3EngineAudio) {
             glm::vec3 const right{activeCamera.viewMatrix[0][0], activeCamera.viewMatrix[1][0], activeCamera.viewMatrix[2][0]};
             std::size_t index = 0;
             for (auto const &racer : m_racerManager.racers) {
@@ -454,7 +480,7 @@ namespace OpenNFS {
                     distance > .001f ? glm::dot(offset, right) / distance : 0.f);
             }
         }
-        if (m_trackAudio) {
+        if (!m_paused && m_trackAudio) {
             if (m_trackAudio->Stats().failed) {
                 LOG(WARNING) << "Track audio stopped after a playback error";
                 m_trackAudio.reset();
@@ -497,22 +523,32 @@ namespace OpenNFS {
                                            m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr,
                                            cameraContact, m_fieldTiming ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{});
 
-        if (m_rainSounds) {
+        if (!m_paused && m_rainSounds) {
             m_rainSounds->SetIntensity(m_renderer.RainIntensity());
             for (auto const &sound : m_renderer.WeatherSounds())
                 (void)m_rainSounds->PlayImpact(sound.sample,sound.volume,static_cast<std::uint16_t>(sound.pan));
         }
 
         // Draw the Game UI
-        m_uiManager.Update(m_inputManager);
+        if (!m_paused) m_uiManager.Update(m_inputManager);
+        else {
+            auto view = m_carCamera.View();
+            auto const action = m_pauseMenu.Draw(m_userParams, view);
+            if (view != m_carCamera.View()) m_carCamera.SetView(view);
+            AudioOutput::SetEffectsVolume(Config::get().effectsVolume);
+            if (m_music) m_music->SetVolume(float(Config::get().musicVolume));
+            if (action == RacePauseMenu::Action::Continue) SetPaused(false);
+            if (action == RacePauseMenu::Action::Restart) m_assetChanged = true;
+            if (action == RacePauseMenu::Action::Quit) m_finished = true;
+        }
 
         // Keep track of total elapsed time
         m_totalTime += deltaTime;
-        ++m_ticks;
+        if (!m_paused) ++m_ticks;
     }
 
     bool RaceSession::IsFinished() const {
-        return false;
+        return m_finished;
     }
 
     bool RaceSession::AssetChanged() const {

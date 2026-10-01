@@ -3,7 +3,11 @@
 #include "../src/Physics/CollisionMasks.h"
 #include "../src/Physics/PhysicsManager.h"
 #include "../src/Race/Agents/PlayerAgent.h"
+#include "../src/Race/Agents/RacerAgent.h"
+#include "../src/Camera/CarCamera.h"
 #include "../src/Race/OrbitalManager.h"
+#include "../src/Race/RaceSession.h"
+#include "../src/Physics/NFS3/NFS3Simulation.h"
 #include "../src/Renderer/Renderer.h"
 #include <backends/imgui_impl_opengl3.h>
 #include <chrono>
@@ -13,6 +17,26 @@
 #include <set>
 
 using namespace OpenNFS;
+static void ValidateAIProgress(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
+    Config::get().automaticTransmission = true;
+    auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
+    auto racer = std::make_shared<RacerAgent>(RacerData{"Probe", carName}, car, track, 1);
+    PhysicsManager physics(track);
+    physics.RegisterVehicle(racer->vehicle);
+    racer->ResetToIndexInTrackblock(0, 1, 0);
+    unsigned resets = 0, furthestBlock = 0;
+    physics.SetNFS3ControlTick([&] {
+        auto const before = racer->State();
+        racer->Simulate();
+        resets += before != RacerState::RESETTING && racer->State() == RacerState::RESETTING;
+        furthestBlock = std::max(furthestBlock, racer->m_nearestTrackblockID);
+    });
+    for (unsigned tick = 0; tick < 64 * 60; ++tick)
+        physics.StepSimulation(1.f / 64, {racer->m_nearestTrackblockID});
+    physics.SetNFS3ControlTick({});
+    std::cout << "AI opening-minute run: furthest block " << furthestBlock << ", resets " << resets << '\n';
+    if (resets || furthestBlock < 10) throw std::runtime_error("AI failed to advance cleanly beyond the opening section");
+}
 static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics) {
     unsigned animated = 0;
     if (track.nfsVersion == NFSVersion::NFS_4) {
@@ -127,6 +151,65 @@ int main(int argc, char **argv) {
             LibOpenNFS::Shared::TrackConditions conditions;
             conditions.night = night;
             auto track = TrackLoader::Load(version, argv[2], conditions);
+            if (argc == 8 && std::string(argv[7]) == "ai") {
+                ValidateAIProgress(track, argv[3]);
+                ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplGlfw_Shutdown(); ImPlot::DestroyContext(); ImGui::DestroyContext();
+                track.reset(); window.reset(); glfwTerminate();
+                return 0;
+            }
+            if (argc == 8 && std::string(argv[7]) == "pause-session") {
+                auto car = CarLoader::LoadCar(version, argv[3]);
+                AssetData assets{version, argv[3], version, argv[2]};
+                RaceSession session(window, logger, {}, track, car, assets);
+                auto frame = [&](float mouseX = -1.f, float mouseY = -1.f, bool pressed = false) {
+                    glfwPollEvents();
+                    ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame();
+                    if (mouseX >= 0) {
+                        ImGui::GetIO().AddFocusEvent(true);
+                        ImGui::GetIO().AddMousePosEvent(mouseX, mouseY);
+                        ImGui::GetIO().AddMouseButtonEvent(0, pressed);
+                    }
+                    ImGui::NewFrame(); session.Update(1.f / 60); Renderer::EndFrame(); glFinish();
+                    if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Pause scene GL error");
+                };
+                frame();
+                auto simulation = car->GetNFS3Simulation();
+                if (!simulation) throw std::runtime_error("Pause probe expects NFS3 physics");
+                auto const ticks = simulation->TickCount();
+                auto const position = car->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                session.SetPaused(true);
+                for (int i = 0; i < 60; ++i) frame();
+                if (simulation->TickCount() != ticks || car->GetVehicleRigidBody()->getWorldTransform().getOrigin() != position)
+                    throw std::runtime_error("Simulation advanced while paused");
+                std::vector<unsigned char> pixels(width * height * 3);
+                glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                std::ofstream output(std::string(argv[6]) + "-pause.ppm", std::ios::binary);
+                output << "P6\n" << width << ' ' << height << "\n255\n";
+                for (int y = height - 1; y >= 0; --y)
+                    output.write(reinterpret_cast<char const *>(pixels.data() + y * width * 3), width * 3);
+                session.SetPaused(false);
+                for (int i = 0; i < 10; ++i) frame();
+                if (simulation->TickCount() <= ticks) throw std::runtime_error("Simulation did not resume");
+                auto click = [&](float x, float y) {
+                    // Authored 640x480 pause canvas centred in the 1280x720 probe.
+                    x = (width - 640.f * height / 480.f) * .5f + x * height / 480.f;
+                    y *= height / 480.f;
+                    frame(x, y, false); frame(x, y, true); frame(x, y, false);
+                };
+                session.SetPaused(true); frame();
+                click(320, 150); // Audio page, then Done.
+                click(320, 450);
+                click(82, 450);
+                if (session.IsPaused()) throw std::runtime_error("Continue button did not resume");
+                session.SetPaused(true); frame();
+                click(320, 450); click(230, 410);
+                if (!session.AssetChanged()) throw std::runtime_error("Restart did not request a fresh race");
+                session.SetPaused(true); frame();
+                click(558, 450); click(230, 410);
+                if (!session.IsFinished()) throw std::runtime_error("Quit did not request main menu");
+                std::cout << "Pause: 60 frozen frames; physics resumed; Audio/Done/Continue/Restart/Quit clicks passed\n";
+                return 0;
+            }
             PhysicsManager physics(track);
             InputManager input(window);
             std::vector<std::shared_ptr<CarAgent>> racers;
@@ -146,6 +229,22 @@ int main(int argc, char **argv) {
             camera.position = body.position - forward * 6.f + glm::vec3(0,2,0);
             camera.viewMatrix = glm::lookAt(camera.position, body.position + forward * 10.f, glm::vec3(0,1,0));
             camera.projectionMatrix = glm::perspective(glm::radians(65.f), float(width) / height, .1f, 800.f);
+            bool const cameraProbe = argc == 8 && std::string(argv[7]).starts_with("camera");
+            if (cameraProbe) {
+                CarCamera driving(input);
+                driving.SetView(static_cast<DrivingView>(std::stoi(std::string(argv[7]).substr(6))));
+                driving.FollowCar(racers.front()->vehicle, 1.f / 60, false);
+                camera.position = driving.position;
+                camera.viewMatrix = driving.viewMatrix;
+                camera.interiorVehicle = driving.interiorVehicle;
+                auto const cockpit = racers.front()->vehicle->assetData.metadata.cockpit;
+                if (cockpit) {
+                    unsigned transparent = 0;
+                    for (std::size_t i = 3; i < cockpit->rgba.size(); i += 4) transparent += cockpit->rgba[i] < 128;
+                    std::cout << "Cockpit: " << cockpit->width << 'x' << cockpit->height << ", " << cockpit->meshes.size()
+                              << " meshes, " << transparent << " transparent pixels\n";
+                }
+            }
             camera.UpdateFrustum();
             HermiteCamera hermite({}, input);
             OrbitalManager orbital;
@@ -168,10 +267,14 @@ int main(int argc, char **argv) {
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
             parameters.drawMinimap = argc == 8;
-            if (argc == 8)
+            if (argc == 8 && !cameraProbe)
                 for (int mode = 0; mode < std::stoi(argv[7]); ++mode)
                     renderer.CycleMap();
-            std::array<RaceFieldEntry, 2> field{{{"PLAYER", 1, true, 0.}, {"OPPONENT", 2, false, 1.25}}};
+            std::array<RaceFieldEntry, 8> field{{
+                {"Wild One", 1, false, -2.50, {1,1,.85f}}, {"Gotcha", 2, false, -2.14, {.6f,.9f,1}},
+                {"Ram Rod", 3, false, -1.51, {.5f,.6f,.6f}}, {"Lead Foot", 4, false, -1.12, {.1f,1,.2f}},
+                {"PLAYER", 5, true, 0., {1,1,1}}, {"Ace", 6, false, .57, {1,1,.8f}},
+                {"Dead Beat", 7, false, {}, {0,.6f,1}}, {"Mulligan", 8, false, 62.34, {1,0,0}}}};
             AssetData assets{version, argv[3], version, argv[2]};
             RaceStanding standing{1,2,1,2,100,100,{}, {},false};
             std::vector<unsigned char> without;

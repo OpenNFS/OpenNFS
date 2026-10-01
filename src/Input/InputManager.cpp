@@ -22,6 +22,9 @@ namespace OpenNFS {
         bool const mapKey = glfwGetKey(m_window.get(), GLFW_KEY_TAB) == GLFW_PRESS;
         cycleMap = mapKey && !m_mapKeyPrev && !ImGui::GetIO().WantCaptureKeyboard;
         m_mapKeyPrev = mapKey;
+        bool const cameraKey = glfwGetKey(m_window.get(), GLFW_KEY_C) == GLFW_PRESS;
+        cycleCamera = cameraKey && !m_cameraKeyPrev && allowDrivingCapture && !ImGui::GetIO().WantCaptureKeyboard;
+        m_cameraKeyPrev = cameraKey;
         bool const zoomIn = glfwGetKey(m_window.get(), GLFW_KEY_KP_ADD) == GLFW_PRESS;
         bool const zoomOut = glfwGetKey(m_window.get(), GLFW_KEY_KP_SUBTRACT) == GLFW_PRESS;
         mapZoom = ImGui::GetIO().WantCaptureKeyboard ? 0 : int(zoomIn && !m_mapZoomInPrev) - int(zoomOut && !m_mapZoomOutPrev);
@@ -68,6 +71,12 @@ namespace OpenNFS {
             m_windowStatus = UI;
             glfwSetInputMode(m_window.get(), GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
+    }
+
+    void InputManager::SetDrivingCapture(bool captured) {
+        m_windowStatus = captured ? GAME : UI;
+        glfwSetInputMode(m_window.get(), GLFW_CURSOR, captured ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_NORMAL);
+        mouseDeltaX = mouseDeltaY = 0;
     }
 
     void InputManager::ResetCursorPosition() const {

@@ -23,6 +23,7 @@ namespace OpenNFS {
                   std::optional<RaceStanding> const &standing = {}, bool analog = false, GLuint rearView = 0);
         std::optional<HudRectangle> RearViewRectangle(NFSVersion version, int redlineRpm);
         void DrawField(std::span<RaceFieldEntry const> field);
+        void DrawMenuText(ImDrawList &draw, std::string const &text, ImVec2 centre, float scale, ImU32 colour);
 
       private:
         bool Prepare(NFSVersion version, int redlineRpm);

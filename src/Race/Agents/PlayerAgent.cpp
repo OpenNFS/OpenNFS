@@ -12,8 +12,7 @@ namespace OpenNFS {
 
     void PlayerAgent::Simulate() {
         // Update data required for efficient track physics update
-        this->_UpdateNearestTrackblock();
-        this->_UpdateNearestVroad();
+        this->_UpdateRoadLocation();
 
         vehicle->ApplyAccelerationForce(m_inputManager.accelerate, m_inputManager.reverse);
         vehicle->ApplyBrakingForce(m_inputManager.brakes);

@@ -1,4 +1,5 @@
 #include "CarAgent.h"
+#include "RoadLocation.h"
 
 #include "../../Physics/Car.h"
 
@@ -7,7 +8,7 @@ namespace OpenNFS {
         : vehicle(car), m_track(track), m_agentType(agentType) {
     }
 
-    void CarAgent::ResetToIndexInTrackblock(int trackBlockIndex, int const posIndex, float const offset) const {
+    void CarAgent::ResetToIndexInTrackblock(int trackBlockIndex, int const posIndex, float const offset) {
         CHECK_F(offset <= 1.f, "Cannot reset to offset larger than +- 1.f on VROAD (Will spawn off track!)");
 
         // Can move this by trk[trackBlockIndex].nodePositions
@@ -32,7 +33,7 @@ namespace OpenNFS {
         this->ResetToVroad(nodeNumber, offset);
     }
 
-    void CarAgent::ResetToVroad(int const vroadIndex, float const offset) const {
+    void CarAgent::ResetToVroad(int const vroadIndex, float const offset) {
         CHECK_F(offset <= 1.f, "Cannot reset to offset larger than +- 1.f on VROAD (Will spawn off track!)");
         CHECK_F(vroadIndex < m_track->virtualRoad.size(), "Requested reset to vroad index: %d outside of num vroad chunks", vroadIndex);
 
@@ -45,34 +46,25 @@ namespace OpenNFS {
         vroadPoint += offset * m_track->virtualRoad[vroadIndex].right;
 
         vehicle->SetPositionOnRoad(vroadPoint, carOrientation);
+        m_nearestVroadID = static_cast<uint32_t>(vroadIndex);
+        m_hasRoadLocation = true;
+        _UpdateTrackblockFromRoad();
     }
 
-    void CarAgent::_UpdateNearestTrackblock() {
-        float lowestDistance = FLT_MAX;
-
-        // Get closest track block to car body position
-        for (auto &trackblock : m_track->trackBlocks) {
-            if (float const distance = glm::distance(vehicle->carBodyModel.position, trackblock.position); distance < lowestDistance) {
-                m_nearestTrackblockID = trackblock.id;
-                lowestDistance = distance;
-            }
-        }
+    void CarAgent::_UpdateRoadLocation() {
+        auto const origin = vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+        m_nearestVroadID = LocateRoad(m_track->virtualRoad, {origin.x(), origin.y(), origin.z()},
+                                     m_hasRoadLocation ? std::optional{m_nearestVroadID} : std::nullopt);
+        m_hasRoadLocation = !m_track->virtualRoad.empty();
+        _UpdateTrackblockFromRoad();
     }
 
-    void CarAgent::_UpdateNearestVroad() {
-        float lowestDistance = FLT_MAX;
-
-        // Use the nearest trackblock ID to avoid skipping the entire set of Vroad data
-        uint32_t const nodeNumber{m_track->trackBlocks[m_nearestTrackblockID].virtualRoadStartIndex};
-        uint32_t const nPositions{m_track->trackBlocks[m_nearestTrackblockID].nVirtualRoadPositions};
-
-        // Get closest vroad in trackblock set to car body position
-        for (uint32_t vroadIdx = nodeNumber; vroadIdx < nodeNumber + nPositions; ++vroadIdx) {
-            float const distance = glm::distance(vehicle->carBodyModel.position, m_track->virtualRoad[vroadIdx].position);
-
-            if (distance < lowestDistance) {
-                m_nearestVroadID = vroadIdx;
-                lowestDistance = distance;
+    void CarAgent::_UpdateTrackblockFromRoad() {
+        for (auto const &block : m_track->trackBlocks) {
+            if (m_nearestVroadID >= block.virtualRoadStartIndex &&
+                m_nearestVroadID - block.virtualRoadStartIndex < block.nVirtualRoadPositions) {
+                m_nearestTrackblockID = block.id;
+                return;
             }
         }
     }

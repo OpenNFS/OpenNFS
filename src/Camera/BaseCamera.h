@@ -7,6 +7,7 @@
 #include "../Physics/Frustum.h"
 
 namespace OpenNFS {
+    class Car;
     enum CameraMode : uint8_t {
         FOLLOW_CAR,
         HERMITE_FLYTHROUGH,
@@ -23,6 +24,9 @@ namespace OpenNFS {
         glm::mat4 viewMatrix{1.0f};
         glm::mat4 projectionMatrix{1.0f};
         glm::vec3 position{0.0f};
+        // Only the main interior view hides its own exterior. Shadow and mirror
+        // passes retain the car normally.
+        Car const *interiorVehicle{};
         Frustum viewFrustum;
 
       protected:

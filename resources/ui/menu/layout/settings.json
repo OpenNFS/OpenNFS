@@ -332,7 +332,7 @@
       "type": "textfield",
       "id": "mapControls",
       "style": "label",
-      "text": "NUM +/-  Map zoom",
+      "text": "C  Camera / NUM +/-  Map zoom",
       "position": {
         "x": 1040,
         "y": -592

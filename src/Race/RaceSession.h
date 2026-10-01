@@ -27,6 +27,7 @@
 #include "NFS3/RaceStartSequence.h"
 #include "OrbitalManager.h"
 #include "RaceField.h"
+#include "../UI/RacePauseMenu.h"
 #include "RacerManager.h"
 #include "SkidMarkSystem.h"
 
@@ -40,6 +41,8 @@ namespace OpenNFS {
 
         // New state-friendly interface
         void Update(float deltaTime);
+        void SetPaused(bool paused);
+        bool IsPaused() const { return m_paused; }
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
         [[nodiscard]] AssetData const &GetLoadedAssets() const {
@@ -53,6 +56,8 @@ namespace OpenNFS {
         void _UpdateRaceField(float deltaTime);
         void _UpdateEngineAudio(NFS4::SimulationContext const &context);
 
+        RacePauseMenu m_pauseMenu;
+        bool m_paused{}, m_escapeHeld{true}, m_finished{};
         AssetData &m_loadedAssets;
         CameraMode m_activeCameraMode{CameraMode::FREE_LOOK};
         std::optional<Entity *> m_targetedEntity;

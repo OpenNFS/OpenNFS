@@ -333,15 +333,16 @@ namespace OpenNFS {
         }
 
         m_debugRenderer.Render(activeCamera);
-        if (userParams.drawMinimap) {
-            m_miniMapRenderer.Render(m_track, racers, Config::get().windowSizeX, Config::get().windowSizeY);
-        }
 
         // Render the Car and racers with CSM shadows
         for (auto &racer : racers) {
             m_carRenderer.Render(racer->vehicle, activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID(),false,m_fog);
         }
         m_trackRenderer.RenderAdditive(activeCamera, m_track->textureArrayID, visibleEntities, m_fog);
+        if (userParams.drawMinimap) {
+            m_miniMapRenderer.Render(m_track, racers, Config::get().windowSizeX, Config::get().windowSizeY);
+        }
+
 
         if (userParams.drawAIState) {
             for (auto const &racer : racers) {

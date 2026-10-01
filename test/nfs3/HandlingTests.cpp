@@ -149,6 +149,17 @@ int main() {
         vehicle.minimumSteeringAcceleration = 18;
         vehicle.turningCircleRadius = 11;
         vehicle.abs = true;
+        auto stackedRoads = std::make_shared<std::vector<RoadRow>>(*roads);
+        auto upperRoad = roads->front();
+        upperRoad.center[1] = 10 * 65536;
+        for (auto &polygon : upperRoad.polygons)
+            for (auto &vertex : polygon.vertices) vertex.y = 10;
+        stackedRoads->push_back(upperRoad);
+        Simulation bridgeReset(vehicle, body, stackedRoads);
+        bridgeReset.Reset({0, 10.5f, 0}, kIdentityBasis);
+        Require(bridgeReset.Contact().row == 1, "reset on an overpass must seed the upper road");
+        bridgeReset.Reset({0, .5f, 0}, kIdentityBasis);
+        Require(bridgeReset.Contact().row == 0, "reset beneath an overpass must seed the lower road");
         Simulation countdown(vehicle, body, roads, true);
         countdown.Reset({0, .5f, 0}, kIdentityBasis);
         for (int tick = 0; tick < 512; ++tick) {

@@ -23,6 +23,7 @@ namespace OpenNFS {
         bool right{};
         bool lights{};
         bool cycleMap{};
+        bool cycleCamera{};
         int mapZoom{};
         bool shiftUp{};
         bool shiftDown{};
@@ -47,6 +48,7 @@ namespace OpenNFS {
 
         explicit InputManager(std::shared_ptr<GLFWwindow> const &window);
         void Scan(bool allowDrivingCapture = true);
+        void SetDrivingCapture(bool captured);
         void ResetCursorPosition() const;
         [[nodiscard]] WindowStatus GetWindowStatus() const;
 
@@ -55,6 +57,7 @@ namespace OpenNFS {
         WindowStatus m_windowStatus{GAME};
         bool m_lightsKeyPrev{};
         bool m_mapKeyPrev{};
+        bool m_cameraKeyPrev{};
         bool m_mapZoomInPrev{}, m_mapZoomOutPrev{};
         bool m_shiftUpKeyPrev{};
         bool m_shiftDownKeyPrev{};

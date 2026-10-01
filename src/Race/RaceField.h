@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
 #include <numeric>
@@ -17,6 +18,7 @@ namespace OpenNFS {
         // Negative means ahead of the player. Empty until both cars have
         // crossed a common timing point; never fabricate a speed-based gap.
         std::optional<double> gapSeconds;
+        std::array<float, 3> colour{1.f, 1.f, 1.f};
     };
 
     // Presentation timing, independent of the driving model and race rules.
@@ -25,7 +27,8 @@ namespace OpenNFS {
       public:
         explicit RaceFieldTiming(double circuitLength) : m_length(circuitLength) {
         }
-        void Update(double seconds, std::span<double const> distances, std::span<std::string const> names) {
+        void Update(double seconds, std::span<double const> distances, std::span<std::string const> names,
+                    std::span<std::array<float, 3> const> colours = {}) {
             if (m_length <= 0 || distances.empty())
                 return;
             if (m_racers.size() != distances.size()) {
@@ -69,6 +72,7 @@ namespace OpenNFS {
             for (unsigned index : order) {
                 auto const &racer = m_racers[index];
                 RaceFieldEntry entry{index < names.size() ? names[index] : "Racer", unsigned(m_field.size() + 1), index == 0, {}};
+                if (index < colours.size()) entry.colour = colours[index];
                 if (index == 0)
                     entry.gapSeconds = 0;
                 else if (racer.progress > player.progress) {
