@@ -1,4 +1,5 @@
 #pragma once
+#include "Settings.h"
 
 #include <format>
 #include <fstream>
@@ -96,23 +97,11 @@ namespace OpenNFS {
         std::string track{};
         std::string carTag{};
         std::string trackTag{};
-        uint32_t nRacers{DEFAULT_NUM_RACERS};
-        OpponentSettings opponents;
-        bool automaticTransmission{};
-        bool raceWeather{}, raceNight{};
-        enum class HudTheme { Automatic, HotPursuit, HighStakes };
-        HudTheme hudTheme{HudTheme::Automatic};
-        bool analogHud{false};
-        bool rearViewMirror{true};
-        bool raceHud{true};
-        bool metricHud{true};
-        bool legacyMinimap{false};
-        bool debugOverlay{false};
+        using HudTheme = OpenNFS::HudTheme;
+        AudioSettings audio;
+        DisplaySettings display;
+        RaceSetup race;
         bool ui{true};
-        bool hsPhysics{};
-        bool nfs3Physics{};
-        double musicVolume{0.35};
-        float effectsVolume{1.f};
         /* ------- Render Params ------- */
         float fov{DEFAULT_FOV};
         uint32_t resX{};

@@ -30,7 +30,7 @@ namespace OpenNFS {
         auto const &assets = m_context.loadedAssets;
         switch (m_stage) {
         case 0:
-            m_track = TrackLoader::Load(assets.trackTag, assets.track, {Config::get().raceNight, Config::get().raceWeather});
+            m_track = TrackLoader::Load(assets.trackTag, assets.track, {Config::get().race.raceNight, Config::get().race.raceWeather});
             break;
         case 1:
             m_car = CarLoader::LoadCar(assets.carTag, assets.car);

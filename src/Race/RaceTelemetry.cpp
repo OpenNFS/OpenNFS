@@ -6,7 +6,10 @@
 #include <algorithm>
 
 namespace OpenNFS {
-    RaceTelemetry ReadRaceTelemetry(Car const &car) {
+    RaceTelemetry ReadRaceTelemetry(Car const &car) { return car.Telemetry(); }
+
+    RaceTelemetry Car::Telemetry() const {
+        auto const &car = *this;
         RaceTelemetry result;
         result.speedMetresPerSecond = std::abs(car.GetSpeedKmHour()) / 3.6f;
         result.throttle = std::clamp(car.vehicleState.throttlePedal, 0.f, 1.f);

@@ -270,7 +270,7 @@ namespace OpenNFS {
                     DrawLabel(draw, text, {centre + offset.x, rowY + offset.y}, fontScale, IM_COL32(0, 0, 0, 255));
                 DrawLabel(draw, text, {centre, rowY}, fontScale, ink);
             };
-            draw.PushClipRect({x + Padding * scale, rowY - scale}, {x + 76 * scale, rowY + RowHeight * scale}, true);
+            draw.PushClipRect({x + Padding * scale, y}, {x + 76 * scale, bottom}, true);
             label(racer.name.substr(0, 12), Padding, false, colour);
             draw.PopClipRect();
             std::string gap = "--------";

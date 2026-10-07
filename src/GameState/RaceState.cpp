@@ -16,7 +16,7 @@ namespace OpenNFS {
 
         // Load track and car
         m_currentTrack = TrackLoader::Load(m_context.loadedAssets.trackTag, m_context.loadedAssets.track,
-                                           {Config::get().raceNight, Config::get().raceWeather});
+                                           {Config::get().race.raceNight, Config::get().race.raceWeather});
         m_currentCar = CarLoader::LoadCar(m_context.loadedAssets.carTag, m_context.loadedAssets.car);
 
         // Set the car colour

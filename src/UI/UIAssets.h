@@ -1,4 +1,5 @@
 #pragma once
+#include "MenuTheme.h"
 
 #include <memory>
 #include "UIFont.h"
@@ -15,6 +16,7 @@ namespace OpenNFS {
         UIAssets(UIAssets const &) = delete;
         UIAssets &operator=(UIAssets const &) = delete;
 
+        MenuTheme classicTheme;
         std::map<std::string, UIFont> fonts;
         std::map<std::string, UIFontAtlas> atlases;
         std::map<std::string, UIResource> images;

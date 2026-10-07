@@ -4,14 +4,18 @@
 #include "BulletCollision/CollisionShapes/btBvhTriangleMeshShape.h"
 #include "BulletCollision/CollisionShapes/btConvexTriangleMeshShape.h"
 #include "Entities/TrackEntity.h"
+#include "Entities/TrackLight.h"
 #include "glm/gtx/rotate_vector.hpp"
 #include "glm/gtx/string_cast.hpp"
 
-#include <NFS3/NFS3Loader.h>
 
 namespace OpenNFS {
     constexpr float RoadsidePropMassKg = 100.f;
-    Entity::Entity(LibOpenNFS::TrackEntity &track_entity) : GLTrackModel(track_entity.geometry), trackEntity(&track_entity) {
+    Entity::Entity(LibOpenNFS::TrackEntity const &track_entity) : m_model(track_entity.geometry), trackEntity(&track_entity) {
+        if (auto light = dynamic_cast<LibOpenNFS::TrackLight const *>(&track_entity))
+            m_light = std::make_unique<LibOpenNFS::TrackLight>(*light);
+        else if (auto light = dynamic_cast<LibOpenNFS::BaseLight const *>(&track_entity))
+            m_light = std::make_unique<LibOpenNFS::BaseLight>(*light);
         this->_GenCollisionMesh();
         this->_GenBoundingBox();
     }
@@ -22,7 +26,7 @@ namespace OpenNFS {
             // Not collidable
             break;
         case LibOpenNFS::EntityType::LIGHT:
-            m_collisionShape = std::make_unique<btBoxShape>(btVector3(5, 5, 5));
+            m_collision.shape = std::make_unique<btBoxShape>(btVector3(5, 5, 5));
             break;
         case LibOpenNFS::EntityType::ROAD:
         case LibOpenNFS::EntityType::GLOBAL:
@@ -30,24 +34,24 @@ namespace OpenNFS {
         case LibOpenNFS::EntityType::OBJ_POLY: {
             if (trackEntity->dynamic) {
                 // btBvhTriangleMeshShape doesn't collide when dynamic, use convex triangle mesh
-                for (size_t vertIdx = 0; vertIdx < m_vertices.size() - 2; vertIdx += 3) {
-                    glm::vec3 triangle0{m_vertices[vertIdx]};
-                    glm::vec3 triangle1{m_vertices[vertIdx + 1]};
-                    glm::vec3 triangle2{m_vertices[vertIdx + 2]};
-                    m_collisionMesh.addTriangle(Utils::glmToBullet(triangle0), Utils::glmToBullet(triangle1), Utils::glmToBullet(triangle2),
+                for (size_t vertIdx = 0; vertIdx < m_model.m_vertices.size() - 2; vertIdx += 3) {
+                    glm::vec3 triangle0{m_model.m_vertices[vertIdx]};
+                    glm::vec3 triangle1{m_model.m_vertices[vertIdx + 1]};
+                    glm::vec3 triangle2{m_model.m_vertices[vertIdx + 2]};
+                    m_collision.mesh.addTriangle(Utils::glmToBullet(triangle0), Utils::glmToBullet(triangle1), Utils::glmToBullet(triangle2),
                                                 false);
                 }
-                m_collisionShape = std::make_unique<btConvexTriangleMeshShape>(&m_collisionMesh, true);
+                m_collision.shape = std::make_unique<btConvexTriangleMeshShape>(&m_collision.mesh, true);
             } else {
                 // TODO: Use passable flags (flags&0x80) of VROAD to work out whether collidable
-                for (size_t vertIdx = 0; vertIdx < m_vertices.size() - 2; vertIdx += 3) {
-                    glm::vec3 triangle0{m_vertices[vertIdx]};
-                    glm::vec3 triangle1{m_vertices[vertIdx + 1]};
-                    glm::vec3 triangle2{m_vertices[vertIdx + 2]};
-                    m_collisionMesh.addTriangle(Utils::glmToBullet(triangle0), Utils::glmToBullet(triangle1), Utils::glmToBullet(triangle2),
+                for (size_t vertIdx = 0; vertIdx < m_model.m_vertices.size() - 2; vertIdx += 3) {
+                    glm::vec3 triangle0{m_model.m_vertices[vertIdx]};
+                    glm::vec3 triangle1{m_model.m_vertices[vertIdx + 1]};
+                    glm::vec3 triangle2{m_model.m_vertices[vertIdx + 2]};
+                    m_collision.mesh.addTriangle(Utils::glmToBullet(triangle0), Utils::glmToBullet(triangle1), Utils::glmToBullet(triangle2),
                                                 false);
                 }
-                m_collisionShape = std::make_unique<btBvhTriangleMeshShape>(&m_collisionMesh, true, true);
+                m_collision.shape = std::make_unique<btBvhTriangleMeshShape>(&m_collision.mesh, true, true);
             }
         } break;
         default:
@@ -59,15 +63,15 @@ namespace OpenNFS {
         btVector3 localInertia(0, 0, 0);
 
         if (trackEntity->dynamic) {
-            m_collisionShape->calculateLocalInertia(entityMass, localInertia);
+            m_collision.shape->calculateLocalInertia(entityMass, localInertia);
         }
 
-        m_motionState = std::make_unique<btDefaultMotionState>(
+        m_collision.motion = std::make_unique<btDefaultMotionState>(
             Utils::MakeTransform(trackEntity->geometry.initialPosition, trackEntity->geometry.orientation));
-        rigidBody = std::make_unique<btRigidBody>(
-            btRigidBody::btRigidBodyConstructionInfo(entityMass, m_motionState.get(), m_collisionShape.get(), localInertia));
-        rigidBody->setFriction(1.f);
-        rigidBody->setUserPointer(this);
+        m_collision.body = std::make_unique<btRigidBody>(
+            btRigidBody::btRigidBodyConstructionInfo(entityMass, m_collision.motion.get(), m_collision.shape.get(), localInertia));
+        m_collision.body->setFriction(1.f);
+        m_collision.body->setUserPointer(this);
     }
 
     void Entity::AnchorProp(bool anchored) {
@@ -75,11 +79,11 @@ namespace OpenNFS {
             return;
         btVector3 inertia(0, 0, 0);
         if (!anchored)
-            m_collisionShape->calculateLocalInertia(RoadsidePropMassKg, inertia);
-        rigidBody->setMassProps(anchored ? 0.f : RoadsidePropMassKg, inertia);
-        rigidBody->updateInertiaTensor();
-        rigidBody->setCollisionFlags(anchored ? btCollisionObject::CF_KINEMATIC_OBJECT : 0);
-        rigidBody->activate(true);
+            m_collision.shape->calculateLocalInertia(RoadsidePropMassKg, inertia);
+        m_collision.body->setMassProps(anchored ? 0.f : RoadsidePropMassKg, inertia);
+        m_collision.body->updateInertiaTensor();
+        m_collision.body->setCollisionFlags(anchored ? btCollisionObject::CF_KINEMATIC_OBJECT : 0);
+        m_collision.body->activate(true);
     }
 
     void Entity::_GenBoundingBox() {
@@ -89,7 +93,7 @@ namespace OpenNFS {
         case LibOpenNFS::EntityType::LANE:
         case LibOpenNFS::EntityType::ROAD:
         case LibOpenNFS::EntityType::GLOBAL: {
-            auto [minVertex, maxVertex] = Utils::GenDimensions(m_vertices);
+            auto [minVertex, maxVertex] = Utils::GenDimensions(m_model.m_vertices);
             m_localMinimum = minVertex;
             m_localMaximum = maxVertex;
             m_boundingBox = AABB(minVertex, maxVertex, trackEntity->geometry.initialPosition);
@@ -121,43 +125,32 @@ namespace OpenNFS {
         }
         if (m_externalAnimation) return;
         // We don't want to update Entities that aren't dynamic
-        if (!trackEntity->dynamic && trackEntity->animKeyframes.empty()) {
+        if (!trackEntity->dynamic && trackEntity->legacyAnimation.empty()) {
             return;
         }
 
         btTransform trans;
-        m_motionState->getWorldTransform(trans);
+        m_collision.motion->getWorldTransform(trans);
 
-        if (!trackEntity->animKeyframes.empty()) {
+        if (!trackEntity->legacyAnimation.empty()) {
             if (++animFrameCounter >= trackEntity->animDelay) {
                 animFrameCounter = 0;
-                animKeyframeIndex = (animKeyframeIndex + 1) % trackEntity->animKeyframes.size();
+                animKeyframeIndex = (animKeyframeIndex + 1) % trackEntity->legacyAnimation.size();
             }
 
-            // Get current and next keyframes for interpolation
-            auto const &[pt, quat]{trackEntity->animKeyframes.at(animKeyframeIndex)};
-            size_t const nextKeyframeIndex = (animKeyframeIndex + 1) % trackEntity->animKeyframes.size();
-            auto const &[ptNext, quat_next]{trackEntity->animKeyframes.at(nextKeyframeIndex)};
-
-            // Calculate interpolation factor (0.0 to 1.0)
-            float const t =
-                trackEntity->animDelay > 0 ? static_cast<float>(animFrameCounter) / static_cast<float>(trackEntity->animDelay) : 0.f;
-
-            // Interpolate position (lerp)
-            glm::vec3 const posStart = LibOpenNFS::Utils::FixedToFloat(pt) * LibOpenNFS::NFS3::TRACK_SCALE_FACTOR;
-            glm::vec3 const posEnd = LibOpenNFS::Utils::FixedToFloat(ptNext) * LibOpenNFS::NFS3::TRACK_SCALE_FACTOR;
-            position = glm::mix(posStart, posEnd, t);
-
-            // Interpolate orientation (slerp)
-            glm::quat const orientStart = glm::normalize(glm::quat(quat.x, quat.y, quat.z, quat.w));
-            glm::quat const orientEnd = glm::normalize(glm::quat(quat_next.x, quat_next.y, quat_next.z, quat_next.w));
+            auto const &a = trackEntity->legacyAnimation.at(animKeyframeIndex);
+            auto const &b = trackEntity->legacyAnimation.at((animKeyframeIndex + 1) % trackEntity->legacyAnimation.size());
+            float const t = trackEntity->animDelay > 0 ? float(animFrameCounter) / trackEntity->animDelay : 0.f;
+            m_model.position = glm::mix(a.position, b.position, t);
+            auto const &orientStart = a.rotation;
+            auto const &orientEnd = b.rotation;
             // Apply 180 degree Z rotation to convert to ONFS coordinate system
             static glm::quat const zCorrection = glm::angleAxis(glm::radians(180.f), glm::vec3(0.f, 0.f, 1.f));
-            orientation = zCorrection * glm::slerp(orientStart, orientEnd, t);
+            m_model.orientation = zCorrection * glm::slerp(orientStart, orientEnd, t);
         } else {
-            position = Utils::bulletToGlm(trans.getOrigin());
-            orientation = Utils::bulletToGlm(trans.getRotation());
-            SetAnimatedPose(position, glm::mat3_cast(orientation));
+            m_model.position = Utils::bulletToGlm(trans.getOrigin());
+            m_model.orientation = Utils::bulletToGlm(trans.getRotation());
+            SetAnimatedPose(m_model.position, glm::mat3_cast(m_model.orientation));
             m_externalAnimation = false; // The rigid body remains the pose owner.
         }
 
@@ -166,17 +159,17 @@ namespace OpenNFS {
 
     void Entity::SetAnimatedPose(glm::vec3 const &newPosition, glm::mat3 const &basis) {
         m_externalAnimation = true;
-        position = newPosition;
+        m_model.position = newPosition;
         m_animationBasis = basis;
         UpdateMatrices();
         // Rotate all eight local bounds corners. Animation matrices need not be
         // orthonormal, so retaining only position or quaternion is insufficient.
-        glm::vec3 minimum = position + basis * m_localMinimum, maximum = minimum;
+        glm::vec3 minimum = m_model.position + basis * m_localMinimum, maximum = minimum;
         for (unsigned corner = 0; corner < 8; ++corner) {
             glm::vec3 const local{corner & 1 ? m_localMaximum.x : m_localMinimum.x,
                                   corner & 2 ? m_localMaximum.y : m_localMinimum.y,
                                   corner & 4 ? m_localMaximum.z : m_localMinimum.z};
-            auto const world = position + basis * local;
+            auto const world = m_model.position + basis * local;
             minimum = glm::min(minimum, world);
             maximum = glm::max(maximum, world);
         }
@@ -184,10 +177,10 @@ namespace OpenNFS {
     }
 
     void Entity::UpdateMatrices() {
-        GLTrackModel::UpdateMatrices();
+        m_model.UpdateMatrices();
         if (m_externalAnimation) {
-            RotationMatrix = glm::mat4(m_animationBasis);
-            ModelMatrix = TranslationMatrix * RotationMatrix;
+            m_model.RotationMatrix = glm::mat4(m_animationBasis);
+            m_model.ModelMatrix = m_model.TranslationMatrix * m_model.RotationMatrix;
         }
     }
 
@@ -220,7 +213,7 @@ namespace OpenNFS {
     }
 
     LibOpenNFS::BaseLight *Entity::AsLight() const {
-        return dynamic_cast<LibOpenNFS::BaseLight *>(trackEntity);
+        return m_light.get();
     }
 
     LibOpenNFS::EntityType Entity::Type() const {
@@ -236,7 +229,7 @@ namespace OpenNFS {
     }
 
     bool Entity::Animated() const {
-        return !trackEntity->animKeyframes.empty();
+        return !trackEntity->legacyAnimation.empty();
     }
 
     uint32_t Entity::RawFlags() const {

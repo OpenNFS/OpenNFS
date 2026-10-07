@@ -1,4 +1,5 @@
 #include <NFS3/NFS3Loader.h>
+#include <NFS3/CollisionData.h>
 #include <NFS4/PC/CollisionData.h>
 #include <NFS4/PC/NFS4Loader.h>
 #include <iostream>
@@ -9,6 +10,40 @@ int main(int argc, char **argv) {
             throw std::runtime_error("Usage: TrackEffectsProbe track-directory [4]");
         bool highStakes = argc == 3;
         auto const track = highStakes ? LibOpenNFS::NFS4::Loader::LoadTrack(argv[1]) : LibOpenNFS::NFS3::Loader::LoadTrack(argv[1]);
+        if (highStakes) {
+            auto const &raw = *track.nfs4Collision;
+            if (track.environmentRoad.size() != raw.virtualRoad.size() || track.collisionAnimations.size() != raw.animatedObjects.size())
+                throw std::runtime_error("Environment data lost rows or animations");
+            for (unsigned i = 0; i < raw.virtualRoad.size(); ++i) {
+                auto const flags = raw.virtualRoad[i].unknown2[4];
+                auto const &row = track.environmentRoad[i];
+                if (row.position != raw.virtualRoad[i].refPt || row.leftCovered != ((flags & 255) == 2) || row.rightCovered != (((flags >> 8) & 255) == 2))
+                    throw std::runtime_error("Decoded HS environment differs from source");
+            }
+            for (unsigned i = 0; i < raw.animatedObjects.size(); ++i) {
+                auto const &source = raw.animatedObjects[i];
+                auto const &decoded = track.collisionAnimations[i];
+                if (decoded.entityID != source.entityIndex || decoded.delay != source.delay || decoded.frames.size() != source.keyframes.size())
+                    throw std::runtime_error("Collision animation identity changed");
+                for (unsigned j = 0; j < source.keyframes.size(); ++j) {
+                    auto const &frame = source.keyframes[j];
+                    if (decoded.frames[j].position != std::array<std::int32_t,3>{frame.pt.x,frame.pt.y,frame.pt.z} ||
+                        decoded.frames[j].rotation != std::array<std::int16_t,4>{frame.od.x,frame.od.y,frame.od.z,frame.od.w})
+                        throw std::runtime_error("Collision animation precision changed");
+                }
+            }
+        } else {
+            auto const &raw = track.nfs3Collision->virtualRoad;
+            if (track.environmentRoad.size() != raw.size()) throw std::runtime_error("Missing environment roads");
+            for (unsigned i = 0; i < raw.size(); ++i) {
+                auto const flags = (raw[i].unknown >> 16) & 255;
+                unsigned const left = flags >> 4, right = flags & 15;
+                auto const &row = track.environmentRoad[i];
+                if (row.fixedPosition != std::array<std::int32_t,3>{raw[i].refPt.x,raw[i].refPt.y,raw[i].refPt.z} ||
+                    row.leftCovered != ((left ? left : right) == 2) || row.rightCovered != ((right ? right : left) == 2))
+                    throw std::runtime_error("Decoded NFS3 environment differs from source");
+            }
+        }
         if (highStakes) {
             unsigned matched = 0;
             for (auto const &block : track.nfs4Collision->blocks)

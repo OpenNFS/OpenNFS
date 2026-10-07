@@ -18,7 +18,7 @@
 
 using namespace OpenNFS;
 static void ValidateAIProgress(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
-    Config::get().automaticTransmission = true;
+    Config::get().race.automaticTransmission = true;
     auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
     auto racer = std::make_shared<RacerAgent>(RacerData{"Probe", carName}, car, track, 1);
     PhysicsManager physics(track);
@@ -39,11 +39,11 @@ static void ValidateAIProgress(std::shared_ptr<OpenNFS::Track> const &track, cha
 }
 static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics) {
     unsigned animated = 0;
-    if (track.nfsVersion == NFSVersion::NFS_4) {
+    if (track.Assets().nfsVersion == NFSVersion::NFS_4) {
         std::vector<glm::vec3> before;
         for (auto const &entity : track.globalEntities)
             if (entity->Animated())
-                before.push_back(entity->position);
+                before.push_back(entity->Model().position);
         if (!before.empty()) {
             for (unsigned tick = 0; tick < 128; ++tick)
                 physics.StepSimulation(1.f / 64, {});
@@ -51,7 +51,7 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
             bool moved = false;
             for (auto const &entity : track.globalEntities)
                 if (entity->Animated()) {
-                    moved |= glm::distance(entity->position, before[index++]) > .01f;
+                    moved |= glm::distance(entity->Model().position, before[index++]) > .01f;
                     auto const box = entity->GetAABB();
                     for (unsigned axis = 0; axis < 3; ++axis)
                         if (!std::isfinite(box.min[axis]) || !std::isfinite(box.max[axis]))
@@ -62,7 +62,7 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
             std::cout << "High Stakes animation clock and bounds verified\n";
         }
     }
-    for (auto &block : track.trackBlocks)
+    for (auto &block : track.Assets().trackBlocks)
         for (auto &object : block.objects) {
             if (object.animation.empty())
                 continue;
@@ -71,11 +71,11 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
                 at60.Update(1.f / 60);
             for (unsigned i = 0; i < 1440; ++i)
                 at144.Update(1.f / 144);
-            if (glm::distance(at60.position, at144.position) > .01f)
+            if (glm::distance(at60.Model().position, at144.Model().position) > .01f)
                 throw std::runtime_error("Animation depends on render cadence");
             auto const bounds = at60.GetAABB();
             for (auto vertex : object.geometry.m_vertices) {
-                auto const world = glm::vec3(at60.ModelMatrix * glm::vec4(vertex, 1));
+                auto const world = glm::vec3(at60.Model().ModelMatrix * glm::vec4(vertex, 1));
                 if (glm::any(glm::lessThan(world, bounds.min - glm::vec3(.001f))) ||
                     glm::any(glm::greaterThan(world, bounds.max + glm::vec3(.001f))))
                     throw std::runtime_error("Animation escaped its culling bounds");
@@ -86,12 +86,12 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
         for (auto const &entity : block) {
             if (!entity->Dynamic())
                 continue;
-            if (track.nfsVersion == NFSVersion::NFS_4) {
-                if (entity->rigidBody->getInvMass() != 0.f)
+            if (track.Assets().nfsVersion == NFSVersion::NFS_4) {
+                if (entity->RigidBody()->getInvMass() != 0.f)
                     throw std::runtime_error("HS prop was not anchored before break");
                 entity->AnchorProp(false);
             }
-            auto const start = entity->rigidBody->getWorldTransform().getOrigin();
+            auto const start = entity->RigidBody()->getWorldTransform().getOrigin();
             btBoxShape shape(btVector3(1, 1, 1));
             btRigidBody collider(0.f, nullptr, &shape);
             collider.setCollisionFlags(btCollisionObject::CF_KINEMATIC_OBJECT);
@@ -110,7 +110,7 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
             }
             world->removeRigidBody(&collider);
             entity->Update();
-            if ((entity->rigidBody->getWorldTransform().getOrigin() - start).length() < .1f)
+            if ((entity->RigidBody()->getWorldTransform().getOrigin() - start).length() < .1f)
                 throw std::runtime_error("Dynamic prop did not respond to contact");
             std::cout << "Validated " << animated << " animated meshes at 60/144 Hz and dynamic prop contact\n";
             return;
@@ -127,8 +127,8 @@ int main(int argc, char **argv) {
         constexpr int width = 1280, height = 720;
         auto &config = Config::get();
         config.resX = config.windowSizeX = width; config.resY = config.windowSizeY = height;
-        config.debugOverlay = false; config.raceHud = true;
-        config.nfs3Physics = version == NFSVersion::NFS_3; config.hsPhysics = version == NFSVersion::NFS_4;
+        config.display.debugOverlay = false; config.display.raceHud = true;
+        config.race.physicsModel = version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
         if (!glfwInit()) throw std::runtime_error("GLFW failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
@@ -163,6 +163,7 @@ int main(int argc, char **argv) {
                 RaceSession session(window, logger, {}, track, car, assets);
                 auto frame = [&](float mouseX = -1.f, float mouseY = -1.f, bool pressed = false) {
                     glfwPollEvents();
+                    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
                     ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame();
                     if (mouseX >= 0) {
                         ImGui::GetIO().AddFocusEvent(true);
@@ -218,7 +219,7 @@ int main(int argc, char **argv) {
                 auto car = CarLoader::LoadCar(version, argv[3]);
                 auto racer = std::make_shared<PlayerAgent>(input, car, track);
                 physics.RegisterVehicle(car);
-                racer->ResetToVroad((row + int(track->virtualRoad.size()) - i * 4) % track->virtualRoad.size(), 0);
+                racer->ResetToVroad((row + int(track->Assets().virtualRoad.size()) - i * 4) % track->Assets().virtualRoad.size(), 0);
                 car->vehicleState.headlightsActive = true;
                 car->UpdateMeshesToTransform(car->GetVehicleRigidBody()->getWorldTransform());
                 racers.push_back(racer);
@@ -248,7 +249,7 @@ int main(int argc, char **argv) {
             camera.UpdateFrustum();
             HermiteCamera hermite({}, input);
             OrbitalManager orbital;
-            orbital.Configure(track->sky.get(), night, conditions.weather);
+            orbital.Configure(track->Assets().sky.get(), night, conditions.weather);
             orbital.Update(camera);
             auto const direction = orbital.GetActiveGlobalLight()->position;
             auto const matrices = orbital.GetActiveGlobalLight()->cascadeData.lightSpaceMatrices;
@@ -279,7 +280,7 @@ int main(int argc, char **argv) {
             RaceStanding standing{1,2,1,2,100,100,{}, {},false};
             std::vector<unsigned char> without;
             for (bool mirror : {false, true}) {
-                config.rearViewMirror = mirror;
+                config.display.rearViewMirror = mirror;
                 std::vector<double> frameTimes;
                 for (int frame = 0; frame < 50; ++frame) {
                     glfwPollEvents();

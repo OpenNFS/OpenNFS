@@ -3,6 +3,7 @@
 #include "../Renderer/RaceHudRenderer.h"
 #include "../Camera/DrivingView.h"
 #include "../Config.h"
+#include "UIAssets.h"
 
 namespace OpenNFS {
     // Presentation only: the session owns pausing, restarting and leaving a race.
@@ -16,6 +17,9 @@ namespace OpenNFS {
             return false;
         }
         Action Draw(ParamData &parameters, DrivingView &view) {
+            if (!m_assets) m_assets = UIAssets::Acquire();
+            auto const &theme = m_assets->classicTheme;
+            auto ink = [](glm::vec4 c) { return ImGui::ColorConvertFloat4ToU32({c.r, c.g, c.b, c.a}); };
             auto &io = ImGui::GetIO();
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
             float const scale = std::min(io.DisplaySize.x / 640.f, io.DisplaySize.y / 480.f);
@@ -23,7 +27,7 @@ namespace OpenNFS {
             auto &draw = *ImGui::GetForegroundDrawList();
             auto point = [&](float x, float y) { return ImVec2{origin.x + x * scale, origin.y + y * scale}; };
             ImGui::GetBackgroundDrawList()->AddRectFilled({0, 0}, io.DisplaySize, IM_COL32(0, 0, 16, 65));
-            m_art.DrawMenuText(draw, "Paused", point(320, 9), scale * 1.3f, IM_COL32(170, 190, 255, 255));
+            m_art.DrawMenuText(draw, "Paused", point(320, 9), scale * 1.3f, ink(theme.title));
             ImGui::SetNextWindowPos({0, 0});
             ImGui::SetNextWindowSize(io.DisplaySize);
             ImGui::Begin("Race pause", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
@@ -33,12 +37,9 @@ namespace OpenNFS {
                 ImGui::SetCursorScreenPos(top);
                 bool const clicked = ImGui::InvisibleButton(label, {width * scale, 24 * scale});
                 bool const hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
-                draw.AddRectFilled(top, point(x + width * .5f, y + 24), IM_COL32(12, 9, 30, 245), 10 * scale);
-                draw.AddRect(top, point(x + width * .5f, y + 24), IM_COL32(145, 151, 178, 255), 10 * scale, 0, 2 * scale);
-                draw.AddRectFilled(point(x - width * .5f + 6, y + 3), point(x + width * .5f - 6, y + 10),
-                                   IM_COL32(48, 43, 86, 230), 4 * scale);
-                m_art.DrawMenuText(draw, label, point(x, y + 3), scale * .9f,
-                                  hovered ? IM_COL32(255, 238, 70, 255) : IM_COL32(120, 169, 255, 255));
+                auto const &resource = m_assets->images.at(hovered ? theme.hoverResource : theme.buttonResource);
+                draw.AddImage(resource.textureID, top, point(x + width * .5f, y + 24));
+                m_art.DrawMenuText(draw, label, point(x - width * .08f, y + 2), scale * .75f, ink(hovered ? theme.hover : theme.text));
                 return clicked;
             };
             Action action = Action::None;
@@ -62,9 +63,9 @@ namespace OpenNFS {
                 switch (m_page) {
                 case Page::Audio: {
                     ImGui::TextUnformatted("Audio");
-                    float volume = float(config.musicVolume);
-                    if (ImGui::SliderFloat("Music", &volume, 0.f, 1.f)) config.musicVolume = volume;
-                    ImGui::SliderFloat("Effects", &config.effectsVolume, 0.f, 1.f);
+                    float volume = float(config.audio.musicVolume);
+                    if (ImGui::SliderFloat("Music", &volume, 0.f, 1.f)) config.audio.musicVolume = volume;
+                    ImGui::SliderFloat("Effects", &config.audio.effectsVolume, 0.f, 1.f);
                     break;
                 }
                 case Page::Graphics:
@@ -82,14 +83,13 @@ namespace OpenNFS {
                     break;
                 }
                 case Page::Hud: {
-                    ImGui::Checkbox("Display HUD", &config.raceHud);
-                    int theme = int(config.hudTheme);
-                    if (ImGui::Combo("Style", &theme, "Automatic\0NFS3\0High Stakes\0")) config.hudTheme = Config::HudTheme(theme);
-                    ImGui::Checkbox("Analog gauges", &config.analogHud);
-                    ImGui::Checkbox("Rear view mirror", &config.rearViewMirror);
-                    ImGui::Checkbox("Metric", &config.metricHud);
+                    int theme = config.display.HudChoice();
+                    if (ImGui::Combo("Style", &theme, "Automatic\0NFS3\0High Stakes\0Off\0")) config.display.SetHudChoice(theme);
+                    ImGui::Checkbox("Analog gauges", &config.display.analogHud);
+                    ImGui::Checkbox("Rear view mirror", &config.display.rearViewMirror);
+                    ImGui::Checkbox("Metric", &config.display.metricHud);
                     ImGui::Checkbox("Map", &parameters.drawMinimap);
-                    ImGui::Checkbox("Legacy map", &config.legacyMinimap);
+                    ImGui::Checkbox("Legacy map", &config.display.legacyMinimap);
                     break;
                 }
                 case Page::Restart: ImGui::TextWrapped("Restart this race from the starting grid?"); break;
@@ -109,5 +109,6 @@ namespace OpenNFS {
         enum class Page { Main, Graphics, Audio, Controls, Cameras, Hud, Restart, Quit };
         Page m_page{Page::Main};
         RaceHudRenderer m_art;
+        std::shared_ptr<UIAssets const> m_assets;
     };
 }

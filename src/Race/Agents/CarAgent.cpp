@@ -12,8 +12,8 @@ namespace OpenNFS {
         CHECK_F(offset <= 1.f, "Cannot reset to offset larger than +- 1.f on VROAD (Will spawn off track!)");
 
         // Can move this by trk[trackBlockIndex].nodePositions
-        uint32_t nodeNumber{m_track->trackBlocks[trackBlockIndex].virtualRoadStartIndex};
-        uint32_t nPositions{m_track->trackBlocks[trackBlockIndex].nVirtualRoadPositions};
+        uint32_t nodeNumber{m_track->Assets().trackBlocks[trackBlockIndex].virtualRoadStartIndex};
+        uint32_t nPositions{m_track->Assets().trackBlocks[trackBlockIndex].nVirtualRoadPositions};
 
         if (posIndex <= nPositions) {
             nodeNumber += posIndex;
@@ -21,8 +21,8 @@ namespace OpenNFS {
             // Advance the trackblock until we can get to posIndex
             int nExtra = posIndex - static_cast<int>(nPositions);
             while (true) {
-                nodeNumber = m_track->trackBlocks[++trackBlockIndex].virtualRoadStartIndex;
-                nPositions = m_track->trackBlocks[trackBlockIndex].nVirtualRoadPositions;
+                nodeNumber = m_track->Assets().trackBlocks[++trackBlockIndex].virtualRoadStartIndex;
+                nPositions = m_track->Assets().trackBlocks[trackBlockIndex].nVirtualRoadPositions;
                 if (nExtra < nPositions) {
                     nodeNumber += nExtra;
                     break;
@@ -35,15 +35,15 @@ namespace OpenNFS {
 
     void CarAgent::ResetToVroad(int const vroadIndex, float const offset) {
         CHECK_F(offset <= 1.f, "Cannot reset to offset larger than +- 1.f on VROAD (Will spawn off track!)");
-        CHECK_F(vroadIndex < m_track->virtualRoad.size(), "Requested reset to vroad index: %d outside of num vroad chunks", vroadIndex);
+        CHECK_F(vroadIndex < m_track->Assets().virtualRoad.size(), "Requested reset to vroad index: %d outside of num vroad chunks", vroadIndex);
 
         // Go and find the Vroad Data to reset to
-        glm::vec3 vroadPoint{m_track->virtualRoad[vroadIndex].position + m_track->virtualRoad[vroadIndex].respawn};
+        glm::vec3 vroadPoint{m_track->Assets().virtualRoad[vroadIndex].position + m_track->Assets().virtualRoad[vroadIndex].respawn};
         vroadPoint.y -= 0.1;
         glm::quat const carOrientation{glm::conjugate(glm::toQuat(
-            glm::lookAt(vroadPoint, vroadPoint - m_track->virtualRoad[vroadIndex].forward, m_track->virtualRoad[vroadIndex].normal)))};
+            glm::lookAt(vroadPoint, vroadPoint - m_track->Assets().virtualRoad[vroadIndex].forward, m_track->Assets().virtualRoad[vroadIndex].normal)))};
         // Offset horizontally across the right vector from center
-        vroadPoint += offset * m_track->virtualRoad[vroadIndex].right;
+        vroadPoint += offset * m_track->Assets().virtualRoad[vroadIndex].right;
 
         vehicle->SetPositionOnRoad(vroadPoint, carOrientation);
         m_nearestVroadID = static_cast<uint32_t>(vroadIndex);
@@ -53,14 +53,14 @@ namespace OpenNFS {
 
     void CarAgent::_UpdateRoadLocation() {
         auto const origin = vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin();
-        m_nearestVroadID = LocateRoad(m_track->virtualRoad, {origin.x(), origin.y(), origin.z()},
+        m_nearestVroadID = LocateRoad(m_track->Assets().virtualRoad, {origin.x(), origin.y(), origin.z()},
                                      m_hasRoadLocation ? std::optional{m_nearestVroadID} : std::nullopt);
-        m_hasRoadLocation = !m_track->virtualRoad.empty();
+        m_hasRoadLocation = !m_track->Assets().virtualRoad.empty();
         _UpdateTrackblockFromRoad();
     }
 
     void CarAgent::_UpdateTrackblockFromRoad() {
-        for (auto const &block : m_track->trackBlocks) {
+        for (auto const &block : m_track->Assets().trackBlocks) {
             if (m_nearestVroadID >= block.virtualRoadStartIndex &&
                 m_nearestVroadID - block.virtualRoadStartIndex < block.nVirtualRoadPositions) {
                 m_nearestTrackblockID = block.id;

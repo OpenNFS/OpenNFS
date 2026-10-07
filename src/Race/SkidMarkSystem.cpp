@@ -76,8 +76,8 @@ namespace OpenNFS {
             for (unsigned wheel = 0; wheel < 4; ++wheel) {
                 auto const &contact = state.wheelRoads[wheel];
                 auto quad = NFS4::SampleWheelMark(state, scene, tick, wheel, trails.dimensions[wheel], trails.wheels[wheel]);
-                if (quad && contact.block < track.trackBlocks.size()) {
-                    auto origin = track.trackBlocks[contact.block].position;
+                if (quad && contact.block < track.Assets().trackBlocks.size()) {
+                    auto origin = track.Assets().trackBlocks[contact.block].position;
                     origin.x = -origin.x; // Storage stays in original game coordinates.
                     m_originalBlocks[contact.block].Add(*quad, origin, m_markRandom);
                 }
@@ -86,7 +86,7 @@ namespace OpenNFS {
     }
 
     void SkidMarkSystem::UpdateNFS3(Track const &track, std::vector<std::shared_ptr<CarAgent>> const &racers) {
-        m_originalBlocks.resize(track.trackBlocks.size());
+        m_originalBlocks.resize(track.Assets().trackBlocks.size());
         m_originalVehicles.resize(racers.size());
         for (std::size_t racer = 0; racer < racers.size(); ++racer) {
             auto const &car = *racers[racer]->vehicle;
@@ -98,8 +98,8 @@ namespace OpenNFS {
                 auto quad = NFS3::SampleWheelMark(*simulation, wheel, trails.dimensions[wheel], trails.wheels[wheel]);
                 if (!quad) continue;
                 auto const row = simulation->WheelContacts()[wheel].row;
-                for (std::size_t block = 0; block < track.trackBlocks.size(); ++block) {
-                    auto const &source = track.trackBlocks[block];
+                for (std::size_t block = 0; block < track.Assets().trackBlocks.size(); ++block) {
+                    auto const &source = track.Assets().trackBlocks[block];
                     if (row < source.virtualRoadStartIndex || row >= source.virtualRoadStartIndex + source.nVirtualRoadPositions) continue;
                     auto origin = source.position;
                     origin.x = -origin.x;

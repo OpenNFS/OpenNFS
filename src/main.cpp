@@ -73,8 +73,8 @@ class OpenNFSEngine {
                 stateManager.Update(deltaTime);
                 auto const state = stateManager.GetCurrentState();
                 context.menuMusic->Update(state == GameState::MainMenu || state == GameState::VehicleSelection ||
-                                          state == GameState::TrackSelection, Config::get().musicVolume <= 0,
-                                          static_cast<float>(Config::get().musicVolume));
+                                          state == GameState::TrackSelection, Config::get().audio.musicVolume <= 0,
+                                          static_cast<float>(Config::get().audio.musicVolume));
                 if (context.menuMusic->Error() != lastMusicError) {
                     lastMusicError = context.menuMusic->Error();
                     if (!lastMusicError.empty()) LOG(WARNING) << "Menu music: " << lastMusicError;

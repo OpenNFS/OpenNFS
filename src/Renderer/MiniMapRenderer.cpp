@@ -24,7 +24,7 @@ namespace OpenNFS {
 
     void MiniMapRenderer::Render(std::shared_ptr<Track> const &track, std::vector<std::shared_ptr<CarAgent>> const &racers,
                                  int windowWidth, int windowHeight) {
-        if (!Config::get().legacyMinimap) {
+        if (!Config::get().display.legacyMinimap) {
             DrawClassic(*track, racers);
             return;
         }
@@ -47,9 +47,9 @@ namespace OpenNFS {
                 if (entity->Type() != LibOpenNFS::EntityType::ROAD) {
                     continue;
                 }
-                m_miniMapShader.loadTransformationMatrix(rotationMat * entity->ModelMatrix);
+                m_miniMapShader.loadTransformationMatrix(rotationMat * entity->Model().ModelMatrix);
                 m_miniMapShader.loadLayer(1);
-                entity->Render();
+                entity->Model().Render();
             }
         }
 
@@ -69,11 +69,11 @@ namespace OpenNFS {
     }
 
     void MiniMapRenderer::DrawClassic(Track const &track, std::vector<std::shared_ptr<CarAgent>> const &racers) {
-        if (m_mode == 3 || track.virtualRoad.empty() || racers.empty())
+        if (m_mode == 3 || track.Assets().virtualRoad.empty() || racers.empty())
             return;
         if (m_cachedTrack != &track) {
             m_outline.clear();
-            for (auto const &row : track.virtualRoad)
+            for (auto const &row : track.Assets().virtualRoad)
                 m_outline.emplace_back(row.position.x, row.position.z);
             m_mapMinimum = m_mapMaximum = m_outline.front();
             for (auto point : m_outline) {

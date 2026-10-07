@@ -142,3 +142,8 @@ target_link_libraries(TrackEffectsProbe PRIVATE LibOpenNFS)
 
 add_executable(RaceFieldTests RaceFieldTests.cpp)
 add_test(NAME RaceFieldTests COMMAND RaceFieldTests)
+
+add_executable(DriverPolicyTests DriverPolicyTests.cpp)
+target_link_libraries(DriverPolicyTests PRIVATE LibOpenNFS)
+add_test(NAME DriverPolicyTests COMMAND DriverPolicyTests)
+target_compile_definitions(DriverPolicyTests PRIVATE GLM_ENABLE_EXPERIMENTAL)

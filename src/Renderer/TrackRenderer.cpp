@@ -94,8 +94,8 @@ namespace OpenNFS {
         for (auto const &entity : visibleEntities) {
             if (entity->Blend() != LibOpenNFS::TrackBlend::Opaque)
                 continue;
-            m_trackShader.loadTransformMatrix(entity->ModelMatrix);
-            entity->Render();
+            m_trackShader.loadTransformMatrix(entity->Model().ModelMatrix);
+            entity->Model().Render();
         }
         m_trackShader.unbind();
         m_trackShader.HotReload();
@@ -123,8 +123,8 @@ namespace OpenNFS {
         for (auto const &entity : visibleEntities) {
             if (entity->Blend() != LibOpenNFS::TrackBlend::Additive)
                 continue;
-            m_trackShader.loadTransformMatrix(entity->ModelMatrix);
-            entity->Render();
+            m_trackShader.loadTransformMatrix(entity->Model().ModelMatrix);
+            entity->Model().Render();
         }
         m_trackShader.setAdditive(false);
         glDepthMask(depthMask);

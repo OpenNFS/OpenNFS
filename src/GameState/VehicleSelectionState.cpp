@@ -149,7 +149,7 @@ namespace OpenNFS {
     }
 
     void VehicleSelectionState::RefreshPerformance() {
-        VehiclePerformance const performance = m_currentCar ? DescribePerformance(m_currentCar->assetData, Config::get().metricHud)
+        VehiclePerformance const performance = m_currentCar ? DescribePerformance(m_currentCar->assetData, Config::get().display.metricHud)
                                                            : VehiclePerformance{{"Performance data unavailable"}, {}, {}};
         for (auto const &id : {"performancePanel", "performanceTitle", "torqueTitle", "torqueAxis", "torqueGraph"})
             if (auto element = m_uiManager->GetElementWithID(id)) element->visible = m_showPerformance;

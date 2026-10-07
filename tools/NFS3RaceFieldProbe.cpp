@@ -26,9 +26,9 @@ int main(int argc, char **argv) {
         constexpr int width = 1280, height = 720;
         auto &config = Config::get();
         config.resX = config.windowSizeX = width; config.resY = config.windowSizeY = height;
-        config.nRacers = 7; config.automaticTransmission = false;
-        config.debugOverlay = false; config.raceHud = true;
-        config.nfs3Physics = version == NFSVersion::NFS_3; config.hsPhysics = version == NFSVersion::NFS_4;
+        config.race.nRacers = 7; config.race.automaticTransmission = false;
+        config.display.debugOverlay = false; config.display.raceHud = true;
+        config.race.physicsModel = version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
         if (!glfwInit()) throw std::runtime_error("GLFW failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);

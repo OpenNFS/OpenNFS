@@ -77,7 +77,7 @@ namespace OpenNFS {
                     auto const &preset = presets.at(key);
                     roadIndex = preset.value("roadIndex", 0u);
                     if (preset.contains("roadFraction"))
-                        roadIndex = size_t(std::clamp(preset["roadFraction"].get<float>(), 0.0f, 0.999f) * track.virtualRoad.size());
+                        roadIndex = size_t(std::clamp(preset["roadFraction"].get<float>(), 0.0f, 0.999f) * track.Assets().virtualRoad.size());
                     height = preset.value("height", height);
                     setback = preset.value("setback", setback);
                 }
@@ -87,17 +87,17 @@ namespace OpenNFS {
         }
         glm::vec3 target;
         if (study >= 0) {
-            roadIndex = track.virtualRoad.size() * study / 12;
+            roadIndex = track.Assets().virtualRoad.size() * study / 12;
             height = 2.5f;
         }
-        if (!track.virtualRoad.empty()) {
-            auto const &road = track.virtualRoad[roadIndex % track.virtualRoad.size()];
+        if (!track.Assets().virtualRoad.empty()) {
+            auto const &road = track.Assets().virtualRoad[roadIndex % track.Assets().virtualRoad.size()];
             auto forward = glm::length(road.forward) > 0.001f ? glm::normalize(road.forward) : glm::vec3(0, 0, 1);
             camera.position = road.position - forward * setback + glm::vec3(0, height, 0);
             target = road.position + forward * 8.0f + glm::vec3(0, 0.4f, 0);
-        } else if (track.trackBlocks.size() > 1) {
-            camera.position = track.trackBlocks[0].position + glm::vec3(0, 2, 0);
-            target = track.trackBlocks[1].position;
+        } else if (track.Assets().trackBlocks.size() > 1) {
+            camera.position = track.Assets().trackBlocks[0].position + glm::vec3(0, 2, 0);
+            target = track.Assets().trackBlocks[1].position;
         } else {
             camera.position = {0, 2, -5};
             target = {0, 0, 0};
@@ -161,10 +161,10 @@ namespace OpenNFS {
 
     void TrackPreviewCache::MakeRoute(Track const &track, UIResource &image) {
         std::vector<glm::vec2> points;
-        for (auto const &road : track.virtualRoad)
+        for (auto const &road : track.Assets().virtualRoad)
             points.emplace_back(road.position.x, road.position.z);
         if (points.empty())
-            for (auto const &block : track.trackBlocks)
+            for (auto const &block : track.Assets().trackBlocks)
                 points.emplace_back(block.position.x, block.position.z);
         std::vector<unsigned char> pixels(image.width * image.height * 4, 0);
         if (points.size() > 1) {

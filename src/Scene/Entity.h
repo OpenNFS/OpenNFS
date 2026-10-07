@@ -13,14 +13,17 @@
 #include "Entities/TrackEntity.h"
 
 namespace OpenNFS {
-    class Entity final : public IAABB, public GLTrackModel {
+    class Entity final : public IAABB {
       public:
-        explicit Entity(LibOpenNFS::TrackEntity &track_entity);
+        explicit Entity(LibOpenNFS::TrackEntity const &track_entity);
         ~Entity() override = default;
         void Update(float deltaTime = 0.f); // Update Entity position based on Physics engine
         void SetAnimatedPose(glm::vec3 const &position, glm::mat3 const &basis);
         void AnchorProp(bool anchored);
-        void UpdateMatrices() override;
+        void UpdateMatrices();
+        GLTrackModel &Model() { return m_model; }
+        GLTrackModel const &Model() const { return m_model; }
+        btRigidBody *RigidBody() const { return m_collision.body.get(); }
         [[nodiscard]] AABB GetAABB() const override;
         [[nodiscard]] glm::vec3 GetDebugColour() const;
         [[nodiscard]] LibOpenNFS::BaseLight *AsLight() const;
@@ -34,18 +37,23 @@ namespace OpenNFS {
         [[nodiscard]] uint32_t RawFlags() const;
         [[nodiscard]] uint32_t ID() const;
 
-        std::unique_ptr<btRigidBody> rigidBody;
 
       private:
-        btTriangleMesh m_collisionMesh;
-        std::unique_ptr<btCollisionShape> m_collisionShape;
-        std::unique_ptr<btDefaultMotionState> m_motionState;
+        GLTrackModel m_model;
+        struct CollisionResources {
+            // Reverse destruction order: body, motion state, shape, backing mesh.
+            btTriangleMesh mesh;
+            std::unique_ptr<btCollisionShape> shape;
+            std::unique_ptr<btDefaultMotionState> motion;
+            std::unique_ptr<btRigidBody> body;
+        } m_collision;
+        std::unique_ptr<LibOpenNFS::BaseLight> m_light;
         AABB m_boundingBox{};
         glm::vec3 m_localMinimum{}, m_localMaximum{};
         bool m_externalAnimation{};
         glm::mat3 m_animationBasis{1.0f};
         // Reference to the underlying track entity (which may be a BaseLight/TrackLight)
-        LibOpenNFS::TrackEntity *trackEntity{nullptr};
+        LibOpenNFS::TrackEntity const *trackEntity{nullptr};
 
         void _GenCollisionMesh();
         void _GenBoundingBox();

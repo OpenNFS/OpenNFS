@@ -19,6 +19,7 @@ namespace OpenNFS {
     }
 
     void UIAssets::Load() {
+        classicTheme = MenuTheme::Load("../resources/ui/menu/layout/classic/theme.json");
         fonts = UIFont::LoadFonts("../resources/ui/fonts/fonts.json");
         FT_Library ft{};
         if (FT_Init_FreeType(&ft)) throw std::runtime_error("Failed to initialize UI FreeType library");

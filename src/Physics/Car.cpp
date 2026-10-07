@@ -59,7 +59,12 @@ namespace OpenNFS {
         }
     }
 
-    void Car::Update(btDynamicsWorld const *dynamicsWorld, float const dt) {
+    void Car::BeginStep() {
+        if (physicsModel == PhysicsModel::NFS3_PC) BeginNFS3Tick();
+        else if (physicsModel == PhysicsModel::NFS4_PC) PrepareNFS4Input();
+    }
+
+    void Car::FinishStep(btDynamicsWorld const *dynamicsWorld, float const dt) {
         // Update car
         btTransform trans;
         m_vehicleMotionState->getWorldTransform(trans);
@@ -344,6 +349,17 @@ namespace OpenNFS {
         return glm::degrees(atan2(2 * orientation.y * orientation.w - 2 * orientation.x * orientation.z,
                                   1 - 2 * orientation.y * orientation.y - 2 * orientation.z * orientation.z));
     }
+    void Car::ApplyControls(VehicleControls const &controls) {
+        ApplyAccelerationForce(controls.accelerate, controls.reverse);
+        ApplyBrakingForce(controls.brake);
+        ApplySteeringRight(controls.right);
+        ApplySteeringLeft(controls.left);
+        if (controls.steeringAngle) ApplyAbsoluteSteerAngle(*controls.steeringAngle);
+        if (controls.gear) vehicleState.requestedGear = *controls.gear;
+        ApplyHandbrakes(controls.handbrake);
+        ApplyGearChange(controls.shiftUp, controls.shiftDown);
+    }
+
     float Car::GetSpeedKmHour() const {
         if (m_nfs4Simulation) return m_nfs4Simulation->state.handling.planarSpeed * 3.6f;
         if (m_nfs3Simulation) return m_nfs3Simulation->State().motion.localVelocity.z * 3.6f;

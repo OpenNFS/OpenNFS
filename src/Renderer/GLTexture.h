@@ -13,7 +13,7 @@ namespace OpenNFS {
         GLubyte *GetData();
 
         // Utils
-        static GLTexture LoadTexture(NFSVersion tag, LibOpenNFS::TrackTextureAsset &trackTexture);
+        static GLTexture LoadTexture(NFSVersion tag, LibOpenNFS::TrackTextureAsset const &source);
         static GLuint MakeTextureArray(std::map<uint32_t, GLTexture> &textures, bool repeatable);
 
         LibOpenNFS::TrackTextureAsset texture_asset;

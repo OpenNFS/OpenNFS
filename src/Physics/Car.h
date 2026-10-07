@@ -19,6 +19,7 @@
 #include "../Util/ImageLoader.h"
 #include "../Util/Utils.h"
 #include "PhysicsModels.h"
+#include "VehiclePhysics.h"
 #include "VehicleRenderPose.h"
 
 namespace OpenNFS {
@@ -84,18 +85,22 @@ namespace OpenNFS {
         GLuint textureArrayID{}; // Multitextured texture ID
     };
 
-    class Car {
+    class Car : public VehiclePhysics {
         bool m_automaticTransmission{};
       public:
         explicit Car(LibOpenNFS::Car car, std::string const &_assetPath);
         Car(LibOpenNFS::Car const &car, GLuint textureArrayID, std::string const &_assetPath); // Multitextured car
-        ~Car();
-        void Update(btDynamicsWorld const *dynamicsWorld, float dt);
+        ~Car() override;
+        void ApplyControls(VehicleControls const &controls) override;
+        RaceTelemetry Telemetry() const override;
+        PhysicsModel Model() const override { return physicsModel; }
+        void BeginStep() override;
+        void FinishStep(btDynamicsWorld const *dynamicsWorld, float dt) override;
         void UpdateMeshesToTransform(btTransform const &trans, bool avoidPhysics = false,
                                      VehicleRenderPose::Transforms const *renderPose = nullptr);
         void InterpolateMeshes(float fraction);
         void SetPosition(glm::vec3 position, glm::quat orientation);
-        void SetPositionOnRoad(glm::vec3 position, glm::quat orientation);
+        void SetPositionOnRoad(glm::vec3 position, glm::quat orientation) override;
         // Non-owning: the registered vehicle is removed before its physics world dies.
         void SetCollisionWorld(btCollisionWorld const *world) { m_collisionWorld = world; }
         void ApplyAccelerationForce(bool accelerate, bool reverse);
@@ -107,7 +112,7 @@ namespace OpenNFS {
         void ToggleHeadlights();
         void ApplyAbsoluteSteerAngle(float targetAngle);
         [[nodiscard]] float GetCarBodyOrientation() const;
-        [[nodiscard]] float GetSpeedKmHour() const;
+        [[nodiscard]] float GetSpeedKmHour() const override;
 
         // Physics Engine registration
         void SetBulletTransmission(bool automatic) {

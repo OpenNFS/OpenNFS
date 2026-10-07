@@ -69,8 +69,8 @@ namespace OpenNFS {
         for (auto &entity : visibleEntities) {
             if (entity->Blend() == LibOpenNFS::TrackBlend::Additive)
                 continue;
-            m_depthShader.loadTransformMatrix(entity->ModelMatrix);
-            entity->Render();
+            m_depthShader.loadTransformMatrix(entity->Model().ModelMatrix);
+            entity->Model().Render();
         }
 
         // Render cars

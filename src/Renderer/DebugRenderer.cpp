@@ -97,13 +97,13 @@ namespace OpenNFS {
 
     void DebugRenderer::DrawVroad(std::shared_ptr<Track> const &track) const {
         constexpr float vRoadDisplayHeight = 0.2f;
-        uint32_t const nVroad = track->virtualRoad.size();
+        uint32_t const nVroad = track->Assets().virtualRoad.size();
 
         for (uint32_t vroadIdx = 0; vroadIdx < nVroad; ++vroadIdx) {
             // Render COL Vroad? Should I use TRK VROAD to work across HS too?
             if (vroadIdx < nVroad - 1) {
-                LibOpenNFS::TrackVRoad const &curVroad = track->virtualRoad[vroadIdx];
-                LibOpenNFS::TrackVRoad const &nextVroad = track->virtualRoad[vroadIdx + 1];
+                LibOpenNFS::TrackVRoad const &curVroad = track->Assets().virtualRoad[vroadIdx];
+                LibOpenNFS::TrackVRoad const &nextVroad = track->Assets().virtualRoad[vroadIdx + 1];
 
                 glm::vec3 vroadPoint = curVroad.position;
                 glm::vec3 vroadPointNext = nextVroad.position;
@@ -127,22 +127,22 @@ namespace OpenNFS {
     void DebugRenderer::DrawCameraAnimation(std::shared_ptr<Track> const &track) const {
         using namespace LibOpenNFS;
 
-        for (size_t canIdx = 0; canIdx < track->cameraAnimation.size() - 1; ++canIdx) {
+        for (size_t canIdx = 0; canIdx < track->Assets().cameraAnimation.size() - 1; ++canIdx) {
             // Draw CAN positions
-            Shared::CameraAnimPoint const refPt = track->cameraAnimation[canIdx];
-            Shared::CameraAnimPoint const refPtNext = track->cameraAnimation[canIdx + 1];
+            Shared::CameraAnimPoint const refPt = track->Assets().cameraAnimation[canIdx];
+            Shared::CameraAnimPoint const refPtNext = track->Assets().cameraAnimation[canIdx + 1];
             glm::vec3 vroadPoint{LibOpenNFS::Utils::FixedToFloat(refPt.pt) * LibOpenNFS::NFS3::TRACK_SCALE_FACTOR};
             glm::vec3 vroadPointNext{LibOpenNFS::Utils::FixedToFloat(refPtNext.pt) * LibOpenNFS::NFS3::TRACK_SCALE_FACTOR};
             vroadPoint.y += 0.2f;
             vroadPointNext.y += 0.2f;
-            m_bulletDebugDrawer->drawLine(Utils::glmToBullet(vroadPoint + track->trackBlocks[0].position),
-                                          Utils::glmToBullet(vroadPointNext + track->trackBlocks[0].position), btVector3(0, 1, 1));
+            m_bulletDebugDrawer->drawLine(Utils::glmToBullet(vroadPoint + track->Assets().trackBlocks[0].position),
+                                          Utils::glmToBullet(vroadPointNext + track->Assets().trackBlocks[0].position), btVector3(0, 1, 1));
 
             // Draw Rotations (probably interpreted incorrectly)
             glm::quat RotationMatrix{glm::normalize(glm::quat((refPt.od1), refPt.od2, refPt.od3, refPt.od4))};
             glm::vec3 direction = glm::normalize(vroadPoint * RotationMatrix);
-            m_bulletDebugDrawer->drawLine(Utils::glmToBullet(vroadPoint + track->trackBlocks[0].position),
-                                          Utils::glmToBullet(vroadPoint + track->trackBlocks[0].position + direction),
+            m_bulletDebugDrawer->drawLine(Utils::glmToBullet(vroadPoint + track->Assets().trackBlocks[0].position),
+                                          Utils::glmToBullet(vroadPoint + track->Assets().trackBlocks[0].position + direction),
                                           btVector3(0, 0.5, 0.5));
         }
     }

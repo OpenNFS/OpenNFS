@@ -31,7 +31,7 @@ namespace OpenNFS {
         }
         if (playerAgent->vehicle->GetNFS4Simulation()) {
             m_nfs4Rules = std::make_unique<NFS4::RaceRules>(2);
-            auto const &collision = *track->nfs4Collision;
+            auto const &collision = *track->Assets().nfs4Collision;
             auto const roads = NFS4::RoadsFromTrack(collision);
             // Reproducible startup state from the original image's separate AI
             // generator (0x005b2c44/48); race seed selection remains external.
@@ -39,7 +39,7 @@ namespace OpenNFS {
             m_nfs4Race = std::make_unique<NFS4::AIRaceSimulation>(
                 NFS4::RaceProfileFromTrack(collision.forwardSpeed,roads,false),
                 NFS4::RaceProfileFromTrack(collision.reverseSpeed,roads,true),initialLaunchRandom);
-            int const trackIndex = NFS4::OriginalTrackIndex(track->name);
+            int const trackIndex = NFS4::OriginalTrackIndex(track->Assets().name);
             for (std::size_t index=0; index<racers.size(); ++index) {
                 auto &car = *racers[index]->vehicle;
                 auto *simulation = car.GetNFS4Simulation();
@@ -98,7 +98,7 @@ namespace OpenNFS {
 
     // Spawn racers onto the track along Vroad positions at alternating offsets
     void RacerManager::_SpawnRacers(PhysicsManager &physicsManager) {
-        if (Config::get().nRacers == 0)
+        if (Config::get().race.nRacers == 0)
             return;
 
         // Fallback to default racer data if loading failed
@@ -109,11 +109,11 @@ namespace OpenNFS {
 
         auto const &player = racers.front()->vehicle;
         auto const catalog = LoadOpponentCatalog(player->assetData.tag);
-        auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().opponents, Config::get().nRacers);
+        auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().race.opponents, Config::get().race.nRacers);
         std::map<std::string, std::shared_ptr<Car>> templates;
         templates[player->assetData.id] = player;
         float racerSpawnOffset{-0.25f};
-        for (uint32_t racerIdx = 0; racerIdx < Config::get().nRacers; ++racerIdx) {
+        for (uint32_t racerIdx = 0; racerIdx < Config::get().race.nRacers; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();
             auto &racerVehicle = templates[roster[racerIdx]];
             if (!racerVehicle) {

@@ -6,20 +6,23 @@ namespace OpenNFS {
     PlayerAgent::PlayerAgent(InputManager const &inputManager, std::shared_ptr<Car> const &car, std::shared_ptr<Track> const &raceTrack)
         : CarAgent(PLAYER, car, raceTrack), m_inputManager(inputManager) {
         name = "DumbPanda";
-        car->physicsModel = Config::get().nfs3Physics ? PhysicsModel::NFS3_PC :
-            Config::get().hsPhysics ? PhysicsModel::NFS4_PC : PhysicsModel::BULLET;
+        car->physicsModel = Config::get().race.physicsModel;
     }
 
     void PlayerAgent::Simulate() {
         // Update data required for efficient track physics update
         this->_UpdateRoadLocation();
 
-        vehicle->ApplyAccelerationForce(m_inputManager.accelerate, m_inputManager.reverse);
-        vehicle->ApplyBrakingForce(m_inputManager.brakes);
-        vehicle->ApplySteeringRight(m_inputManager.right);
-        vehicle->ApplySteeringLeft(m_inputManager.left);
-        vehicle->ApplyHandbrakes(m_inputManager.handbrakes);
-        vehicle->ApplyGearChange(m_inputManager.shiftUp, m_inputManager.shiftDown);
+        VehicleControls controls;
+        controls.accelerate = m_inputManager.accelerate;
+        controls.reverse = m_inputManager.reverse;
+        controls.brake = m_inputManager.brakes;
+        controls.left = m_inputManager.left;
+        controls.right = m_inputManager.right;
+        controls.handbrake = m_inputManager.handbrakes;
+        controls.shiftUp = m_inputManager.shiftUp;
+        controls.shiftDown = m_inputManager.shiftDown;
+        vehicle->ApplyControls(controls);
 
         if (m_inputManager.reset) {
             ResetToVroad(m_nearestVroadID, 0.f);

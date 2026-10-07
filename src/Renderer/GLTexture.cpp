@@ -12,12 +12,13 @@ namespace OpenNFS {
         return data.data();
     }
 
-    GLTexture GLTexture::LoadTexture(NFSVersion const tag, LibOpenNFS::TrackTextureAsset &trackTextureAsset) {
+    GLTexture GLTexture::LoadTexture(NFSVersion const tag, LibOpenNFS::TrackTextureAsset const &source) {
         // If texture asset already has pixel data (from direct FSH loading), use it directly
-        if (trackTextureAsset.HasPixelData()) {
-            return GLTexture(trackTextureAsset, trackTextureAsset.data);
+        if (source.HasPixelData()) {
+            return GLTexture(source, source.data);
         }
 
+        auto trackTextureAsset = source; // Fallback dimensions belong to this upload.
         // Legacy path: load from bitmap files
         GLsizei width;
         GLsizei height;

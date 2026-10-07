@@ -9,11 +9,16 @@
 #include "Entity.h"
 
 namespace OpenNFS {
-    class Track : public LibOpenNFS::Track {
+    class Track {
+        // Assets outlive all instances which refer to their geometry.
+        LibOpenNFS::Track m_assets;
         static constexpr uint32_t kCullTreeInitialSize{50000};
 
       public:
-        Track(LibOpenNFS::Track const &track);
+        explicit Track(LibOpenNFS::Track track);
+        LibOpenNFS::Track const &Assets() const { return m_assets; }
+        Track(Track const &) = delete;
+        Track &operator=(Track const &) = delete;
         Track() : cullTree(kCullTreeInitialSize) {
         }
         ~Track();
