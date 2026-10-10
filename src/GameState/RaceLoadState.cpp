@@ -8,6 +8,7 @@ namespace OpenNFS {
     }
 
     void RaceLoadState::OnEnter() {
+        Config::get().race.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
         if (m_context.menuMusic)
             m_context.menuMusic->Update(false, false, 0);
         CHECK_F(m_context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");

@@ -11,12 +11,43 @@ int main(int argc, char **argv) {
         bool highStakes = argc == 3;
         auto const track = highStakes ? LibOpenNFS::NFS4::Loader::LoadTrack(argv[1]) : LibOpenNFS::NFS3::Loader::LoadTrack(argv[1]);
         if (highStakes) {
+            LibOpenNFS::NFS4::FrdFile frd;
+            LibOpenNFS::NFS4::FrdFile::Load(std::string(argv[1]) + "/tr.frd", frd);
+            LibOpenNFS::Shared::FshArchive archive;
+            archive.Load(track.texturePath, true);
+            auto const laneTextureBase = static_cast<unsigned>(archive.Textures().size());
+            LibOpenNFS::Shared::FshArchive effects;
+            auto const effectsPath = std::filesystem::path(argv[1]).parent_path().parent_path() / "gameart/sfx.fsh";
+            if (!effects.Load(effectsPath.string())) throw std::runtime_error("Missing lane texture source");
+            for (size_t i = 0; i < frd.trackBlocks.size(); ++i) {
+                auto const &source = frd.trackBlocks[i];
+                auto const &decoded = track.trackBlocks[i];
+                size_t roadVertices = 0, laneVertices = 0, expectedRoadVertices = 0;
+                for (auto const &mesh : decoded.track) roadVertices += mesh.geometry.m_vertices.size();
+                for (auto const &mesh : decoded.lanes) {
+                    laneVertices += mesh.geometry.m_vertices.size();
+                    for (auto id : mesh.geometry.m_textureIndices) {
+                        if (id < laneTextureBase || id >= laneTextureBase + 10)
+                            throw std::runtime_error("Lane references a track texture");
+                        auto const *texture = effects.GetTexture("lin" + std::to_string(id - laneTextureBase));
+                        if (!texture || track.trackTextureAssets.at(id).data != texture->ToRGBA())
+                            throw std::runtime_error("Lane texture differs from original SFX asset");
+                    }
+                }
+                for (unsigned chunk = 4; chunk < 11; ++chunk)
+                    if (chunk != 6) expectedRoadVertices += source.header.sz[chunk] * 6;
+                if (roadVertices != expectedRoadVertices || laneVertices != source.header.sz[6] * 6)
+                    throw std::runtime_error("Road chunks duplicated or discarded triangles");
+            }
+            std::cout << "Road chunk counts and shared lane textures verified\n";
             auto const &raw = *track.nfs4Collision;
             if (track.environmentRoad.size() != raw.virtualRoad.size() || track.collisionAnimations.size() != raw.animatedObjects.size())
                 throw std::runtime_error("Environment data lost rows or animations");
             for (unsigned i = 0; i < raw.virtualRoad.size(); ++i) {
                 auto const flags = raw.virtualRoad[i].unknown2[4];
                 auto const &row = track.environmentRoad[i];
+                if (track.virtualRoad[i].right != raw.virtualRoad[i].right * glm::vec3(-1,1,1))
+                    throw std::runtime_error("HS lateral road direction was scaled or not reflected");
                 if (row.position != raw.virtualRoad[i].refPt || row.leftCovered != ((flags & 255) == 2) || row.rightCovered != (((flags >> 8) & 255) == 2))
                     throw std::runtime_error("Decoded HS environment differs from source");
             }
@@ -39,6 +70,8 @@ int main(int argc, char **argv) {
                 auto const flags = (raw[i].unknown >> 16) & 255;
                 unsigned const left = flags >> 4, right = flags & 15;
                 auto const &row = track.environmentRoad[i];
+                if (track.virtualRoad[i].right != glm::vec3(raw[i].right) / 128.f * glm::vec3(-1,1,1))
+                    throw std::runtime_error("NFS3 lateral road direction was not reflected");
                 if (row.fixedPosition != std::array<std::int32_t,3>{raw[i].refPt.x,raw[i].refPt.y,raw[i].refPt.z} ||
                     row.leftCovered != ((left ? left : right) == 2) || row.rightCovered != ((right ? right : left) == 2))
                     throw std::runtime_error("Decoded NFS3 environment differs from source");

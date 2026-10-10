@@ -59,6 +59,7 @@ namespace OpenNFS {
             {"onPhysics", [this] {
                 auto &config = Config::get();
                 bool const original = m_uiManager->GetSelection("physics") == 1;
+                config.race.preferOriginalPhysics = original;
                 config.race.physicsModel = !original ? PhysicsModel::BULLET :
                     m_context.loadedAssets.carTag == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
                 RefreshSummary();
@@ -138,8 +139,7 @@ namespace OpenNFS {
         bool const nfs3Pair = CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, selection.carTag, selection.trackTag).supported;
         bool const nfs4Pair = CheckPhysicsCompatibility(PhysicsModel::NFS4_PC, selection.carTag, selection.trackTag).supported;
         // Changing the car or track must not leave an incompatible simulation selected.
-        if (!CheckPhysicsCompatibility(config.race.physicsModel, selection.carTag, selection.trackTag).supported)
-            config.race.physicsModel = PhysicsModel::BULLET;
+        config.race.ResolvePhysics(selection.carTag, selection.trackTag);
         std::vector<std::string> physicsOptions{"Physics: Bullet"};
         if (nfs3Pair) physicsOptions.push_back("Physics: NFS3");
         if (nfs4Pair) physicsOptions.push_back("Physics: High Stakes");

@@ -8,6 +8,7 @@
 #include "../src/Menu/TrackModelPreview.h"
 #include <GLFW/glfw3.h>
 #include <NFS3/NFS3Loader.h>
+#include <NFS4/PC/FEDATA/FedataFile.h>
 #include <fstream>
 #include <g3log/logworker.hpp>
 #include <iostream>
@@ -92,10 +93,28 @@ int main(int argc, char **argv) {
                 std::static_pointer_cast<OpenNFS::UIShape>(ui.GetElementWithID("torqueGraph"))->samples = data.torque;
                 }
                 if (std::string(argv[1]).ends_with("-dropdown")) {
-                    ui.SetOptions("carName", {"Ferrari F355", "Lamborghini Diablo SV", "Mercedes CLK GTR"}, 0);
+                    std::vector<std::string> names{"Ferrari F355", "Lamborghini Diablo SV", "Mercedes CLK GTR"};
+                    if (std::string(argv[1]).find("nfs4") != std::string::npos) {
+                        names.clear();
+                        for (auto const &directory : std::filesystem::directory_iterator("assets/car/NFS_4")) {
+                            LibOpenNFS::NFS4::FedataFile data;
+                            if (LibOpenNFS::NFS4::FedataFile::Load((directory.path() / "fedata.eng").string(), data))
+                                names.push_back(data.menuName);
+                        }
+                        if (names.empty()) throw std::runtime_error("No NFS4 menu metadata found");
+                        std::sort(names.begin(), names.end());
+                    }
+                    ui.SetOptions("carName", names, 0);
                     auto dropdown = std::static_pointer_cast<OpenNFS::UIDropdown>(ui.GetElementWithID("carName"));
                     dropdown->ConfigurePopup(width, height);
                     dropdown->Open();
+                    // Draw every scrolling window, including accented names near the end.
+                    for (size_t i = 0; i < names.size(); ++i) {
+                        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                        ui.Render();
+                        dropdown->MoveHighlight(1);
+                    }
+                    std::cout << "Rendered " << names.size() << " dropdown names\n";
                 }
                 glViewport(0, 0, width, height);
                 glEnable(GL_BLEND);

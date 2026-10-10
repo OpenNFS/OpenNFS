@@ -10,6 +10,18 @@ int main() {
     require(!CheckPhysicsCompatibility(PhysicsModel::NFS3_PC, NFSVersion::NFS_3, NFSVersion::NFS_4).supported);
     require(CheckPhysicsCompatibility(PhysicsModel::NFS4_PC, NFSVersion::NFS_4, NFSVersion::NFS_4).supported);
     DisplaySettings settings;
+    RaceSetup race;
+    race.ResolvePhysics(NFSVersion::NFS_3, NFSVersion::NFS_3);
+    require(race.physicsModel == PhysicsModel::NFS3_PC);
+    race.ResolvePhysics(NFSVersion::NFS_4, NFSVersion::NFS_4);
+    require(race.physicsModel == PhysicsModel::NFS4_PC);
+    race.ResolvePhysics(NFSVersion::NFS_3, NFSVersion::NFS_4);
+    require(race.physicsModel == PhysicsModel::BULLET);
+    race.ResolvePhysics(NFSVersion::NFS_3, NFSVersion::NFS_3);
+    require(race.physicsModel == PhysicsModel::NFS3_PC);
+    race.preferOriginalPhysics = false;
+    race.ResolvePhysics(NFSVersion::NFS_4, NFSVersion::NFS_4);
+    require(race.physicsModel == PhysicsModel::BULLET);
     settings.SetHudChoice(2); settings.SetHudChoice(3);
     require(!settings.raceHud && settings.hudTheme == HudTheme::HighStakes);
     settings.SetHudChoice(-1); require(settings.HudChoice() == 3);

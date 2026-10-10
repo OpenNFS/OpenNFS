@@ -45,8 +45,12 @@ namespace OpenNFS {
         // Offset horizontally across the right vector from center
         vroadPoint += offset * m_track->Assets().virtualRoad[vroadIndex].right;
 
-        vehicle->SetPositionOnRoad(vroadPoint, carOrientation);
-        m_nearestVroadID = static_cast<uint32_t>(vroadIndex);
+        PlaceOnRoad(vroadPoint, carOrientation, static_cast<unsigned>(vroadIndex));
+    }
+
+    void CarAgent::PlaceOnRoad(glm::vec3 position, glm::quat orientation, unsigned roadRow) {
+        vehicle->SetPositionOnRoad(position, orientation);
+        m_nearestVroadID = roadRow;
         m_hasRoadLocation = true;
         _UpdateTrackblockFromRoad();
     }

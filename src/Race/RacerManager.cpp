@@ -7,6 +7,7 @@
 #include "Agents/RacerAgent.h"
 #include "NFS4/AIRaceAssets.h"
 #include "OpponentRoster.h"
+#include "StartingGrid.h"
 #include <map>
 #include "../Physics/NFS4/NFS4CarpAdapter.h"
 #include "../Physics/NFS3/NFS3CarpAdapter.h"
@@ -22,6 +23,7 @@ namespace OpenNFS {
         this->_LoadRacerData(RACER_NAME_PATH);
         this->_InitialisePlayerVehicle(playerAgent, physicsManager);
         this->_SpawnRacers(physicsManager);
+        this->_PlaceStartingGrid();
         if (playerAgent->vehicle->GetNFS3Simulation()) {
             physicsManager.SetNFS3ControlTick([this] {
                 if (!m_simulationEnabled) return;
@@ -89,14 +91,13 @@ namespace OpenNFS {
         return {activeTrackblockIDs.begin(), activeTrackblockIDs.end()};
     }
 
-    // Reset player character to start and add the player vehicle into the list of racers
+    // Register the player before building the opponent roster and placing the grid.
     void RacerManager::_InitialisePlayerVehicle(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager) {
         physicsManager.RegisterVehicle(playerAgent->vehicle);
-        playerAgent->ResetToIndexInTrackblock(0, 0, 0.f);
         racers.emplace_back(playerAgent);
     }
 
-    // Spawn racers onto the track along Vroad positions at alternating offsets
+    // Construct and register opponents; grid placement needs the complete field.
     void RacerManager::_SpawnRacers(PhysicsManager &physicsManager) {
         if (Config::get().race.nRacers == 0)
             return;
@@ -112,7 +113,6 @@ namespace OpenNFS {
         auto const roster = SelectOpponentRoster(catalog, player->assetData.id, Config::get().race.opponents, Config::get().race.nRacers);
         std::map<std::string, std::shared_ptr<Car>> templates;
         templates[player->assetData.id] = player;
-        float racerSpawnOffset{-0.25f};
         for (uint32_t racerIdx = 0; racerIdx < Config::get().race.nRacers; ++racerIdx) {
             uint32_t const racerDataIdx = racerIdx % m_racerData.size();
             auto &racerVehicle = templates[roster[racerIdx]];
@@ -141,9 +141,27 @@ namespace OpenNFS {
             LOG(INFO) << "Opponent " << racerIdx + 1 << ": " << racerVehicle->assetData.id;
             auto racer{std::make_shared<RacerAgent>(m_racerData[racerDataIdx], racerVehicle, m_currentTrack, racerIdx + 1)};
             physicsManager.RegisterVehicle(racer->vehicle);
-            racer->ResetToIndexInTrackblock(0, static_cast<int>(racerIdx + 1), racerSpawnOffset);
-            racerSpawnOffset = -racerSpawnOffset;
             racers.emplace_back(racer);
+        }
+    }
+
+    void RacerManager::_PlaceStartingGrid() {
+        float width = 0, length = 0;
+        for (auto const &racer : racers) {
+            auto const [low, high] = Utils::GenDimensions(racer->vehicle->carBodyModel.m_vertices);
+            width = std::max(width, high.x - low.x);
+            length = std::max(length, high.z - low.z);
+        }
+        auto const grid = BuildStartingGrid(m_currentTrack->Assets().virtualRoad,
+                                            static_cast<unsigned>(racers.size()), width, length);
+        for (size_t index = 0; index < racers.size(); ++index) {
+            // Keep roster/rule indices stable: player is index zero, last on grid.
+            auto const &slot = grid[index == 0 ? racers.size() - 1 : index - 1];
+            racers[index]->PlaceOnRoad(slot.position, slot.orientation, slot.roadRow);
+            if (auto *simulation = racers[index]->vehicle->GetNFS4Simulation()) {
+                // The initial crossing starts lap one; it must not complete a lap.
+                simulation->state.raceProgress.reverseCrossings = 1;
+            }
         }
     }
 

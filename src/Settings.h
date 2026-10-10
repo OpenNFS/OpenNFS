@@ -1,6 +1,7 @@
 #pragma once
 #include "Race/OpponentSettings.h"
 #include "Physics/PhysicsModels.h"
+#include "Physics/PhysicsCompatibility.h"
 #include <cstdint>
 
 namespace OpenNFS {
@@ -26,6 +27,13 @@ namespace OpenNFS {
         std::uint32_t nRacers{};
         OpponentSettings opponents;
         bool automaticTransmission{}, raceWeather{}, raceNight{};
-        PhysicsModel physicsModel{PhysicsModel::BULLET};
+        bool preferOriginalPhysics{true};
+        PhysicsModel physicsModel{PhysicsModel::NFS3_PC};
+        void ResolvePhysics(NFSVersion car, NFSVersion track) {
+            physicsModel = PhysicsModel::BULLET;
+            if (!preferOriginalPhysics) return;
+            for (auto model : {PhysicsModel::NFS3_PC, PhysicsModel::NFS4_PC})
+                if (CheckPhysicsCompatibility(model, car, track).supported) physicsModel = model;
+        }
     };
 }

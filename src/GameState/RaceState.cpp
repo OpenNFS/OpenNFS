@@ -5,6 +5,7 @@ namespace OpenNFS {
     }
 
     void RaceState::OnEnter() {
+        Config::get().race.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
         if (m_context.preparedRace) {
             m_raceSession = std::move(m_context.preparedRace);
             m_raceActive = true;

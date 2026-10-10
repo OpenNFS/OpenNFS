@@ -33,6 +33,7 @@ namespace OpenNFS {
       private:
         void _InitialisePlayerVehicle(std::shared_ptr<PlayerAgent> const &playerAgent, PhysicsManager &physicsManager);
         void _SpawnRacers(PhysicsManager &physicsManager);
+        void _PlaceStartingGrid();
         void _LoadRacerData(std::string const &jsonPath);
 
         PhysicsManager &m_physicsManager; // Outlives this manager and its callbacks.

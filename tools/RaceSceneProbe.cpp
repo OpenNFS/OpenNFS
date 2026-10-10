@@ -40,18 +40,25 @@ static void ValidateAIProgress(std::shared_ptr<OpenNFS::Track> const &track, cha
 static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics) {
     unsigned animated = 0;
     if (track.Assets().nfsVersion == NFSVersion::NFS_4) {
-        std::vector<glm::vec3> before;
+        std::vector<glm::mat4> before;
         for (auto const &entity : track.globalEntities)
             if (entity->Animated())
-                before.push_back(entity->Model().position);
+                before.push_back(entity->Model().ModelMatrix);
         if (!before.empty()) {
-            for (unsigned tick = 0; tick < 128; ++tick)
-                physics.StepSimulation(1.f / 64, {});
-            unsigned index = 0;
             bool moved = false;
+            for (unsigned tick = 0; tick < 128; ++tick) {
+                physics.StepSimulation(1.f / 64, {});
+                unsigned index = 0;
+                for (auto const &entity : track.globalEntities)
+                    if (entity->Animated()) {
+                        // Rotation-only animations and complete loops also advance.
+                        auto const &initial = before[index++];
+                        for (unsigned column = 0; column < 4; ++column)
+                            moved |= glm::distance(entity->Model().ModelMatrix[column], initial[column]) > .001f;
+                    }
+            }
             for (auto const &entity : track.globalEntities)
                 if (entity->Animated()) {
-                    moved |= glm::distance(entity->Model().position, before[index++]) > .01f;
                     auto const box = entity->GetAABB();
                     for (unsigned axis = 0; axis < 3; ++axis)
                         if (!std::isfinite(box.min[axis]) || !std::isfinite(box.max[axis]))
@@ -214,8 +221,51 @@ int main(int argc, char **argv) {
             PhysicsManager physics(track);
             InputManager input(window);
             std::vector<std::shared_ptr<CarAgent>> racers;
+            std::unique_ptr<RacerManager> gridManager;
+            bool const gridProbe = argc == 8 && std::string(argv[7]) == "grid";
             int const row = std::stoi(argv[4]);
-            for (int i = 0; i < 2; ++i) {
+            if (gridProbe) {
+                config.race.nRacers = 7;
+                auto car = CarLoader::LoadCar(version, argv[3]);
+                auto player = std::make_shared<PlayerAgent>(input, car, track);
+                gridManager = std::make_unique<RacerManager>(player, physics, track);
+                racers = gridManager->racers;
+                for (size_t i = 0; i < racers.size(); ++i) {
+                    auto const &vehicle = *racers[i]->vehicle;
+                    auto const origin = vehicle.GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                    std::cout << "Grid " << i << ": " << origin.x() << ',' << origin.y() << ',' << origin.z() << '\n';
+                    for (size_t j = 0; j < i; ++j) {
+                        struct Contact : btCollisionWorld::ContactResultCallback {
+                            bool overlap{};
+                            btScalar addSingleResult(btManifoldPoint &point, btCollisionObjectWrapper const *, int, int,
+                                                     btCollisionObjectWrapper const *, int, int) override {
+                                overlap |= point.getDistance() < -.01f;
+                                return 0;
+                            }
+                        } contact;
+                        physics.GetDynamicsWorld()->contactPairTest(vehicle.GetVehicleRigidBody(),
+                            racers[j]->vehicle->GetVehicleRigidBody(), contact);
+                        if (contact.overlap) throw std::runtime_error("Starting cars overlap");
+                    }
+                    if (auto const *simulation = vehicle.GetNFS4Simulation(); simulation &&
+                        simulation->state.raceProgress.reverseCrossings != 1)
+                        throw std::runtime_error("Grid crossing would complete a lap");
+                }
+                std::cout << "Eight-car starting grid has no overlapping chassis\n";
+                std::vector<btVector3> initialPositions;
+                for (auto const &racer : racers)
+                    initialPositions.push_back(racer->vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin());
+                unsigned const placementTicks = version == NFSVersion::NFS_3 ? 128 : 1;
+                for (unsigned tick = 0; tick < placementTicks; ++tick)
+                    physics.StepSimulation(1.f / 64, gridManager->GetRacerResidentTrackblocks());
+                for (size_t i = 0; i < racers.size(); ++i) {
+                    auto offset = racers[i]->vehicle->GetVehicleRigidBody()->getWorldTransform().getOrigin() - initialPositions[i];
+                    offset.setY(0);
+                    if (offset.length() > .5f) throw std::runtime_error("Starting grid jumped on simulation startup");
+                }
+                std::cout << "Grid placement stable through " << placementTicks << " startup ticks\n";
+            }
+            for (int i = 0; !gridProbe && i < 2; ++i) {
                 auto car = CarLoader::LoadCar(version, argv[3]);
                 auto racer = std::make_shared<PlayerAgent>(input, car, track);
                 physics.RegisterVehicle(car);
@@ -229,6 +279,10 @@ int main(int argc, char **argv) {
             auto const forward = body.orientation * glm::vec3(0,0,1);
             camera.position = body.position - forward * 6.f + glm::vec3(0,2,0);
             camera.viewMatrix = glm::lookAt(camera.position, body.position + forward * 10.f, glm::vec3(0,1,0));
+            if (gridProbe) {
+                camera.position = body.position - forward * 7.f + glm::vec3(0,15,0);
+                camera.viewMatrix = glm::lookAt(camera.position, body.position + forward * 14.f, glm::vec3(0,1,0));
+            }
             camera.projectionMatrix = glm::perspective(glm::radians(65.f), float(width) / height, .1f, 800.f);
             bool const cameraProbe = argc == 8 && std::string(argv[7]).starts_with("camera");
             if (cameraProbe) {
@@ -268,7 +322,7 @@ int main(int argc, char **argv) {
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
             parameters.drawMinimap = argc == 8;
-            if (argc == 8 && !cameraProbe)
+            if (argc == 8 && !cameraProbe && !gridProbe)
                 for (int mode = 0; mode < std::stoi(argv[7]); ++mode)
                     renderer.CycleMap();
             std::array<RaceFieldEntry, 8> field{{

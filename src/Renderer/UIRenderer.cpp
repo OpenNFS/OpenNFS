@@ -1,3 +1,4 @@
+#include "../UI/Utf8.h"
 #include "UIRenderer.h"
 
 #include "../UI/UIButton.h"
@@ -289,33 +290,9 @@ namespace OpenNFS {
         glBindVertexArray(atlas.GetVAO());
         // Iterate through all characters
 
-        for (int i = 0; i < text.length(); ++i) {
-            // Calculate the code point of the current character
-            uint32_t ch_idx = 0;
-            if ((text[i] & 128)) {
-                if ((text[i] & 64) && (text[i] & 32) && (text[i] & 16)) {
-                    ch_idx = ((uint32_t)(text[i] & 0x0E)) << 18;
-                    ch_idx += ((uint32_t)(text[i+1] & 0x3F)) << 12;
-                    ch_idx += ((uint32_t)(text[i+2] & 0x3F)) << 6;
-                    ch_idx += (uint32_t)(text[i+3] & 0x3F);
-                    i += 3;
-                } else if ((text[i] & 64) && (text[i] & 32)) {
-                    ch_idx = ((uint32_t)(text[i] & 0x0F)) << 12;
-                    ch_idx += ((uint32_t)(text[i+1] & 0x3F)) << 6;
-                    ch_idx += (uint32_t)(text[i+2] & 0x3F);
-                    i += 2;
-                } else if ((text[i] & 64)) {
-                    ch_idx = ((uint32_t)(text[i] & 0x1F)) << 6;
-                    ch_idx += (uint32_t)(text[i+1] & 0x3F);
-                    i += 1;
-                } else {
-                    // This is invalid
-                    continue;
-                }
-            } else {
-                // This is just an ascii character
-                ch_idx = (uint32_t) text[i];
-            }
+        std::string_view remaining = text;
+        while (!remaining.empty()) {
+            auto const ch_idx = NextUtf8CodePoint(remaining);
 
             auto const &ch = atlas.GetCharacter(ch_idx);
 

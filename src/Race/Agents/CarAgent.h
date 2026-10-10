@@ -20,6 +20,7 @@ namespace OpenNFS {
         }
         void ResetToIndexInTrackblock(int trackBlockIndex, int posIndex, float offset);
         void ResetToVroad(int vroadIndex, float offset);
+        void PlaceOnRoad(glm::vec3 position, glm::quat orientation, unsigned roadRow);
         virtual void Simulate() = 0;
 
         std::string name;
