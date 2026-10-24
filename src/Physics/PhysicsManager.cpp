@@ -253,8 +253,10 @@ namespace OpenNFS {
         // Update their world bounds before the next visibility query.
         for (auto const &block : m_track->perTrackblockEntities) {
             for (auto const &entity : block) {
-                if (!entity->Animated() && !entity->Dynamic())
+                if (!entity->Animated() && !entity->Dynamic()) {
+                    entity->Model().AdvanceTextures(dt);
                     continue;
+                }
                 entity->Update(dt);
                 m_track->cullTree.updateObject(entity);
             }

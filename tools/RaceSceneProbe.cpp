@@ -2,6 +2,7 @@
 #include "../src/Loaders/TrackLoader.h"
 #include "../src/Physics/CollisionMasks.h"
 #include "../src/Physics/PhysicsManager.h"
+#include "../src/Physics/BulletVehicle.h"
 #include "../src/Race/Agents/PlayerAgent.h"
 #include "../src/Race/Agents/RacerAgent.h"
 #include "../src/Camera/CarCamera.h"
@@ -69,8 +70,12 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
             std::cout << "High Stakes animation clock and bounds verified\n";
         }
     }
-    for (auto &block : track.Assets().trackBlocks)
-        for (auto &object : block.objects) {
+    std::vector<LibOpenNFS::TrackEntity const *> scenery;
+    for (auto const &block : track.Assets().trackBlocks)
+        for (auto const &object : block.objects) scenery.push_back(&object);
+    for (auto const &object : track.Assets().globalObjects) scenery.push_back(&object);
+    for (auto const *source : scenery) {
+            auto const &object = *source;
             if (object.animation.empty())
                 continue;
             Entity at60(object), at144(object);
@@ -89,6 +94,7 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
             }
             ++animated;
         }
+    std::cout << "Verified " << animated << " scenery animations at 60/144 Hz\n";
     for (auto const &block : track.perTrackblockEntities)
         for (auto const &entity : block) {
             if (!entity->Dynamic())
@@ -127,15 +133,21 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
 int main(int argc, char **argv) {
     try {
         if (argc != 7 && argc != 8)
-            throw std::runtime_error("Usage: RaceSceneProbe 3|4 track car road-row day|night output-prefix [map-mode]");
+            throw std::runtime_error("Usage: RaceSceneProbe 2|se|3|4 track car road-row day|night output-prefix [map-mode|grazing|grid|paint|cameraN|textures|bullet] (2/se use an NFS4 car)");
         auto logger = std::make_shared<Logger>();
-        auto const version = std::string(argv[1]) == "4" ? NFSVersion::NFS_4 : NFSVersion::NFS_3;
+        auto const version = std::string(argv[1]) == "4" ? NFSVersion::NFS_4 :
+            std::string(argv[1]) == "2" ? NFSVersion::NFS_2 : std::string(argv[1]) == "se" ? NFSVersion::NFS_2_SE : NFSVersion::NFS_3;
+        bool const bulletProbe = argc == 8 && std::string(argv[7]) == "bullet";
+        bool const textureProbe = argc == 8 && std::string(argv[7]) == "textures";
+        auto const carVersion = bulletProbe || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? NFSVersion::NFS_4 : version;
         bool const night = std::string(argv[5]) == "night";
         constexpr int width = 1280, height = 720;
         auto &config = Config::get();
         config.resX = config.windowSizeX = width; config.resY = config.windowSizeY = height;
         config.display.debugOverlay = false; config.display.raceHud = true;
-        config.race.physicsModel = version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
+        config.race.physicsModel = bulletProbe || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? PhysicsModel::BULLET :
+            version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
+        if (bulletProbe) config.race.automaticTransmission = true;
         if (!glfwInit()) throw std::runtime_error("GLFW failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
@@ -158,6 +170,19 @@ int main(int argc, char **argv) {
             LibOpenNFS::Shared::TrackConditions conditions;
             conditions.night = night;
             auto track = TrackLoader::Load(version, argv[2], conditions);
+            unsigned textureClips = 0;
+            auto reportTextures = [&](auto const &objects, unsigned block) {
+                for (auto const &object : objects)
+                    for (auto const &clip : object.geometry.textureAnimations) {
+                        if (textureClips++ < 12) std::cout << "Texture animation block=" << block << " frames=" << clip.frames.size()
+                            << " first=" << clip.frames.front().texture << " seconds=" << clip.frameSeconds << '\n';
+                    }
+            };
+            for (auto const &block : track->Assets().trackBlocks) {
+                reportTextures(block.track, block.id); reportTextures(block.objects, block.id);
+            }
+            reportTextures(track->Assets().globalObjects, 9999);
+            std::cout << "Texture clips=" << textureClips << '\n';
             if (argc == 8 && std::string(argv[7]) == "ai") {
                 ValidateAIProgress(track, argv[3]);
                 ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplGlfw_Shutdown(); ImPlot::DestroyContext(); ImGui::DestroyContext();
@@ -165,7 +190,7 @@ int main(int argc, char **argv) {
                 return 0;
             }
             if (argc == 8 && std::string(argv[7]) == "pause-session") {
-                auto car = CarLoader::LoadCar(version, argv[3]);
+                auto car = CarLoader::LoadCar(carVersion, argv[3]);
                 AssetData assets{version, argv[3], version, argv[2]};
                 RaceSession session(window, logger, {}, track, car, assets);
                 auto frame = [&](float mouseX = -1.f, float mouseY = -1.f, bool pressed = false) {
@@ -226,7 +251,7 @@ int main(int argc, char **argv) {
             int const row = std::stoi(argv[4]);
             if (gridProbe) {
                 config.race.nRacers = 7;
-                auto car = CarLoader::LoadCar(version, argv[3]);
+                auto car = CarLoader::LoadCar(carVersion, argv[3]);
                 auto player = std::make_shared<PlayerAgent>(input, car, track);
                 gridManager = std::make_unique<RacerManager>(player, physics, track);
                 racers = gridManager->racers;
@@ -266,13 +291,32 @@ int main(int argc, char **argv) {
                 std::cout << "Grid placement stable through " << placementTicks << " startup ticks\n";
             }
             for (int i = 0; !gridProbe && i < 2; ++i) {
-                auto car = CarLoader::LoadCar(version, argv[3]);
+                auto car = CarLoader::LoadCar(carVersion, argv[3]);
                 auto racer = std::make_shared<PlayerAgent>(input, car, track);
                 physics.RegisterVehicle(car);
                 racer->ResetToVroad((row + int(track->Assets().virtualRoad.size()) - i * 4) % track->Assets().virtualRoad.size(), 0);
                 car->vehicleState.headlightsActive = true;
                 car->UpdateMeshesToTransform(car->GetVehicleRigidBody()->getWorldTransform());
                 racers.push_back(racer);
+            }
+            if (bulletProbe) {
+                auto car = racers.front()->vehicle;
+                auto *vehicle = static_cast<BulletVehicle *>(car->GetVehicle());
+                std::vector<uint32_t> blocks;
+                for (auto const &block : track->Assets().trackBlocks) blocks.push_back(block.id);
+                bool shifted = false;
+                for (unsigned tick = 0; tick < 640; ++tick) {
+                    car->ApplyAccelerationForce(true, false);
+                    physics.StepSimulation(1.f/64, blocks);
+                    shifted |= vehicle->output.gear > 2;
+                    if (tick % 64 == 63) {
+                        std::cout << "Bullet second=" << (tick+1)/64 << " speed=" << car->GetVehicleRigidBody()->getLinearVelocity().length()
+                                  << " gear=" << vehicle->output.gear << " rpm=" << vehicle->output.rpm
+                                  << " force=" << vehicle->output.engineForce[2] << '\n';
+                    }
+                }
+                if (!shifted) throw std::runtime_error("Bullet automatic failed to leave first gear in ten seconds");
+                return 0;
             }
             BaseCamera camera(FOLLOW_CAR, input);
             auto const &body = racers.front()->vehicle->carBodyModel;
@@ -282,6 +326,11 @@ int main(int argc, char **argv) {
             if (gridProbe) {
                 camera.position = body.position - forward * 7.f + glm::vec3(0,15,0);
                 camera.viewMatrix = glm::lookAt(camera.position, body.position + forward * 14.f, glm::vec3(0,1,0));
+            }
+            bool const grazingProbe = argc == 8 && std::string(argv[7]) == "grazing";
+            if (grazingProbe) {
+                camera.position = body.position + forward * 5.f + glm::vec3(0,.25f,0);
+                camera.viewMatrix = glm::lookAt(camera.position, camera.position + forward * 50.f - glm::vec3(0,1,0), glm::vec3(0,1,0));
             }
             camera.projectionMatrix = glm::perspective(glm::radians(65.f), float(width) / height, .1f, 800.f);
             bool const cameraProbe = argc == 8 && std::string(argv[7]).starts_with("camera");
@@ -300,7 +349,62 @@ int main(int argc, char **argv) {
                               << " meshes, " << transparent << " transparent pixels\n";
                 }
             }
+            if (textureProbe) {
+                bool found = false;
+                auto aim = [&](auto const &objects) {
+                    for (auto const &object : objects) {
+                        if (found || object.geometry.textureAnimations.empty()) continue;
+                        auto const &g = object.geometry;
+                        auto const vertex = g.textureAnimations.front().firstVertex;
+                        glm::vec3 centre(0);
+                        for (size_t i = 0; i < 6; ++i) centre += g.m_vertices.at(vertex+i) / 6.f;
+                        centre += g.position;
+                        auto normal = glm::normalize(g.m_normals.at(vertex));
+                        auto nearest = track->Assets().virtualRoad.front().position;
+                        for (auto const &road : track->Assets().virtualRoad)
+                            if (glm::distance(road.position, centre) < glm::distance(nearest, centre)) nearest = road.position;
+                        float const side = glm::dot(nearest - centre, normal) >= 0 ? -1.f : 1.f;
+                        camera.position = centre + normal * (8.f * side) + glm::vec3(0,2,0);
+                        std::cout << "Texture camera target " << centre.x << "," << centre.y << "," << centre.z << " normal " << normal.x << "," << normal.y << "," << normal.z << "\n";
+                        camera.viewMatrix = glm::lookAt(camera.position, centre, glm::abs(normal.y) > .9f ? glm::vec3(0,0,1) : glm::vec3(0,1,0));
+                        found = true;
+                    }
+                };
+                for (auto const &block : track->Assets().trackBlocks) { aim(block.track); aim(block.objects); }
+                aim(track->Assets().globalObjects);
+                if (!found) throw std::runtime_error("Track contains no texture animations");
+            }
             camera.UpdateFrustum();
+            if (argc == 8 && std::string(argv[7]) == "paint") {
+                auto car = racers.front()->vehicle;
+                CarRenderer paintRenderer;
+                GlobalLight light(body.position, camera.position + glm::vec3(0,5,0));
+                light.colour = glm::vec4(1.f); light.attenuation = {1,0,0};
+                std::vector<unsigned char> red;
+                for (unsigned variant = 0; variant < 2; ++variant) {
+                    auto paint = car->assetData.metadata.colours.at(0);
+                    paint.colour = variant ? glm::vec4(0,0,1,1) : glm::vec4(1,0,0,1);
+                    car->SetColour(paint);
+                    glClearColor(.05f,.05f,.05f,1);
+                    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                    paintRenderer.Render(car, camera, {&light}, 0, true);
+                    if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Paint shader GL failure");
+                    std::vector<unsigned char> pixels(width * height * 3);
+                    glReadPixels(0,0,width,height,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
+                    if (!variant) red = pixels;
+                    else {
+                        unsigned recoloured = 0;
+                        for (size_t pixel = 0; pixel < pixels.size(); pixel += 3)
+                            recoloured += red[pixel] > red[pixel+2] + 30 && pixels[pixel+2] > pixels[pixel] + 30;
+                        if (recoloured < 3000) throw std::runtime_error("Primary paint did not recolour the car body");
+                        std::cout << "Primary paint changed " << recoloured << " body pixels from red to blue\n";
+                    }
+                    std::ofstream out(std::string(argv[6]) + (variant ? "-blue.ppm" : "-red.ppm"), std::ios::binary);
+                    out << "P6\n" << width << ' ' << height << "\n255\n";
+                    for (int y = height-1; y >= 0; --y) out.write(reinterpret_cast<char const *>(pixels.data()+y*width*3),width*3);
+                }
+                return 0;
+            }
             HermiteCamera hermite({}, input);
             OrbitalManager orbital;
             orbital.Configure(track->Assets().sky.get(), night, conditions.weather);
@@ -322,7 +426,7 @@ int main(int argc, char **argv) {
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
             parameters.drawMinimap = argc == 8;
-            if (argc == 8 && !cameraProbe && !gridProbe)
+            if (argc == 8 && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe)
                 for (int mode = 0; mode < std::stoi(argv[7]); ++mode)
                     renderer.CycleMap();
             std::array<RaceFieldEntry, 8> field{{
@@ -334,7 +438,8 @@ int main(int argc, char **argv) {
             RaceStanding standing{1,2,1,2,100,100,{}, {},false};
             std::vector<unsigned char> without;
             for (bool mirror : {false, true}) {
-                config.display.rearViewMirror = mirror;
+                config.display.rearViewMirror = mirror && !textureProbe;
+                if (textureProbe && mirror) physics.UpdateTrackPresentation(.16f);
                 std::vector<double> frameTimes;
                 for (int frame = 0; frame < 50; ++frame) {
                     glfwPollEvents();
@@ -350,10 +455,15 @@ int main(int argc, char **argv) {
                 std::vector<unsigned char> pixels(width * height * 3);
                 glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
                 if (!mirror) without = pixels;
-                else {
+                else if (textureProbe) {
+                    size_t changes = 0;
+                    for (size_t i = 0; i < pixels.size(); ++i) changes += pixels[i] != without[i];
+                    if (changes < 100) throw std::runtime_error("Animated texture did not change rendered pixels");
+                    std::cout << "Animated texture changed " << changes << " colour channels\n";
+                } else {
                     auto const directory = std::filesystem::path(RESOURCE_PATH) / (version == NFSVersion::NFS_4 ? "NFS_4/data/gameart" : "NFS_3/gamedata/dashhud");
                     auto layout = HudLayout::Load(directory / (version == NFSVersion::NFS_4 ? "hud0.pos" : "edef.pos"),
-                                                 version);
+                                                 version == NFSVersion::NFS_4 ? NFSVersion::NFS_4 : NFSVersion::NFS_3);
                     auto const *rectangle = layout.Find(version == NFSVersion::NFS_4 ? "RearView" : "RacerRearView");
                     if (!rectangle) throw std::runtime_error("Mirror rectangle missing");
                     size_t changed{}; std::set<unsigned> colours;

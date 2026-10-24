@@ -1,5 +1,6 @@
 #include <NFS2/NFS2Loader.h>
 #include <Shared/FSH/FshArchive.h>
+#include <Shared/HRZ/TrackSky.h>
 #include <cmath>
 #include <iostream>
 
@@ -9,6 +10,9 @@ int main(int argc, char **argv) {
             throw std::runtime_error("Usage: NFS2TrackProbe track-base-path 2|se");
         auto const version = std::string(argv[2]) == "se" ? NFSVersion::NFS_2_SE : NFSVersion::NFS_2;
         auto const track = LibOpenNFS::NFS2::Loader<LibOpenNFS::NFS2::PC>::LoadTrack(version, argv[1]);
+        if (!track.sky || track.sky->panorama.rgba.empty() ||
+            track.sky->panorama.rgba.size() != size_t(track.sky->panorama.width) * track.sky->panorama.height * 4)
+            throw std::runtime_error("Missing NFS2 horizon");
         LibOpenNFS::NFS2::TrkFile<LibOpenNFS::NFS2::PC> rawTrack;
         if (!LibOpenNFS::NFS2::TrkFile<LibOpenNFS::NFS2::PC>::Load(std::string(argv[1]) + ".trk", rawTrack, version))
             throw std::runtime_error("Cannot load reference geometry");
@@ -33,6 +37,15 @@ int main(int argc, char **argv) {
         }
         std::size_t vertices = 0;
         auto check = [&](auto const &entity) {
+            if (!entity.animKeyframes.empty()) {
+                if (entity.animation.size() != entity.animKeyframes.size() || entity.animationFrameSeconds <= 0)
+                    throw std::runtime_error("Lost NFS2 animation frames");
+                if (glm::distance(entity.animation.front().position, entity.geometry.initialPosition) > .001f)
+                    throw std::runtime_error("NFS2 animation starts away from its placed origin");
+                for (auto const &frame : entity.animation)
+                    if (!std::isfinite(glm::dot(frame.rotation, frame.rotation)))
+                        throw std::runtime_error("Invalid NFS2 animation rotation");
+            }
             auto const &g = entity.geometry;
             vertices += g.m_vertices.size();
             if (g.m_uvs.size() != g.m_vertices.size() || g.m_normals.size() != g.m_vertices.size() ||

@@ -37,8 +37,7 @@ namespace OpenNFS {
             m_car = CarLoader::LoadCar(assets.carTag, assets.car);
             if (assets.colour >= 0 && assets.colour < static_cast<int>(m_car->assetData.metadata.colours.size())) {
                 auto const &paint = m_car->assetData.metadata.colours[assets.colour];
-                m_car->vehicleState.colour = paint.colour;
-                m_car->vehicleState.colourSecondary = paint.colourSecondary;
+                m_car->SetColour(paint);
             }
             break;
         case 2:

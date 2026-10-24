@@ -70,6 +70,7 @@ namespace OpenNFS {
         // Meta
         glm::vec4 colour;
         glm::vec4 colourSecondary;
+        glm::vec4 colourInterior{1.f}, colourDriver{1.f};
     };
 
     struct RangefinderInfo {
@@ -112,6 +113,12 @@ namespace OpenNFS {
         void ToggleHeadlights();
         void ApplyAbsoluteSteerAngle(float targetAngle);
         [[nodiscard]] float GetCarBodyOrientation() const;
+        void SetColour(LibOpenNFS::Car::Colour const &paint) {
+            vehicleState.colour = paint.colour;
+            vehicleState.colourSecondary = paint.colourSecondary;
+            vehicleState.colourInterior = paint.colourInterior;
+            vehicleState.colourDriver = paint.colourDriver;
+        }
         [[nodiscard]] float GetSpeedKmHour() const override;
 
         // Physics Engine registration

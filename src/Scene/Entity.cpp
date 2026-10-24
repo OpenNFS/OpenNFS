@@ -113,6 +113,7 @@ namespace OpenNFS {
     }
 
     void Entity::Update(float const deltaTime) {
+        m_model.AdvanceTextures(deltaTime);
         if (!trackEntity->animation.empty()) {
             m_animationSeconds += std::max(0.f, deltaTime);
             double const frame = m_animationSeconds / trackEntity->animationFrameSeconds;

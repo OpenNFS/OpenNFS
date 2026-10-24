@@ -19,6 +19,12 @@ namespace OpenNFS {
         loadVec4(colourSecondaryLocation, colour_secondary);
     }
 
+    void CarShader::loadPaintPalette(glm::vec4 codes, glm::vec4 interior, glm::vec4 driver) const {
+        loadVec4(paintCodesLocation, codes);
+        loadVec4(interiorColourLocation, interior);
+        loadVec4(driverColourLocation, driver);
+    }
+
     void CarShader::loadCarTexture(GLuint const textureID) const {
         loadSampler2D(carTextureLocation, 1);
         glActiveTexture(GL_TEXTURE1);
@@ -105,6 +111,9 @@ namespace OpenNFS {
         carTextureLocation = getUniformLocation("carTextureSampler");
         colourLocation = getUniformLocation("carColour");
         colourSecondaryLocation = getUniformLocation("carSecondaryColour");
+        paintCodesLocation = getUniformLocation("paintAlphaCodes");
+        interiorColourLocation = getUniformLocation("carInteriorColour");
+        driverColourLocation = getUniformLocation("carDriverColour");
 
         for (int i = 0; i < MAX_CAR_CONTRIB_LIGHTS; ++i) {
             lightPositionLocation[i] = getUniformLocation("lightPosition[" + std::to_string(i) + "]");

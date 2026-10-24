@@ -1,13 +1,14 @@
 #include "GLTrackModel.h"
 
 #include <utility>
+#include <cmath>
 
 #include "../../Util/Utils.h"
 
 GLTrackModel::GLTrackModel(GLTrackModel &&other) noexcept
     : GLModel(), TrackGeometry(std::move(other)), m_vertexBuffer(other.m_vertexBuffer), m_uvBuffer(other.m_uvBuffer),
       m_textureIndexBuffer(other.m_textureIndexBuffer), m_shadingDataBuffer(other.m_shadingDataBuffer),
-      m_normalBuffer(other.m_normalBuffer), m_debugBuffer(other.m_debugBuffer) {
+      m_normalBuffer(other.m_normalBuffer), m_debugBuffer(other.m_debugBuffer), m_textureSeconds(other.m_textureSeconds) {
     // Transfer ownership of GL resources from base class
     VertexArrayID = other.VertexArrayID;
     buffersGenerated = other.buffersGenerated;
@@ -47,6 +48,7 @@ GLTrackModel &GLTrackModel::operator=(GLTrackModel &&other) noexcept {
         m_shadingDataBuffer = other.m_shadingDataBuffer;
         m_normalBuffer = other.m_normalBuffer;
         m_debugBuffer = other.m_debugBuffer;
+        m_textureSeconds = other.m_textureSeconds;
         VertexArrayID = other.VertexArrayID;
         buffersGenerated = other.buffersGenerated;
         enabled = other.enabled;
@@ -93,6 +95,39 @@ void GLTrackModel::Render() {
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)m_vertices.size());
         glBindVertexArray(0);
     }
+}
+
+void GLTrackModel::AdvanceTextures(float seconds) {
+    if (textureAnimations.empty() || !buffersGenerated || seconds <= 0) return;
+    double const previous = m_textureSeconds;
+    m_textureSeconds += seconds;
+    bool changed = false;
+    for (auto const &animation : textureAnimations)
+        if (!animation.frames.empty() && animation.frameSeconds > 0)
+            changed |= size_t(std::floor(previous / animation.frameSeconds)) % animation.frames.size() !=
+                       size_t(std::floor(m_textureSeconds / animation.frameSeconds)) % animation.frames.size();
+    if (!changed) return;
+    auto indices = m_textureIndices;
+    auto uvs = m_uvs;
+    for (auto const &animation : textureAnimations) {
+        if (animation.frames.empty() || animation.frameSeconds <= 0) continue;
+        auto frameAt = [&](double time) {
+            return size_t(std::floor(time / animation.frameSeconds)) % animation.frames.size();
+        };
+        auto const &frame = animation.frames[frameAt(m_textureSeconds)];
+        CHECK_F(animation.firstVertex + frame.uvs.size() <= uvs.size(), "Invalid animated texture vertex range");
+        for (size_t i = 0; i < frame.uvs.size(); ++i) {
+            indices[animation.firstVertex+i] = frame.texture;
+            uvs[animation.firstVertex+i] = frame.uvs[i];
+        }
+    }
+    GLint previousBuffer{};
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &previousBuffer);
+    glBindBuffer(GL_ARRAY_BUFFER, m_textureIndexBuffer);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, indices.size()*sizeof(uint32_t), indices.data());
+    glBindBuffer(GL_ARRAY_BUFFER, m_uvBuffer);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, uvs.size()*sizeof(glm::vec2), uvs.data());
+    glBindBuffer(GL_ARRAY_BUFFER, previousBuffer);
 }
 
 bool GLTrackModel::GenBuffers() {

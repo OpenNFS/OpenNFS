@@ -588,7 +588,12 @@ namespace OpenNFS {
         btRigidBody::btRigidBodyConstructionInfo cInfo(assetData.physicsData.mass, m_vehicleMotionState.get(), compound, localInertia);
         m_carChassis = std::make_unique<btRigidBody>(cInfo);
         m_carChassis->setUserPointer(this);
-        m_carChassis->setDamping(0.2f, 0.2f);
+        // Bullet damping is a fractional velocity loss per second, not tyre
+        // rolling resistance. The old 20% loss could balance engine thrust
+        // below the first upshift speed. Keep only a small coast-down loss.
+        constexpr float rollingDamping = 0.01f;
+        constexpr float angularDamping = 0.2f;
+        m_carChassis->setDamping(rollingDamping, angularDamping);
         m_carChassis->setLinearVelocity(btVector3(0, 0, 0));
         m_carChassis->setAngularVelocity(btVector3(0, 0, 0));
         m_carChassis->setActivationState(DISABLE_DEACTIVATION);
@@ -845,8 +850,7 @@ namespace OpenNFS {
         // Set car colour
         if (!assetData.metadata.colours.empty()) {
             uint32_t const randomColourIdx{(uint32_t)Utils::RandomFloat(0.f, (float)assetData.metadata.colours.size())};
-            vehicleState.colour = assetData.metadata.colours[randomColourIdx].colour;
-            vehicleState.colourSecondary = assetData.metadata.colours[randomColourIdx].colourSecondary;
+            SetColour(assetData.metadata.colours[randomColourIdx]);
         } else {
             vehicleState.colour = glm::vec4(Utils::RandomFloat(0.f, 1.f), Utils::RandomFloat(0.f, 1.f), Utils::RandomFloat(0.f, 1.f), 1.0f);
             vehicleState.colourSecondary =

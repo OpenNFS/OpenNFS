@@ -2,6 +2,7 @@
 
 #include "../Util/Utils.h"
 #include <utility>
+#include <algorithm>
 
 namespace OpenNFS {
     GLTexture::GLTexture(LibOpenNFS::TrackTextureAsset texture, std::vector<uint8_t> const &data)
@@ -74,7 +75,8 @@ namespace OpenNFS {
     }
 
     GLuint GLTexture::MakeTextureArray(std::map<uint32_t, GLTexture> &textures, bool const repeatable) {
-        CHECK_F(textures.size() < MAX_TEXTURE_ARRAY_SIZE, "Configured maximum texture array size of %d has been exceeded",
+        CHECK_F(!textures.empty(), "Cannot create an empty texture array");
+        CHECK_F(textures.rbegin()->first < MAX_TEXTURE_ARRAY_SIZE, "Configured maximum texture array size of %d has been exceeded",
                 MAX_TEXTURE_ARRAY_SIZE);
 
         size_t max_width = 0, max_height = 0;
@@ -83,8 +85,7 @@ namespace OpenNFS {
         glGenTextures(1, &texture_name);
         glBindTexture(GL_TEXTURE_2D_ARRAY, texture_name);
 
-        // Find the maximum width and height, so we can avoid overestimating with blanket values (256x256) and thereby scale UV's
-        // uneccesarily
+        // Match the layer dimensions used to normalize the imported texture UVs.
         for (auto &[id, glTexture] : textures) {
             if (glTexture.texture_asset.width > max_width)
                 max_width = glTexture.texture_asset.width;
@@ -92,14 +93,16 @@ namespace OpenNFS {
                 max_height = glTexture.texture_asset.height;
         }
 
-        std::vector<uint32_t> const clear_data(max_width * max_height, 0);
+        GLsizei mipLevels = 1;
+        for (size_t extent = std::max(max_width, max_height); extent > 1; extent /= 2)
+            ++mipLevels;
+        std::vector<GLubyte> padded(max_width * max_height * 4);
 
         LOG(INFO) << "Creating texture array with " << (int)textures.size() << " textures, max texture width " << max_width
                   << ", max texture height " << max_height;
-        glTexStorage3D(GL_TEXTURE_2D_ARRAY, 3, GL_RGBA8, static_cast<GLsizei>(max_width), static_cast<GLsizei>(max_height),
-                       MAX_TEXTURE_ARRAY_SIZE);
-        // I should really call this on textures.size(), but the layer numbers are not linear up to
-        // textures.size(). HS Bloats tex index up over 2048.
+        // Asset IDs can be sparse; they remain the layer indices used by the geometry.
+        glTexStorage3D(GL_TEXTURE_2D_ARRAY, mipLevels, GL_RGBA8, static_cast<GLsizei>(max_width), static_cast<GLsizei>(max_height),
+                       static_cast<GLsizei>(textures.rbegin()->first + 1));
 
         for (auto &[id, glTexture] : textures) {
             CHECK_F(glTexture.texture_asset.width <= max_width, "Texture %u exceeds maximum specified texture width (%zu) for Array",
@@ -107,11 +110,20 @@ namespace OpenNFS {
             CHECK_F(glTexture.texture_asset.height <= max_height, "Texture %u exceeds maximum specified texture height (%zu) for Array",
                     glTexture.texture_asset.id, max_height);
 
-            // Set the whole texture to transparent (so min/mag filters don't find bad data off the edge of the actual image data)
-            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, id, static_cast<GLsizei>(max_width), static_cast<GLsizei>(max_height), 1, GL_RGBA,
-                            GL_UNSIGNED_BYTE, &clear_data[0]);
-            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, id, glTexture.texture_asset.width, glTexture.texture_asset.height, 1, GL_RGBA,
-                            GL_UNSIGNED_BYTE, (GLvoid const *)glTexture.GetData());
+            size_t const width = glTexture.texture_asset.width, height = glTexture.texture_asset.height;
+            CHECK_F(width > 0 && height > 0 && glTexture.data.size() >= width * height * 4, "Invalid texture pixel data");
+            // Extend RGBA edge texels across the unused part of each layer BEFORE
+            // generating mips. Transparent padding otherwise leaks into the image
+            // through trilinear/anisotropic filtering and opens holes at alpha test.
+            // Copy alpha too: transparency authored inside the image stays intact.
+            for (size_t y = 0; y < max_height; ++y) {
+                for (size_t x = 0; x < max_width; ++x) {
+                    size_t const source = (std::min(y, height - 1) * width + std::min(x, width - 1)) * 4;
+                    std::copy_n(glTexture.data.data() + source, 4, padded.data() + (y * max_width + x) * 4);
+                }
+            }
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, id, static_cast<GLsizei>(max_width), static_cast<GLsizei>(max_height), 1,
+                            GL_RGBA, GL_UNSIGNED_BYTE, padded.data());
 
             glTexture.texture_asset.layer = id;
             glTexture.texture_asset.id = texture_name;

@@ -22,8 +22,7 @@ namespace OpenNFS {
 
         // Set the car colour
         if (m_context.loadedAssets.colour != -1 && m_context.loadedAssets.colour < m_currentCar->assetData.metadata.colours.size()) {
-            m_currentCar->vehicleState.colour = m_currentCar->assetData.metadata.colours[m_context.loadedAssets.colour].colour;
-            m_currentCar->vehicleState.colourSecondary = m_currentCar->assetData.metadata.colours[m_context.loadedAssets.colour].colourSecondary;
+            m_currentCar->SetColour(m_currentCar->assetData.metadata.colours[m_context.loadedAssets.colour]);
         }
 
         // Create race session

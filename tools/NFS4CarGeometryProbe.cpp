@@ -9,6 +9,15 @@ int main(int argc, char **argv) {
         if (!LibOpenNFS::NFS4::FceFile::Load(std::string(argv[2]) + "/car.fce", source))
             throw std::runtime_error("Cannot load reference FCE");
         constexpr glm::vec3 handedness{-1, 1, 1};
+        if (car.metadata.paintAlphaCodes != glm::vec4(224, 96, 160, 32) || car.metadata.colours.size() != source.nColours)
+            throw std::runtime_error("Missing paint material slots or colour options");
+        auto rgb = [](auto colour) { return LibOpenNFS::TextureUtils::HSLToRGB({colour.H, colour.S, colour.B, colour.T}); };
+        for (size_t i = 0; i < source.nColours; ++i) {
+            auto const &paint = car.metadata.colours[i];
+            if (paint.colour != rgb(source.primaryColours[i]) || paint.colourSecondary != rgb(source.secondaryColours[i]) ||
+                paint.colourInterior != rgb(source.interiorColours[i]) || paint.colourDriver != rgb(source.driverHairColours[i]))
+                throw std::runtime_error("Imported palette differs from FCE colours");
+        }
         if (car.metadata.nfs4ModelHalfSize != source.modelHalfSize) throw std::runtime_error("Collision dimensions changed");
         for (size_t part = 0; part < source.nParts; ++part) {
             auto const &mesh = car.metadata.meshes.at(part);

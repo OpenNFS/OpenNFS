@@ -20,6 +20,7 @@ class GLTrackModel : public GLModel, public LibOpenNFS::TrackGeometry {
     bool GenBuffers() override;
     void UpdateMatrices() override;
     void Render() override;
+    void AdvanceTextures(float seconds);
 
   private:
     GLuint m_vertexBuffer{};
@@ -28,4 +29,5 @@ class GLTrackModel : public GLModel, public LibOpenNFS::TrackGeometry {
     GLuint m_shadingDataBuffer{};
     GLuint m_normalBuffer{};
     GLuint m_debugBuffer{};
+    double m_textureSeconds{};
 };

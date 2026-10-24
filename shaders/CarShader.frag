@@ -28,6 +28,9 @@ uniform vec3 attenuation[MAX_CAR_CONTRIB_LIGHTS];
 
 uniform vec4 carColour;
 uniform vec4 carSecondaryColour;
+uniform vec4 carInteriorColour;
+uniform vec4 carDriverColour;
+uniform vec4 paintAlphaCodes;
 uniform float shineDamper;
 uniform float reflectivity;
 uniform float envReflectivity;
@@ -110,7 +113,22 @@ float ShadowCalculationWithBlending(vec3 worldPos, float viewDepth) {
 
 void main(){
     vec4 carTexColor = multiTextured ? texture(textureArray, vec3(UV, texIndex)).rgba : texture(carTextureSampler, UV ).rgba;
-    if (carTexColor.a < 0.35) {
+    if (paintAlphaCodes.x >= 0.0) {
+        // Imported palette selectors are material IDs, not opacity. Resolve
+        // the nearest ID after filtering, retaining opaque and cut-out texels.
+        float code = carTexColor.a * 255.0;
+        float closest = min(code, 255.0 - code);
+        int slot = -1;
+        for (int i = 0; i < 4; ++i) {
+            float distance = abs(code - paintAlphaCodes[i]);
+            if (distance < closest) { closest = distance; slot = i; }
+        }
+        if (slot >= 0) {
+            vec4 palette[4] = vec4[4](carColour, carSecondaryColour, carInteriorColour, carDriverColour);
+            carTexColor.rgb *= palette[slot].rgb;
+        } else if (code < 127.5) discard;
+        carTexColor.a = 1.0;
+    } else if (carTexColor.a < 0.35) {
         if (showroom) discard;
         color = vec4(0.0, 0.0, 0.0, 0.0);
         return;

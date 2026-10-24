@@ -96,8 +96,7 @@ namespace OpenNFS {
         int &index = m_context.loadedAssets.colour;
         if (selected < 0 || selected >= static_cast<int>(colours.size())) return;
         index = selected;
-        m_currentCar->vehicleState.colour = colours[index].colour;
-        m_currentCar->vehicleState.colourSecondary = colours[index].colourSecondary;
+        m_currentCar->SetColour(colours[index]);
         RefreshLabels();
     }
 

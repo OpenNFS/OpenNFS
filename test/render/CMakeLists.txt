@@ -68,6 +68,9 @@ add_executable(NightLightingProbe ../../tools/NightLightingProbe.cpp ../../src/R
 target_link_libraries(NightLightingProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
 add_executable(FogRenderProbe ../../tools/FogRenderProbe.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(FogRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log ${OPENGL_LIBRARIES})
+add_executable(TextureArrayProbe ../../tools/TextureArrayProbe.cpp
+    ../../src/Renderer/GLTexture.cpp ../../src/Util/ImageLoader.cpp)
+target_link_libraries(TextureArrayProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})
 add_executable(VehiclePerformanceTests VehiclePerformanceTests.cpp)
 target_link_libraries(VehiclePerformanceTests PRIVATE LibOpenNFS)
 add_test(NAME VehiclePerformanceTests COMMAND VehiclePerformanceTests)

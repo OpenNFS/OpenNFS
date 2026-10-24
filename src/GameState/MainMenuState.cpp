@@ -26,8 +26,7 @@ namespace OpenNFS {
         auto const &colours = menuCar->assetData.metadata.colours;
         if (!colours.empty()) {
             loadedAssets.colour = std::clamp(loadedAssets.colour, 0, static_cast<int>(colours.size()) - 1);
-            menuCar->vehicleState.colour = colours[loadedAssets.colour].colour;
-            menuCar->vehicleState.colourSecondary = colours[loadedAssets.colour].colourSecondary;
+            menuCar->SetColour(colours[loadedAssets.colour]);
         } else loadedAssets.colour = -1;
         return menuCar;
     }

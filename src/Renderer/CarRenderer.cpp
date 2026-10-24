@@ -21,6 +21,10 @@ namespace OpenNFS {
         m_carShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
         m_carShader.setPolyFlagged(car->carBodyModel.m_polygon_flags.empty());
         m_carShader.loadCarColour(glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+        m_carShader.loadPaintPalette(interior ? glm::vec4(-1.f) : car->assetData.metadata.paintAlphaCodes,
+                                    car->vehicleState.colourInterior, car->vehicleState.colourDriver);
+        if (!interior && car->assetData.metadata.paintAlphaCodes.x >= 0)
+            m_carShader.loadCarColour(car->vehicleState.colour, car->vehicleState.colourSecondary);
         m_carShader.loadLights(trackLights);
         m_carShader.loadEnvironmentMapTexture();
 
