@@ -34,6 +34,7 @@ namespace OpenNFS {
         // Race/controller ownership remains outside physics. Captured owners
         // must remain alive while StepSimulation is called.
         void SetNFS4RaceCallbacks(NFS4::SimulationCallbacks callbacks) { m_nfs4Callbacks = std::move(callbacks); }
+        void SetRaceStartTick(int tick) { m_nfs4Context.raceStartTick = tick; }
         void SetNFS4PostTick(std::function<void(NFS4::SimulationContext const &)> callback) { m_nfs4PostTick=std::move(callback); }
         // Decisions run at 32 Hz before the 64 Hz integration step.
         void SetNFS3ControlTick(std::function<void()> callback) { m_nfs3ControlTick = std::move(callback); }

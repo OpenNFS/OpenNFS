@@ -1,6 +1,7 @@
 #include "RaceSession.h"
 #include "../Physics/NFS3/NFS3Simulation.h"
 #include <Shared/HRZ/TrackSky.h>
+#include <Shared/ParticleAssets.h>
 #include <limits>
 
 namespace OpenNFS {
@@ -13,18 +14,29 @@ namespace OpenNFS {
           m_renderer(window, onfsLogger, installedNFS, m_track, m_physicsManager.debugDrawer),
           m_racerManager(m_playerAgent, m_physicsManager, m_track) {
         m_orbitalManager.Configure(m_track->Assets().sky.get(), m_track->Assets().conditions.night, m_track->Assets().conditions.weather);
-        m_originalStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3;
+        m_originalStart = m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4;
+        if (m_originalStart) m_physicsManager.SetRaceStartTick(NFS3::kRaceStartTick);
+        if (m_originalStart) {
+            try {
+                auto const &assets = m_track->Assets();
+                m_particles = VehicleParticles(LibOpenNFS::Shared::LoadVehicleParticles(
+                    std::filesystem::path(assets.basePath).parent_path().parent_path(), assets.nfsVersion, assets.conditions.night));
+            } catch (std::exception const &error) { LOG(WARNING) << "Vehicle particles unavailable: " << error.what(); }
+        }
         if (m_track->Assets().conditions.night)
             for (auto const &racer : m_racerManager.racers) racer->vehicle->vehicleState.headlightsActive = true;
         m_audio = std::make_unique<RaceAudio>(m_track, m_playerAgent, m_racerManager, m_physicsManager);
         m_physicsManager.SetNFS4PostTick([this](NFS4::SimulationContext const &context) {
             auto const &camera = _GetActiveCamera();
             m_audio->UpdateEngineAudio(context, camera, m_cameras.Mode(), m_renderer.GetCameraTargetVehicleID());
-            if (auto const *scene = m_physicsManager.GetNFS4RoadScene())
+            if (auto const *scene = m_physicsManager.GetNFS4RoadScene()) {
                 m_skidMarkSystem.UpdateNFS4(context.tick, *scene, *m_track, m_racerManager.racers);
+                m_particles.UpdateNFS4(context.tick, *scene, m_racerManager.racers);
+            }
         });
         m_physicsManager.SetNFS3PostTick([this] {
             m_skidMarkSystem.UpdateNFS3(*m_track, m_racerManager.racers);
+            m_particles.UpdateNFS3(m_racerManager.racers);
             m_audio->UpdatePlayerEngineAudio();
         });
 
@@ -110,9 +122,10 @@ namespace OpenNFS {
                 m_userParams.attachCamToHermite = false;
                 m_userParams.attachCamToCar = true;
             }
-            // NFS3 now owns original tick-zero handling and integration gates.
-            // Other backends on an NFS3 track still begin simulation at GO.
-            if (m_playerAgent->vehicle->GetNFS3Simulation()) simulationTime = deltaTime;
+            // Original solvers advance their pre-start handling and engine revs.
+            // Bullet begins integrating at GO.
+            if (m_playerAgent->vehicle->GetNFS3Simulation() || m_playerAgent->vehicle->GetNFS4Simulation())
+                simulationTime = deltaTime;
         }
         m_audio->UpdateMusic();
 
@@ -166,7 +179,7 @@ namespace OpenNFS {
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_cameras.Spline(), m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
                                            m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr,
-                                           cameraContact, m_fieldTiming ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{});
+                                           cameraContact, m_fieldTiming ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{}, &m_particles);
 
         if (!m_paused) m_audio->UpdateWeather(m_renderer.RainIntensity(), m_renderer.WeatherSounds());
 

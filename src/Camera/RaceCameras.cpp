@@ -5,7 +5,7 @@ namespace OpenNFS {
     RaceCameras::RaceCameras(InputManager const &input, Track const &track)
         : m_inputManager(input), m_freeCamera(input, track.Assets().trackBlocks[0].position),
           m_hermiteCamera(track.centerSpline, input), m_carCamera(input), m_canCamera(input) {
-        if (track.Assets().nfsVersion == NFSVersion::NFS_3)
+        if (track.Assets().nfsVersion == NFSVersion::NFS_3 || track.Assets().nfsVersion == NFSVersion::NFS_4)
             m_canCamera.Load(track.Assets().cameraAnimation, track.Assets().cameraAnimationTicksPerFrame);
     }
 

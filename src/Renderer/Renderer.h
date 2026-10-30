@@ -19,6 +19,7 @@
 #include "RaceHudRenderer.h"
 #include "RearViewTarget.h"
 #include "GfxTextRenderer.h"
+#include "VehicleParticleRenderer.h"
 #include "../Race/NFS3/RaceStartSequence.h"
 #include "ShadowMapRenderer.h"
 #include "SkidMarkRenderer.h"
@@ -60,7 +61,7 @@ namespace OpenNFS {
                     std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> targetedEntity,
                     SkidMarkSystem const *skidMarkSystem = nullptr, std::optional<RaceStanding> const &standing = {},
                     NFS3::RaceStartFrame const *startFrame = nullptr, std::optional<CameraTrackContact> cameraContact = {},
-                    std::span<RaceFieldEntry const> field = {});
+                    std::span<RaceFieldEntry const> field = {}, VehicleParticles const *particles = nullptr);
         [[nodiscard]] uint32_t GetCameraTargetVehicleID() const;
         [[nodiscard]] std::span<NFS3::RainDropSound const> WeatherSounds() const { return m_weatherSounds; }
         [[nodiscard]] int RainIntensity() const { return m_rainIntensity; }
@@ -76,7 +77,7 @@ namespace OpenNFS {
       private:
         GLuint _RenderRearView(BaseCamera const &activeCamera, GlobalLight const *activeLight, ParamData const &userParams,
                                std::vector<std::shared_ptr<CarAgent>> const &racers, HudRectangle const &rectangle,
-                               float totalTime, SkidMarkSystem const *skidMarkSystem);
+                               float totalTime, SkidMarkSystem const *skidMarkSystem, VehicleParticles const *particles);
         void _RenderWeather(BaseCamera const &camera, float elapsed);
         void _UpdateFog(BaseCamera const &camera, bool renderSky, int highStakesFogMode,
                         std::optional<CameraTrackContact> cameraContact);
@@ -106,6 +107,7 @@ namespace OpenNFS {
         RaceHudRenderer m_raceHudRenderer;
         RearViewTarget m_rearView;
         GfxTextRenderer m_gfxTextRenderer;
+        VehicleParticleRenderer m_particleRenderer;
         SkidMarkRenderer m_skidMarkRenderer;
         WeatherRenderer m_weatherRenderer;
         std::unique_ptr<NFS3::WeatherSystem> m_weather;

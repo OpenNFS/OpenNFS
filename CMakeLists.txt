@@ -71,6 +71,9 @@ set(SOURCE_FILES
         src/Race/RacerManager.cpp
         src/Race/OpponentRoster.cpp
         src/Race/SkidMarkSystem.cpp
+        src/Race/VehicleParticles.cpp
+        src/Race/VehicleParticleSources.cpp
+        src/Renderer/VehicleParticleRenderer.cpp
         src/Race/Agents/CarAgent.cpp
         src/Race/Agents/PlayerAgent.cpp
         src/Race/Agents/RacerAgent.cpp

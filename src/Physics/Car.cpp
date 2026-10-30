@@ -293,6 +293,21 @@ namespace OpenNFS {
                 position = Utils::bulletToGlm(*grounded);
         }
         SetPosition(position, orientation);
+        if (m_nfs4Simulation && m_nfs4Roads) {
+            // HS road response starts at GO. Resolve hull clearance here so the
+            // car rests above the road throughout the intro.
+            auto const &state = m_nfs4Simulation->state;
+            auto const &road = state.preparedRoad;
+            if (road.contact.polygon >= 0) {
+                NFS4::Vector3 const normal{road.frame.basis[3], road.frame.basis[4], road.frame.basis[5]};
+                float const clearance = NFS4::RoadClearance(state.collision.body, *m_nfs4Roads,
+                    road.contact, road.frame.point, normal);
+                if (clearance < 0) {
+                    position.y -= clearance; // Same vertical correction as HS recovery placement.
+                    SetPosition(position, orientation);
+                }
+            }
+        }
         if (m_nfs3Simulation) {
             // The original road-response stage is gated until GO. Resolve the
             // spawn overlap now, without advancing its clock or powertrain.

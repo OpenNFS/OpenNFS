@@ -10,7 +10,9 @@ namespace OpenNFS::NFS3 {
         std::uint32_t colour{};
     };
 
-    // Host clock for the recovered 64 Hz presentation. Return time after GO for
+    // Host clock for the recovered 64 Hz presentation. High Stakes 0051bbe0
+    // uses the same single-race signal ticks and sound slots as NFS3 004c48d0.
+    // Return time after GO for
     // backends without original pre-start updates. NFS3 instead advances its own
     // tick-zero simulation throughout this presentation.
     class RaceStartSequence {

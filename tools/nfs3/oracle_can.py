@@ -1,4 +1,4 @@
-"""Compare CAN playback with the complete original 0040f4b0, without stubs."""
+"""Compare shared CAN playback with NFS3 0040f4b0 or HS 0041ec50, without stubs."""
 import argparse
 import ctypes as c
 import json
@@ -23,9 +23,11 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("bridge", type=Path)
     parser.add_argument("--assets", type=Path)
+    parser.add_argument("--high-stakes", action="store_true")
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
-    original = Oracle(args.executable)
+    original = Oracle(args.executable, {"17a0f96c3bcfb94fc72d31a429ef56e14ec028e4a6ed1f692cdd8efc0b762980"}) if args.high_stakes else Oracle(args.executable)
+    entry = 0x41EC50 if args.high_stakes else 0x40F4B0
     native = c.CDLL(str(args.bridge.resolve()))
     native.sampleCan.argtypes = [c.POINTER(Keyframe), c.c_uint, c.c_uint, c.c_uint, c.c_bool, c.POINTER(Pose)]
     native.sampleCan.restype = c.c_int
@@ -39,7 +41,7 @@ def main():
         c.memset(c.addressof(pose), 0xCD, c.sizeof(pose))
         original.cpu.mem_write(CAR, raw)
         original.cpu.mem_write(output, bytes(pose))
-        original.call(0x40F4B0, edx=0 if loop else 2, floating=False,
+        original.call(entry, edx=0 if loop else 2, floating=False,
                       registers={UC_X86_REG_EBX: tick, UC_X86_REG_ECX: output},
                       stack_arguments=struct.pack("<I", output + 12))
         expected_active = original.cpu.reg_read(UC_X86_REG_EAX)

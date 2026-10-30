@@ -10,6 +10,7 @@
 #include "../src/Race/RaceSession.h"
 #include "../src/Physics/NFS3/NFS3Simulation.h"
 #include "../src/Renderer/Renderer.h"
+#include <Shared/ParticleAssets.h>
 #include <backends/imgui_impl_opengl3.h>
 #include <chrono>
 #include <fstream>
@@ -139,6 +140,8 @@ int main(int argc, char **argv) {
             std::string(argv[1]) == "2" ? NFSVersion::NFS_2 : std::string(argv[1]) == "se" ? NFSVersion::NFS_2_SE : NFSVersion::NFS_3;
         bool const bulletProbe = argc == 8 && std::string(argv[7]) == "bullet";
         bool const textureProbe = argc == 8 && std::string(argv[7]) == "textures";
+        bool const surfaceParticleProbe = argc == 8 && std::string(argv[7]) == "particle-surfaces";
+        bool const particleProbe = surfaceParticleProbe || (argc == 8 && std::string(argv[7]) == "particles");
         auto const carVersion = bulletProbe || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? NFSVersion::NFS_4 : version;
         bool const night = std::string(argv[5]) == "night";
         constexpr int width = 1280, height = 720;
@@ -147,7 +150,7 @@ int main(int argc, char **argv) {
         config.display.debugOverlay = false; config.display.raceHud = true;
         config.race.physicsModel = bulletProbe || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? PhysicsModel::BULLET :
             version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
-        if (bulletProbe) config.race.automaticTransmission = true;
+        if (bulletProbe || particleProbe) config.race.automaticTransmission = true;
         if (!glfwInit()) throw std::runtime_error("GLFW failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
@@ -187,6 +190,49 @@ int main(int argc, char **argv) {
                 ValidateAIProgress(track, argv[3]);
                 ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplGlfw_Shutdown(); ImPlot::DestroyContext(); ImGui::DestroyContext();
                 track.reset(); window.reset(); glfwTerminate();
+                return 0;
+            }
+            if (argc == 8 && std::string(argv[7]) == "start-session") {
+                config.race.nRacers = 7;
+                config.race.automaticTransmission = true;
+                auto car = CarLoader::LoadCar(carVersion, argv[3]);
+                AssetData assets{version, argv[3], version, argv[2]};
+                RaceSession session(window, logger, {}, track, car, assets);
+                auto const initial = car->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                auto frame = [&] {
+                    glfwPollEvents(); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                    ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame(); ImGui::NewFrame();
+                    session.Update(1.f / 64); Renderer::EndFrame(); glFinish();
+                    if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Start scene GL error");
+                };
+                unsigned maximumParticles = 0;
+                for (int tick = 1; tick <= 640; ++tick) {
+                    frame();
+                    maximumParticles = std::max(maximumParticles, session.ActiveParticleCount());
+                    auto const position = car->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+                    if (tick < 512 && (position - initial).length() > .1f)
+                        throw std::runtime_error("Player moved away from grid before green");
+                    if (tick == 128 || tick == 600) {
+                        session.SetPaused(true);
+                        auto const particleCount = session.ActiveParticleCount();
+                        for (int paused = 0; paused < 16; ++paused) frame();
+                        if (car->GetVehicleRigidBody()->getWorldTransform().getOrigin() != position)
+                            throw std::runtime_error("Pre-start simulation advanced while paused");
+                        if (session.ActiveParticleCount() != particleCount)
+                            throw std::runtime_error("Particles advanced while paused");
+                        session.SetPaused(false);
+                    }
+                    if (tick == 64 || tick == 256 || tick == 320 || tick == 384 || tick == 448 || tick == 512 || tick == 544 || tick == 600) {
+                        std::vector<unsigned char> pixels(width * height * 3);
+                        glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                        std::ofstream output(std::string(argv[6]) + "-" + std::to_string(tick) + ".ppm", std::ios::binary);
+                        output << "P6\n" << width << ' ' << height << "\n255\n";
+                        for (int y = height - 1; y >= 0; --y)
+                            output.write(reinterpret_cast<char *>(pixels.data() + y * width * 3), width * 3);
+                    }
+                }
+                std::cout << "Production race start: CAN, pause, stationary grid, lights and GO completed\n";
+                std::cout << "Maximum live vehicle particles: " << maximumParticles << '\n';
                 return 0;
             }
             if (argc == 8 && std::string(argv[7]) == "pause-session") {
@@ -318,9 +364,49 @@ int main(int argc, char **argv) {
                 if (!shifted) throw std::runtime_error("Bullet automatic failed to leave first gear in ten seconds");
                 return 0;
             }
+            VehicleParticles particles;
+            if (particleProbe) {
+                particles = VehicleParticles(LibOpenNFS::Shared::LoadVehicleParticles(
+                    std::filesystem::path(track->Assets().basePath).parent_path().parent_path(), version, night));
+            }
+            if (particleProbe && !surfaceParticleProbe) {
+                physics.SetNFS4PostTick([&](OpenNFS::NFS4::SimulationContext const &context) {
+                    particles.UpdateNFS4(context.tick, *physics.GetNFS4RoadScene(), racers);
+                });
+                physics.SetNFS3PostTick([&] { particles.UpdateNFS3(racers); });
+                std::vector<uint32_t> blocks;
+                for (auto const &block : track->Assets().trackBlocks) blocks.push_back(block.id);
+                unsigned peak = 0;
+                physics.SetRaceStartTick(512);
+                for (unsigned tick = 0; tick < 704; ++tick) {
+                    for (auto const &racer : racers) racer->vehicle->ApplyAccelerationForce(true, false);
+                    physics.StepSimulation(1.f/64, blocks);
+                    peak = std::max(peak, particles.ActiveCount());
+                }
+                if (!peak) throw std::runtime_error("Standing launch produced no tyre particles");
+                std::cout << "Standing launch peak particles: " << peak << '\n';
+                physics.SetNFS4PostTick({}); physics.SetNFS3PostTick({});
+            }
             BaseCamera camera(FOLLOW_CAR, input);
             auto const &body = racers.front()->vehicle->carBodyModel;
             auto const forward = body.orientation * glm::vec3(0,0,1);
+            if (surfaceParticleProbe) {
+                auto const right = body.orientation * glm::vec3(1,0,0);
+                for (unsigned tick = 0; tick < 96; ++tick) {
+                    particles.Advance(tick);
+                    for (unsigned effect = 0; effect < 3; ++effect) {
+                        WheelParticleInput wheel;
+                        wheel.position = body.position + right * (float(effect)-1.f)*3.f + forward*3.f;
+                        wheel.position.y -= .3f;
+                        wheel.velocity = forward*20.f; wheel.speed = 20; wheel.right = right;
+                        wheel.wheel = 2; wheel.touching = true;
+                        wheel.surface = effect == 0 ? 5 : (effect == 1 ? 4 : 1);
+                        wheel.weather = effect == 2 ? 1 : 0;
+                        particles.Emit(tick, wheel);
+                    }
+                }
+                std::cout << "Surface fixture particles: " << particles.ActiveCount() << '\n';
+            }
             camera.position = body.position - forward * 6.f + glm::vec3(0,2,0);
             camera.viewMatrix = glm::lookAt(camera.position, body.position + forward * 10.f, glm::vec3(0,1,0));
             if (gridProbe) {
@@ -426,7 +512,7 @@ int main(int argc, char **argv) {
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
             parameters.drawMinimap = argc == 8;
-            if (argc == 8 && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe)
+            if (argc == 8 && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe && !particleProbe)
                 for (int mode = 0; mode < std::stoi(argv[7]); ++mode)
                     renderer.CycleMap();
             std::array<RaceFieldEntry, 8> field{{
@@ -446,7 +532,7 @@ int main(int argc, char **argv) {
                     auto const start = std::chrono::steady_clock::now();
                     Renderer::NewFrame();
                     renderer.Render(0, 1.f / 60, camera, hermite, orbital.GetActiveGlobalLight(), parameters, assets, racers, {}, nullptr,
-                                    standing, nullptr, {}, field);
+                                    standing, nullptr, {}, field, particleProbe ? &particles : nullptr);
                     Renderer::EndFrame();
                     glFinish();
                     if (auto error = glGetError(); error != GL_NO_ERROR) throw std::runtime_error("Scene GL error: " + std::to_string(error));

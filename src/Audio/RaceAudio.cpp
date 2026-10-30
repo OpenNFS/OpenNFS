@@ -18,7 +18,8 @@ namespace OpenNFS {
         : m_track(track), m_playerAgent(player), m_racerManager(racers), m_physicsManager(physics) {
         auto const &currentCar = player->vehicle;
         ApplyVolumes();
-        if (Config::get().audio.effectsVolume > 0 && m_track->Assets().nfsVersion == NFSVersion::NFS_3) {
+        if (Config::get().audio.effectsVolume > 0 &&
+            (m_track->Assets().nfsVersion == NFSVersion::NFS_3 || m_track->Assets().nfsVersion == NFSVersion::NFS_4)) {
             try {
                 auto const path = std::filesystem::path(m_track->Assets().basePath).parent_path().parent_path() /
                                   "audio/speech/english/cnteng.bnk";

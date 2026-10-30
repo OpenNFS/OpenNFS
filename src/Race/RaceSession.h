@@ -18,6 +18,7 @@
 #include "../UI/RacePauseMenu.h"
 #include "RacerManager.h"
 #include "SkidMarkSystem.h"
+#include "VehicleParticles.h"
 
 namespace OpenNFS {
     class RaceSession {
@@ -31,6 +32,7 @@ namespace OpenNFS {
         void Update(float deltaTime);
         void SetPaused(bool paused);
         bool IsPaused() const { return m_paused; }
+        [[nodiscard]] unsigned ActiveParticleCount() const { return m_particles.ActiveCount(); }
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
         [[nodiscard]] AssetData const &GetLoadedAssets() const {
@@ -58,6 +60,7 @@ namespace OpenNFS {
         RacerManager m_racerManager;
         OrbitalManager m_orbitalManager;
         SkidMarkSystem m_skidMarkSystem;
+        VehicleParticles m_particles;
         UIManager m_uiManager;
 
         ParamData m_userParams;

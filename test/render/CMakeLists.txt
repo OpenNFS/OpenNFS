@@ -1,4 +1,7 @@
 add_executable(VehicleRenderPoseTests VehicleRenderPoseTests.cpp)
+add_executable(VehicleParticleTests VehicleParticleTests.cpp ../../src/Race/VehicleParticles.cpp)
+target_link_libraries(VehicleParticleTests PRIVATE LibOpenNFS)
+add_test(NAME VehicleParticleTests COMMAND VehicleParticleTests)
 add_executable(VehiclePlacementTests VehiclePlacementTests.cpp)
 target_link_libraries(VehiclePlacementTests PRIVATE BulletCollision LinearMath)
 add_test(NAME VehiclePlacementTests COMMAND VehiclePlacementTests)

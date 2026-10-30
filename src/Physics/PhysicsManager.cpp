@@ -160,6 +160,7 @@ namespace OpenNFS {
                         }
                         return interaction.response;
                     }};
+                m_nfs4Context.raceRunning = static_cast<int>(m_nfs4Context.tick) >= m_nfs4Context.raceStartTick;
                 NFS4::StepSimulation(vehicles, scene, m_nfs4Context, m_nfs4Random, m_nfs4Callbacks);
                 m_nfs4Scenery.Advance(static_cast<int>(m_nfs4Context.tick));
                 for (auto const &car : m_activeVehicles) car->FinishStep(m_pDynamicsWorld.get(), tick);

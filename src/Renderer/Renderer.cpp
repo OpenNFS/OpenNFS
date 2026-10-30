@@ -252,7 +252,7 @@ namespace OpenNFS {
                           std::vector<std::shared_ptr<CarAgent>> const &racers, std::optional<Entity *> const targetedEntity,
                           SkidMarkSystem const *skidMarkSystem, std::optional<RaceStanding> const &standing,
                           NFS3::RaceStartFrame const *startFrame, std::optional<CameraTrackContact> cameraContact,
-                          std::span<RaceFieldEntry const> field) {
+                          std::span<RaceFieldEntry const> field, VehicleParticles const *particles) {
         bool newAssetSelected = false;
         m_numRacers = racers.size();
         _UpdateFog(activeCamera,userParams.drawSkydome,userParams.highStakesFogMode,cameraContact);
@@ -333,6 +333,7 @@ namespace OpenNFS {
             m_carRenderer.Render(racer->vehicle, activeCamera, visibleLights, m_shadowMapRenderer.GetTextureArrayID(),false,m_fog);
         }
         m_trackRenderer.RenderAdditive(activeCamera, m_track->textureArrayID, visibleEntities, m_fog);
+        if (particles) m_particleRenderer.Render(activeCamera, *particles, m_fog);
         if (userParams.drawMinimap) {
             m_miniMapRenderer.Render(m_track, racers, Config::get().windowSizeX, Config::get().windowSizeY);
         }
@@ -347,7 +348,11 @@ namespace OpenNFS {
         }
 
         _RenderWeather(activeCamera,totalTime);
-        if (startFrame) m_gfxTextRenderer.DrawCountdown(startFrame->tick, startFrame->signal, startFrame->colour);
+        if (startFrame) {
+            if (m_track->Assets().nfsVersion == NFSVersion::NFS_4)
+                m_gfxTextRenderer.DrawStartLights(startFrame->tick, startFrame->signal);
+            else m_gfxTextRenderer.DrawCountdown(startFrame->tick, startFrame->signal, startFrame->colour);
+        }
         if (ImGui::IsKeyPressed(ImGuiKey_F1)) Config::get().display.debugOverlay = !Config::get().display.debugOverlay;
         if (Config::get().display.raceHud && !racers.empty()) {
             auto const theme = Config::get().display.hudTheme;
@@ -358,7 +363,7 @@ namespace OpenNFS {
             GLuint mirrorTexture{};
             if (Config::get().display.rearViewMirror) {
                 if (auto rectangle = m_raceHudRenderer.RearViewRectangle(version, telemetry.redlineRpm)) {
-                    mirrorTexture = _RenderRearView(activeCamera, activeLight, userParams, racers, *rectangle, totalTime, skidMarkSystem);
+                    mirrorTexture = _RenderRearView(activeCamera, activeLight, userParams, racers, *rectangle, totalTime, skidMarkSystem, particles);
                 }
             }
             m_raceHudRenderer.Draw(telemetry, version, Config::get().display.metricHud, standing, Config::get().display.analogHud, mirrorTexture);
@@ -383,7 +388,7 @@ namespace OpenNFS {
 
     GLuint Renderer::_RenderRearView(BaseCamera const &activeCamera, GlobalLight const *activeLight, ParamData const &userParams,
                                      std::vector<std::shared_ptr<CarAgent>> const &racers, HudRectangle const &rectangle,
-                                     float totalTime, SkidMarkSystem const *skidMarkSystem) {
+                                     float totalTime, SkidMarkSystem const *skidMarkSystem, VehicleParticles const *particles) {
         if (ImGui::GetIO().DisplaySize.x <= 0 || ImGui::GetIO().DisplaySize.y <= 0 || rectangle.width <= 0 || rectangle.height <= 0) return 0;
         float const ambientFactor = m_track->Assets().conditions.night ? 0.f :
             std::max(0.f, activeLight->position.y / OrbitalManager::SKYDOME_RADIUS * .5f);
@@ -428,6 +433,7 @@ namespace OpenNFS {
                 m_carRenderer.Render(racers[i]->vehicle, mirror, rearVisible.lights,
                                      m_shadowMapRenderer.GetTextureArrayID(), false, m_fog);
             m_trackRenderer.RenderAdditive(mirror, m_track->textureArrayID, rearVisible.entities, m_fog);
+            if (particles) m_particleRenderer.Render(mirror, *particles, m_fog);
         });
         return m_rearView.Texture();
     }
