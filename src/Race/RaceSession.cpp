@@ -133,7 +133,7 @@ namespace OpenNFS {
         // renderer and its camera use the interpolated presentation pose.
         m_physicsManager.RestoreSimulationMeshes();
         if (simulationTime > 0.f) {
-            m_racerManager.Simulate(m_userParams.simulateCars);
+            m_racerManager.Simulate(m_userParams.simulateCars, simulationTime);
             m_physicsManager.StepSimulation(simulationTime, m_racerManager.GetRacerResidentTrackblocks());
             m_skidMarkSystem.Update(simulationTime, m_racerManager.racers);
         } else

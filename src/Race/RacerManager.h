@@ -18,7 +18,7 @@ namespace OpenNFS {
         ~RacerManager();
         RacerManager(RacerManager const &) = delete;
         RacerManager &operator=(RacerManager const &) = delete;
-        void Simulate(bool enabled = true);
+        void Simulate(bool enabled = true, float seconds = 1.f/32);
         void SetHighStakesDecisionPolicy(NFS4::AIRaceSimulation::DecisionPolicy policy) {
             if (!m_nfs4Race || !policy) throw std::invalid_argument("High Stakes decision policy requires an active HS race");
             m_nfs4Race->decide = std::move(policy);

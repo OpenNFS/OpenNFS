@@ -10,6 +10,7 @@
 #include "../src/Race/RaceSession.h"
 #include "../src/Physics/NFS3/NFS3Simulation.h"
 #include "../src/Renderer/Renderer.h"
+#include "../src/Menu/MenuCatalog.h"
 #include <Shared/ParticleAssets.h>
 #include <backends/imgui_impl_opengl3.h>
 #include <chrono>
@@ -19,6 +20,42 @@
 #include <set>
 
 using namespace OpenNFS;
+static void ValidateFallbackAI(std::shared_ptr<OpenNFS::Track> const &track, NFSVersion carVersion, char const *carName) {
+    Config::get().race.automaticTransmission = true;
+    Config::get().race.physicsModel = PhysicsModel::BULLET;
+    auto car = CarLoader::LoadCar(carVersion, carName);
+    auto racer = std::make_shared<RacerAgent>(RacerData{"Probe", carName}, car, track, 1);
+    PhysicsManager physics(track);
+    physics.RegisterVehicle(racer->vehicle);
+    racer->ResetToVroad(0, 0);
+    unsigned resets = 0, reverses = 0;
+    int progress = 0;
+    unsigned previousRow = 0;
+    float maximumSpeed = 0;
+    for (unsigned tick = 0; tick < 64 * 600; ++tick) {
+        auto const before = racer->State();
+        racer->Simulate(1.f / 64);
+        resets += before != RacerState::RESETTING && racer->State() == RacerState::RESETTING;
+        reverses += before != RacerState::STUCK_REVERSING && racer->State() == RacerState::STUCK_REVERSING;
+        int delta = int(racer->RoadRow()) - int(previousRow), count = int(track->Assets().virtualRoad.size());
+        if (delta > count / 2)
+            delta -= count;
+        if (delta < -count / 2)
+            delta += count;
+        progress += delta;
+        previousRow = racer->RoadRow();
+        physics.StepSimulation(1.f / 64, {racer->m_nearestTrackblockID});
+        maximumSpeed = std::max(maximumSpeed, racer->vehicle->GetSpeedKmHour());
+        if (tick % 640 == 639)
+            std::cout << "AI second=" << (tick + 1) / 64 << " row=" << previousRow << " progress=" << progress
+                      << " speed=" << racer->vehicle->GetSpeedKmHour() << " resets=" << resets << " reverses=" << reverses
+                      << '\n';
+    }
+    std::cout << "Fallback AI: progress=" << progress << "/" << track->Assets().virtualRoad.size() << " maximumSpeed=" << maximumSpeed
+              << '\n';
+    if (progress < int(track->Assets().virtualRoad.size()) || resets > 6)
+        throw std::runtime_error("Fallback AI failed sustained driving");
+}
 static void ValidateAIProgress(std::shared_ptr<OpenNFS::Track> const &track, char const *carName) {
     Config::get().race.automaticTransmission = true;
     auto car = CarLoader::LoadCar(NFSVersion::NFS_3, carName);
@@ -100,7 +137,7 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
         for (auto const &entity : block) {
             if (!entity->Dynamic())
                 continue;
-            if (track.Assets().nfsVersion == NFSVersion::NFS_4) {
+            if (track.Assets().nfsVersion == NFSVersion::NFS_4 && physics.GetNFS4RoadScene()) {
                 if (entity->RigidBody()->getInvMass() != 0.f)
                     throw std::runtime_error("HS prop was not anchored before break");
                 entity->AnchorProp(false);
@@ -133,23 +170,30 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
 
 int main(int argc, char **argv) {
     try {
-        if (argc != 7 && argc != 8)
-            throw std::runtime_error("Usage: RaceSceneProbe 2|se|3|4 track car road-row day|night output-prefix [map-mode|grazing|grid|paint|cameraN|textures|bullet] (2/se use an NFS4 car)");
+        if (argc < 7 || argc > 9)
+            throw std::runtime_error("Usage: RaceSceneProbe 2|se|2ps1|3|ps1|4 track car road-row day|night output-prefix [map-mode|grazing|grid|paint|cameraN|textures|bullet|fallback-ai|fallback-ai3] [car-version] (2/se/PS1 default to an NFS4 car; fallback-ai3 uses NFS3)");
         auto logger = std::make_shared<Logger>();
-        auto const version = std::string(argv[1]) == "4" ? NFSVersion::NFS_4 :
+        auto const version = std::string(argv[1]) == "2ps1" ? NFSVersion::NFS_2_PS1 : std::string(argv[1]) == "ps1" ? NFSVersion::NFS_3_PS1 : std::string(argv[1]) == "4" ? NFSVersion::NFS_4 :
             std::string(argv[1]) == "2" ? NFSVersion::NFS_2 : std::string(argv[1]) == "se" ? NFSVersion::NFS_2_SE : NFSVersion::NFS_3;
-        bool const bulletProbe = argc == 8 && std::string(argv[7]) == "bullet";
-        bool const textureProbe = argc == 8 && std::string(argv[7]) == "textures";
-        bool const surfaceParticleProbe = argc == 8 && std::string(argv[7]) == "particle-surfaces";
-        bool const particleProbe = surfaceParticleProbe || (argc == 8 && std::string(argv[7]) == "particles");
-        auto const carVersion = bulletProbe || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? NFSVersion::NFS_4 : version;
+        bool const bulletProbe = argc >= 8 && std::string(argv[7]) == "bullet";
+        bool const textureProbe = argc >= 8 && std::string(argv[7]) == "textures";
+        bool const surfaceParticleProbe = argc >= 8 && std::string(argv[7]) == "particle-surfaces";
+        bool const particleProbe = surfaceParticleProbe || (argc >= 8 && std::string(argv[7]) == "particles");
+        auto carVersion = bulletProbe || version == NFSVersion::NFS_2_PS1 || version == NFSVersion::NFS_3_PS1 || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? NFSVersion::NFS_4 : version;
+        if (argc == 9) {
+            std::string const source = argv[8];
+            carVersion = source == "2" ? NFSVersion::NFS_2 : source == "se" ? NFSVersion::NFS_2_SE :
+                         source == "2ps1" ? NFSVersion::NFS_2_PS1 : source == "ps1" ? NFSVersion::NFS_3_PS1 :
+                         source == "3" ? NFSVersion::NFS_3 : NFSVersion::NFS_4;
+        }
         bool const night = std::string(argv[5]) == "night";
         constexpr int width = 1280, height = 720;
         auto &config = Config::get();
         config.resX = config.windowSizeX = width; config.resY = config.windowSizeY = height;
         config.display.debugOverlay = false; config.display.raceHud = true;
-        config.race.physicsModel = bulletProbe || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? PhysicsModel::BULLET :
+        config.race.physicsModel = bulletProbe || version == NFSVersion::NFS_2_PS1 || version == NFSVersion::NFS_3_PS1 || version == NFSVersion::NFS_2 || version == NFSVersion::NFS_2_SE ? PhysicsModel::BULLET :
             version == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
+        if (argc == 9) config.race.physicsModel = PhysicsModel::BULLET;
         if (bulletProbe || particleProbe) config.race.automaticTransmission = true;
         if (!glfwInit()) throw std::runtime_error("GLFW failed");
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
@@ -173,6 +217,12 @@ int main(int argc, char **argv) {
             LibOpenNFS::Shared::TrackConditions conditions;
             conditions.night = night;
             auto track = TrackLoader::Load(version, argv[2], conditions);
+            if (argc>=8 && (std::string(argv[7])=="fallback-ai" || std::string(argv[7])=="fallback-ai3")) {
+                ValidateFallbackAI(track,argc == 9 ? carVersion : std::string(argv[7])=="fallback-ai3" ? NFSVersion::NFS_3 : NFSVersion::NFS_4,argv[3]);
+                return 0;
+            }
+            if (version == NFSVersion::NFS_3_PS1)
+                std::cout << "Track selector label: " << TrackMenuValue(version,argv[2],"name",argv[2]) << '\n';
             unsigned textureClips = 0;
             auto reportTextures = [&](auto const &objects, unsigned block) {
                 for (auto const &object : objects)
@@ -186,13 +236,13 @@ int main(int argc, char **argv) {
             }
             reportTextures(track->Assets().globalObjects, 9999);
             std::cout << "Texture clips=" << textureClips << '\n';
-            if (argc == 8 && std::string(argv[7]) == "ai") {
+            if (argc >= 8 && std::string(argv[7]) == "ai") {
                 ValidateAIProgress(track, argv[3]);
                 ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplGlfw_Shutdown(); ImPlot::DestroyContext(); ImGui::DestroyContext();
                 track.reset(); window.reset(); glfwTerminate();
                 return 0;
             }
-            if (argc == 8 && std::string(argv[7]) == "start-session") {
+            if (argc >= 8 && std::string(argv[7]) == "start-session") {
                 config.race.nRacers = 7;
                 config.race.automaticTransmission = true;
                 auto car = CarLoader::LoadCar(carVersion, argv[3]);
@@ -235,7 +285,7 @@ int main(int argc, char **argv) {
                 std::cout << "Maximum live vehicle particles: " << maximumParticles << '\n';
                 return 0;
             }
-            if (argc == 8 && std::string(argv[7]) == "pause-session") {
+            if (argc >= 8 && std::string(argv[7]) == "pause-session") {
                 auto car = CarLoader::LoadCar(carVersion, argv[3]);
                 AssetData assets{version, argv[3], version, argv[2]};
                 RaceSession session(window, logger, {}, track, car, assets);
@@ -293,7 +343,7 @@ int main(int argc, char **argv) {
             InputManager input(window);
             std::vector<std::shared_ptr<CarAgent>> racers;
             std::unique_ptr<RacerManager> gridManager;
-            bool const gridProbe = argc == 8 && std::string(argv[7]) == "grid";
+            bool const gridProbe = argc >= 8 && std::string(argv[7]) == "grid";
             int const row = std::stoi(argv[4]);
             if (gridProbe) {
                 config.race.nRacers = 7;
@@ -413,13 +463,13 @@ int main(int argc, char **argv) {
                 camera.position = body.position - forward * 7.f + glm::vec3(0,15,0);
                 camera.viewMatrix = glm::lookAt(camera.position, body.position + forward * 14.f, glm::vec3(0,1,0));
             }
-            bool const grazingProbe = argc == 8 && std::string(argv[7]) == "grazing";
+            bool const grazingProbe = argc >= 8 && std::string(argv[7]) == "grazing";
             if (grazingProbe) {
                 camera.position = body.position + forward * 5.f + glm::vec3(0,.25f,0);
                 camera.viewMatrix = glm::lookAt(camera.position, camera.position + forward * 50.f - glm::vec3(0,1,0), glm::vec3(0,1,0));
             }
             camera.projectionMatrix = glm::perspective(glm::radians(65.f), float(width) / height, .1f, 800.f);
-            bool const cameraProbe = argc == 8 && std::string(argv[7]).starts_with("camera");
+            bool const cameraProbe = argc >= 8 && std::string(argv[7]).starts_with("camera");
             if (cameraProbe) {
                 CarCamera driving(input);
                 driving.SetView(static_cast<DrivingView>(std::stoi(std::string(argv[7]).substr(6))));
@@ -461,7 +511,7 @@ int main(int argc, char **argv) {
                 if (!found) throw std::runtime_error("Track contains no texture animations");
             }
             camera.UpdateFrustum();
-            if (argc == 8 && std::string(argv[7]) == "paint") {
+            if (argc >= 8 && std::string(argv[7]) == "paint") {
                 auto car = racers.front()->vehicle;
                 CarRenderer paintRenderer;
                 GlobalLight light(body.position, camera.position + glm::vec3(0,5,0));
@@ -511,8 +561,8 @@ int main(int argc, char **argv) {
                         if (!std::isfinite(matrix[column][row])) throw std::runtime_error("Invalid overhead-light shadow matrix");
             Renderer renderer(window, logger, {}, track, physics.debugDrawer);
             ParamData parameters;
-            parameters.drawMinimap = argc == 8;
-            if (argc == 8 && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe && !particleProbe)
+            parameters.drawMinimap = argc >= 8;
+            if (argc >= 8 && !cameraProbe && !gridProbe && !grazingProbe && !textureProbe && !particleProbe)
                 for (int mode = 0; mode < std::stoi(argv[7]); ++mode)
                     renderer.CycleMap();
             std::array<RaceFieldEntry, 8> field{{

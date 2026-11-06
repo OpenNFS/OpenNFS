@@ -9,7 +9,7 @@ namespace OpenNFS {
         car->physicsModel = Config::get().race.physicsModel;
     }
 
-    void PlayerAgent::Simulate() {
+    void PlayerAgent::Simulate(float) {
         // Update data required for efficient track physics update
         this->_UpdateRoadLocation();
 

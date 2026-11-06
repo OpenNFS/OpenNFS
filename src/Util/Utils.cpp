@@ -1,6 +1,7 @@
 #include "Utils.h"
 
 #include <Common/TextureUtils.h>
+#include <NFS2/NFS2Loader.h>
 #include <random>
 
 #include "ImageLoader.h"
@@ -8,6 +9,19 @@
 using namespace std::filesystem;
 
 namespace OpenNFS::Utils {
+    namespace {
+        template <class Platform>
+        void AddGeoCars(NfsAssetList &assets, path const &directory, std::string_view extension = ".geo") {
+            for (auto const &entry : directory_iterator(directory)) {
+                if (entry.path().extension() != extension) continue;
+                auto base = entry.path();
+                base.replace_extension();
+                if (LibOpenNFS::NFS2::Loader<Platform>::IsDriveableCar(base.string()))
+                    assets.cars.push_back(base.filename().string());
+            }
+        }
+    }
+
     glm::mat4 rotAroundPoint(float const rad, glm::vec3 const &point, glm::vec3 const &axis) {
         return glm::translate(glm::mat4(1), point) * glm::rotate(glm::mat4(1), rad, axis) * glm::translate(glm::mat4(1), -point);
     }
@@ -119,7 +133,7 @@ namespace OpenNFS::Utils {
                 std::string carBasePath(carBasePathStream.str());
                 CHECK_F(exists(carBasePath), "NFS 2 Special Edition car folder: %s is missing", carBasePath.c_str());
 
-                // TODO: Work out where NFS2 SE Cars are stored
+                AddGeoCars<LibOpenNFS::NFS2::PC>(currentNFS, carBasePath, ".qfs");
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::NFS_2)) {
                 currentNFS.tag = NFSVersion::NFS_2;
 
@@ -139,11 +153,7 @@ namespace OpenNFS::Utils {
                 std::string carBasePath(carBasePathStream.str());
                 CHECK_F(exists(carBasePath), "NFS 2 car folder: %s is missing", carBasePath.c_str());
 
-                for (directory_iterator carItr(carBasePath); carItr != directory_iterator(); ++carItr) {
-                    if (carItr->path().filename().string().find(".geo") != std::string::npos) {
-                        currentNFS.cars.emplace_back(carItr->path().filename().replace_extension("").string());
-                    }
-                }
+                AddGeoCars<LibOpenNFS::NFS2::PC>(currentNFS, carBasePath);
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::NFS_2_PS1)) {
                 currentNFS.tag = NFSVersion::NFS_2_PS1;
 
@@ -153,11 +163,7 @@ namespace OpenNFS::Utils {
                     }
                 }
 
-                for (directory_iterator carItr(itr->path().string()); carItr != directory_iterator(); ++carItr) {
-                    if (carItr->path().filename().string().find(".geo") != std::string::npos) {
-                        currentNFS.cars.emplace_back(carItr->path().filename().replace_extension("").string());
-                    }
-                }
+                AddGeoCars<LibOpenNFS::NFS2::PC>(currentNFS, itr->path().string());
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::NFS_3_PS1)) {
                 currentNFS.tag = NFSVersion::NFS_3_PS1;
 
@@ -167,11 +173,7 @@ namespace OpenNFS::Utils {
                     }
                 }
 
-                for (directory_iterator carItr(itr->path().string()); carItr != directory_iterator(); ++carItr) {
-                    if (carItr->path().filename().string().find(".geo") != std::string::npos) {
-                        currentNFS.cars.emplace_back(carItr->path().filename().replace_extension("").string());
-                    }
-                }
+                AddGeoCars<LibOpenNFS::NFS2::PS1>(currentNFS, itr->path().string());
             } else if (itr->path().filename().string() == magic_enum::enum_name(NFSVersion::NFS_3)) {
                 currentNFS.tag = NFSVersion::NFS_3;
 

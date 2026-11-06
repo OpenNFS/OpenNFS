@@ -1,5 +1,6 @@
 #include "Car.h"
 #include "BulletVehicle.h"
+#include "../Renderer/GLTexture.h"
 
 #include <utility>
 
@@ -527,6 +528,14 @@ namespace OpenNFS {
     }
 
     void Car::_LoadTextures() {
+        if (!assetData.textures.empty()) {
+            std::map<uint32_t, GLTexture> textures;
+            for (auto const &[id, texture] : assetData.textures)
+                textures.emplace(id, GLTexture::LoadTexture(assetData.tag, texture));
+            renderInfo.textureArrayID = GLTexture::MakeTextureArray(textures, false);
+            renderInfo.isMultitexturedModel = true;
+            return;
+        }
         std::stringstream carTexturePath;
         int width, height;
         carTexturePath << CAR_PATH << magic_enum::enum_name(assetData.tag) << "/" << assetPath;

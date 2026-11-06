@@ -3,6 +3,7 @@
 #include <fstream>
 #include <json/json.hpp>
 #include "../Config.h"
+#include <Shared/TrackNames.h>
 
 namespace OpenNFS {
     inline bool HasMenuAssetLoader(NFSVersion version) {
@@ -18,10 +19,8 @@ namespace OpenNFS {
         }
     }
 
-    // Track support does not imply vehicle support: the PS1 GEO decoder is
-    // incomplete and can produce invalid polygon indices for installed cars.
     inline bool HasMenuCarLoader(NFSVersion version) {
-        return HasMenuAssetLoader(version) && version != NFSVersion::NFS_2_PS1 && version != NFSVersion::NFS_3_PS1;
+        return HasMenuAssetLoader(version);
     }
 
     // Presentation metadata is keyed by game and asset ID, never by list position.
@@ -36,6 +35,14 @@ namespace OpenNFS {
     inline std::string TrackMenuValue(NFSVersion version, std::string const &id,
                                       std::string const &key, std::string const &fallback = "") {
         auto const game = std::string(magic_enum::enum_name(version));
+        if (key == "name") {
+            static std::map<NFSVersion, std::map<std::string, std::string>> installedNames;
+            auto found = installedNames.find(version);
+            if (found == installedNames.end())
+                found = installedNames.emplace(version, LibOpenNFS::Shared::LoadTrackNames(
+                    version, std::filesystem::path(RESOURCE_PATH) / game)).first;
+            if (auto name = found->second.find(id); name != found->second.end()) return name->second;
+        }
         auto const &tracks = MenuTracks();
         if (!tracks.contains(game) || !tracks[game].contains(id)) return fallback;
         return tracks[game][id].value(key, fallback);

@@ -71,12 +71,12 @@ namespace OpenNFS {
         m_physicsManager.SetNFS4RaceCallbacks({});
     }
 
-    void RacerManager::Simulate(bool enabled) {
+    void RacerManager::Simulate(bool enabled, float seconds) {
         m_simulationEnabled = enabled;
         if (!enabled) return;
         for (auto &racer : racers) {
             if (racer->Type() == AgentType::AI && racer->vehicle->GetNFS3Simulation()) continue;
-            racer->Simulate();
+            racer->Simulate(seconds);
         }
     }
 
