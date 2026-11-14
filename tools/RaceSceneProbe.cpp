@@ -18,8 +18,49 @@
 #include <implot.h>
 #include <iostream>
 #include <set>
+#ifdef _WIN32
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#endif
 
 using namespace OpenNFS;
+static void ValidateSkidCache(std::filesystem::path const &textureArchive, bool groundMarks) {
+    using namespace OpenNFS::NFS4::SkidMarks;
+    SkidMarkRenderer renderer;
+    renderer.LoadOriginalTextures(textureArchive, groundMarks);
+    std::vector<BlockMarks> blocks(2);
+    struct Random { unsigned Next() { return 0; } } random;
+    Quad mark{{{-.5f, 0, -.5f}, {.5f, 0, -.5f}}, {{-.5f, 0, .5f}, {.5f, 0, .5f}}, 143, 143, 1};
+    auto projection = glm::ortho(-2.f, 2.f, -2.f, 2.f, .1f, 20.f);
+    auto capture = [&](float x) {
+        glClearColor(.7f, .7f, .7f, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        auto view = glm::lookAt(glm::vec3(x, 5, 0), glm::vec3(x, 0, 0), glm::vec3(0, 0, -1));
+        renderer.RenderOriginal(projection, view, blocks);
+        std::vector<unsigned char> pixels(1280 * 720 * 3);
+        glReadPixels(0, 0, 1280, 720, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+        if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Skid cache GL error");
+        return pixels;
+    };
+    auto const blank = capture(0);
+    for (unsigned i = 0; i < MarksPerBlock; ++i) blocks[0].Add(mark, {}, random);
+    auto const initial = capture(0);
+    if (initial == blank || capture(0) != initial) throw std::runtime_error("Skid cache lost unchanged geometry");
+    // Move the whole full ring without changing count or next. Its bounds and
+    // GPU contents must refresh, including for a second camera in the same frame.
+    mark.start.left.x += 10; mark.start.right.x += 10;
+    mark.end.left.x += 10; mark.end.right.x += 10;
+    for (unsigned i = 0; i < MarksPerBlock; ++i) blocks[0].Add(mark, {}, random);
+    if (capture(0) != blank || capture(-10) != initial)
+        throw std::runtime_error("Skid cache failed ring replacement or camera culling");
+    blocks.clear();
+    if (capture(0) != blank) throw std::runtime_error("Skid cache survived clear");
+    blocks.resize(2);
+    for (unsigned i = 0; i < MarksPerBlock; ++i) blocks[1].Add(mark, {}, random);
+    if (capture(-10) != initial) throw std::runtime_error("Skid cache failed reuse after clear");
+    std::cout << "Skid cache: stable pixels, full-ring replacement, two views and clear/reuse passed\n";
+}
+
 static void ValidateFallbackAI(std::shared_ptr<OpenNFS::Track> const &track, NFSVersion carVersion, char const *carName) {
     Config::get().race.automaticTransmission = true;
     Config::get().race.physicsModel = PhysicsModel::BULLET;
@@ -217,6 +258,12 @@ int main(int argc, char **argv) {
             LibOpenNFS::Shared::TrackConditions conditions;
             conditions.night = night;
             auto track = TrackLoader::Load(version, argv[2], conditions);
+            if (argc >= 8 && std::string(argv[7]) == "skid-cache") {
+                ValidateSkidCache(version == NFSVersion::NFS_4 ?
+                    std::filesystem::path(track->Assets().basePath).parent_path().parent_path() / "gameart/sfx.fsh" :
+                    std::filesystem::path(RESOURCE_PATH) / "NFS_3/gamedata/render/pc/sfx.fsh", version == NFSVersion::NFS_4);
+                return 0;
+            }
             if (argc>=8 && (std::string(argv[7])=="fallback-ai" || std::string(argv[7])=="fallback-ai3")) {
                 ValidateFallbackAI(track,argc == 9 ? carVersion : std::string(argv[7])=="fallback-ai3" ? NFSVersion::NFS_3 : NFSVersion::NFS_4,argv[3]);
                 return 0;
@@ -240,6 +287,41 @@ int main(int argc, char **argv) {
                 ValidateAIProgress(track, argv[3]);
                 ImGui_ImplOpenGL3_Shutdown(); ImGui_ImplGlfw_Shutdown(); ImPlot::DestroyContext(); ImGui::DestroyContext();
                 track.reset(); window.reset(); glfwTerminate();
+                return 0;
+            }
+            bool const drivingProbe = argc >= 8 && std::string(argv[7]) == "sustained-driving";
+            if (argc >= 8 && (std::string(argv[7]) == "sustained-session" || drivingProbe)) {
+#ifndef _WIN32
+                if (drivingProbe) throw std::runtime_error("Scripted key input requires Windows");
+#endif
+                config.race.nRacers = 7;
+                config.race.automaticTransmission = true;
+                auto car = CarLoader::LoadCar(carVersion, argv[3]);
+                AssetData assets{carVersion, argv[3], version, argv[2]};
+                RaceSession session(window, logger, {}, track, car, assets);
+                constexpr unsigned framesPerSecond = 240, duration = 60;
+                std::vector<double> samples;
+                for (unsigned frame = 0; frame < framesPerSecond * duration; ++frame) {
+#ifdef _WIN32
+                    // Feed only this probe window; never send input to the user's game.
+                    if (drivingProbe) PostMessage(glfwGetWin32Window(window.get()), WM_KEYDOWN, 'W', 0);
+#endif
+                    glfwPollEvents();
+                    auto const start = std::chrono::steady_clock::now();
+                    Renderer::NewFrame();
+                    session.Update(1.f / framesPerSecond);
+                    Renderer::EndFrame();
+                    glFinish();
+                    if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Sustained race GL error");
+                    samples.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+                    if ((frame + 1) % (framesPerSecond * 5) == 0) {
+                        std::sort(samples.begin(), samples.end());
+                        std::cout << "Race second=" << (frame + 1) / framesPerSecond << " medianMs=" << samples[samples.size() / 2]
+                                  << " p95Ms=" << samples[samples.size() * 95 / 100] << " particles=" << session.ActiveParticleCount()
+                                  << " playerKmh=" << car->GetSpeedKmHour() << std::endl;
+                        samples.clear();
+                    }
+                }
                 return 0;
             }
             if (argc >= 8 && std::string(argv[7]) == "start-session") {

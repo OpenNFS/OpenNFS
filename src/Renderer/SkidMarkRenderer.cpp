@@ -2,6 +2,7 @@
 #include "../Race/SkidMarkSystem.h"
 
 #include <cstring>
+#include <limits>
 #include <Shared/FSH/FshArchive.h>
 
 namespace OpenNFS {
@@ -14,6 +15,7 @@ namespace OpenNFS {
     }
 
     SkidMarkRenderer::~SkidMarkRenderer() {
+        ClearOriginalBuffers();
         glDeleteTextures(1, &m_originalTextureArray);
         if (m_vao != 0) {
             glDeleteVertexArrays(1, &m_vao);
@@ -63,6 +65,10 @@ namespace OpenNFS {
 
     void SkidMarkRenderer::RenderOriginal(glm::mat4 const &projection, glm::mat4 const &view,
                                          std::vector<NFS4::SkidMarks::BlockMarks> const &blocks, FogParameters const &fog) {
+        if (m_originalBuffers.size() != blocks.size()) {
+            ClearOriginalBuffers();
+            m_originalBuffers.resize(blocks.size());
+        }
         if (!m_originalTextureArray || blocks.empty()) return;
         GLint program, vao, buffer, activeTexture, texture, srcRgb, dstRgb, srcAlpha, dstAlpha, equationRgb, equationAlpha;
         GLboolean depthMask;
@@ -80,29 +86,24 @@ namespace OpenNFS {
         m_shader.use();
         m_shader.loadFog(fog);
         m_shader.loadProjectionViewMatrices(projection, view);
-        glBindVertexArray(m_vao);
-        glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-        m_vertices.clear();
-        for (auto const &block : blocks) {
-            for (std::size_t i = 0; i < block.count; ++i) {
-                auto const &mark = block.marks[i];
-                unsigned const textureIndex = mark.textureAndRepeats & 15;
-                if (textureIndex >= 3) continue;
-                float const repeats = static_cast<float>(mark.textureAndRepeats >> 4);
-                std::array<glm::vec2, 4> const uv{{{0, 0}, {1, 0}, {1, repeats}, {0, repeats}}};
-                for (unsigned index : {0u, 1u, 2u, 0u, 2u, 3u}) {
-                    auto const &packed = mark.positions[index];
-                    glm::vec3 position = block.origin + glm::vec3(packed[0], packed[1], packed[2]) / NFS4::SkidMarks::CoordinatesPerMetre;
-                    position.x = -position.x;
-                    float const alpha = (index < 2 ? mark.startOpacity : mark.endOpacity) / 255.f;
-                    m_vertices.push_back({position, uv[index], {0, 1, 0}, 0, alpha, OriginalMaterialBase + textureIndex});
-                }
+        m_shader.bindOriginalTextures(m_originalTextureArray);
+        Frustum frustum;
+        frustum.Update(projection * view);
+        for (std::size_t index = 0; index < blocks.size(); ++index) {
+            auto const &block = blocks[index];
+            auto &cached = m_originalBuffers[index];
+            if (!block.count) {
+                cached.vertexCount = 0;
+                cached.revision = 0;
+                continue;
             }
-        }
-        if (!m_vertices.empty()) {
-            glBufferData(GL_ARRAY_BUFFER, m_vertices.size() * sizeof(SkidMarkVertex), m_vertices.data(), GL_STREAM_DRAW);
-            m_shader.bindOriginalTextures(m_originalTextureArray);
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(m_vertices.size()));
+            // Main view and mirror share this upload. Rebuild only changed blocks.
+            if (!cached.vertexCount || cached.revision != block.revision)
+                UpdateOriginalBuffer(index, block);
+            if (cached.vertexCount && frustum.CheckIntersection(cached.bounds)) {
+                glBindVertexArray(cached.vao);
+                glDrawArrays(GL_TRIANGLES, 0, cached.vertexCount);
+            }
         }
         glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, buffer); glUseProgram(program);
         glBindTexture(GL_TEXTURE_2D_ARRAY, texture); glActiveTexture(activeTexture);
@@ -110,6 +111,50 @@ namespace OpenNFS {
         glBlendEquationSeparate(equationRgb, equationAlpha);
         if (!blend) glDisable(GL_BLEND);
         if (cull) glEnable(GL_CULL_FACE);
+    }
+
+    void SkidMarkRenderer::ClearOriginalBuffers() {
+        for (auto const &block : m_originalBuffers) {
+            glDeleteVertexArrays(1, &block.vao);
+            glDeleteBuffers(1, &block.vbo);
+        }
+        m_originalBuffers.clear();
+    }
+
+    void SkidMarkRenderer::UpdateOriginalBuffer(std::size_t index, NFS4::SkidMarks::BlockMarks const &block) {
+        auto &cached = m_originalBuffers[index];
+        if (!cached.vao) {
+            glGenVertexArrays(1, &cached.vao);
+            glGenBuffers(1, &cached.vbo);
+            glBindVertexArray(cached.vao);
+            glBindBuffer(GL_ARRAY_BUFFER, cached.vbo);
+            ConfigureVertexAttributes();
+        }
+        m_vertices.clear();
+        glm::vec3 minimum(std::numeric_limits<float>::max()), maximum(std::numeric_limits<float>::lowest());
+        for (std::size_t i = 0; i < block.count; ++i) {
+            auto const &mark = block.marks[i];
+            unsigned const textureIndex = mark.textureAndRepeats & 15;
+            if (textureIndex >= 3) continue;
+            float const repeats = static_cast<float>(mark.textureAndRepeats >> 4);
+            std::array<glm::vec2, 4> const uv{{{0, 0}, {1, 0}, {1, repeats}, {0, repeats}}};
+            for (unsigned index : {0u, 1u, 2u, 0u, 2u, 3u}) {
+                auto const &packed = mark.positions[index];
+                glm::vec3 position = block.origin + glm::vec3(packed[0], packed[1], packed[2]) / NFS4::SkidMarks::CoordinatesPerMetre;
+                position.x = -position.x;
+                minimum = glm::min(minimum, position);
+                maximum = glm::max(maximum, position);
+                float const alpha = (index < 2 ? mark.startOpacity : mark.endOpacity) / 255.f;
+                m_vertices.push_back({position, uv[index], {0, 1, 0}, 0, alpha, OriginalMaterialBase + textureIndex});
+            }
+        }
+        if (!m_vertices.empty()) {
+            glBindBuffer(GL_ARRAY_BUFFER, cached.vbo);
+            glBufferData(GL_ARRAY_BUFFER, m_vertices.size() * sizeof(SkidMarkVertex), m_vertices.data(), GL_DYNAMIC_DRAW);
+            cached.bounds = AABB(minimum, maximum, glm::vec3(0));
+        }
+        cached.vertexCount = static_cast<GLsizei>(m_vertices.size());
+        cached.revision = block.revision;
     }
 
     void SkidMarkRenderer::InitBuffers() {
@@ -122,6 +167,12 @@ namespace OpenNFS {
         // Allocate buffer with GL_DYNAMIC_DRAW for frequent updates
         glBufferData(GL_ARRAY_BUFFER, MAX_VERTICES * sizeof(SkidMarkVertex), nullptr, GL_DYNAMIC_DRAW);
 
+        ConfigureVertexAttributes();
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindVertexArray(0);
+    }
+
+    void SkidMarkRenderer::ConfigureVertexAttributes() {
         // Vertex attributes
         // Position (location 0)
         glEnableVertexAttribArray(0);
@@ -153,8 +204,6 @@ namespace OpenNFS {
         glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(SkidMarkVertex),
                                reinterpret_cast<void *>(offsetof(SkidMarkVertex, surfaceType)));
 
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
-        glBindVertexArray(0);
     }
 
     void SkidMarkRenderer::GenerateDefaultTexture() {

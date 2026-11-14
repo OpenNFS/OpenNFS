@@ -35,6 +35,7 @@ int main() {
     BlockMarks block;
     for (std::size_t i = 0; i < MarksPerBlock + 3; ++i) require(block.Add(*first, {}, random));
     require(block.next == 3 && block.count == MarksPerBlock && random.calls == MarksPerBlock + 3);
+    require(block.revision == MarksPerBlock + 3);
     require(block.marks[0].positions[0][1] == 19); // 0.075 m lifted and quantized at 1/256 m.
     require((block.marks[0].textureAndRepeats >> 4) == 1);
     first->material = Material::Ground;
@@ -43,6 +44,11 @@ int main() {
     auto const before = block.next;
     first->end.left.x = 101;
     require(!block.Add(*first, {}, random) && block.next == before && random.calls == MarksPerBlock + 3);
+    require(block.revision == MarksPerBlock + 4); // Rejected marks do not invalidate the render cache.
+    auto const revision = block.revision;
+    first->end.left.x = 0;
+    for (std::size_t i = 0; i < MarksPerBlock; ++i) require(block.Add(*first, {}, random));
+    require(block.next == before && block.count == MarksPerBlock && block.revision == revision + MarksPerBlock);
     require(Opacity(0) == 15 && Opacity(1) == 143 && Opacity(-1) == 15);
     using namespace OpenNFS::NFS4;
     WheelEffectInput input;

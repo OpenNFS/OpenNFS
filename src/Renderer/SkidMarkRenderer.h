@@ -43,6 +43,17 @@ namespace OpenNFS {
         void InitBuffers();
         void BuildVertexData(std::vector<VehicleTrails> const &allTrails);
         void GenerateDefaultTexture();
+        static void ConfigureVertexAttributes();
+        void ClearOriginalBuffers();
+        void UpdateOriginalBuffer(std::size_t index, NFS4::SkidMarks::BlockMarks const &block);
+
+        struct BlockBuffer {
+            GLuint vao{}, vbo{};
+            GLsizei vertexCount{};
+            std::uint64_t revision{};
+            AABB bounds{};
+        };
+        std::vector<BlockBuffer> m_originalBuffers;
 
         SkidMarkShader m_shader;
         GLuint m_vao{0};

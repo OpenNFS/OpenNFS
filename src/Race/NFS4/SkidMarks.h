@@ -110,6 +110,8 @@ namespace OpenNFS::NFS4::SkidMarks {
         glm::vec3 origin{};
         std::array<StoredQuad, MarksPerBlock> marks{};
         std::size_t next{}, count{};
+        // Unlike count/next, this changes even when a full ring wraps around.
+        std::uint64_t revision{};
 
         template <class Random>
         bool Add(Quad const &quad, glm::vec3 blockOrigin, Random &random) {
@@ -134,6 +136,7 @@ namespace OpenNFS::NFS4::SkidMarks {
             stored.endOpacity = quad.endOpacity;
             next = (next + 1) % MarksPerBlock;
             count = std::min(count + 1, MarksPerBlock);
+            ++revision;
             return true;
         }
     };
