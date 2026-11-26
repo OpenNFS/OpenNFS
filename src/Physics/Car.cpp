@@ -375,6 +375,10 @@ namespace OpenNFS {
         ApplyHandbrakes(controls.handbrake);
         ApplyGearChange(controls.shiftUp, controls.shiftDown);
     }
+    void Car::DisableAutomaticReverse() {
+        if (m_nfs3Simulation) m_nfs3Simulation->DisableAutomaticReverse();
+        if (m_nfs4Simulation) m_nfs4Simulation->parameters.handling.vehicle.input.direction.enabled = false;
+    }
 
     float Car::GetSpeedKmHour() const {
         if (m_nfs4Simulation) return m_nfs4Simulation->state.handling.planarSpeed * 3.6f;

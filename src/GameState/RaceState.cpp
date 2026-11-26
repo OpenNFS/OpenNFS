@@ -5,6 +5,7 @@ namespace OpenNFS {
     }
 
     void RaceState::OnEnter() {
+        m_context.raceResults.reset();
         Config::get().race.ResolvePhysics(m_context.loadedAssets.carTag, m_context.loadedAssets.trackTag);
         if (m_context.preparedRace) {
             m_raceSession = std::move(m_context.preparedRace);
@@ -38,6 +39,8 @@ namespace OpenNFS {
 
             // Check if race should end
             if (m_raceSession->IsFinished()) {
+                m_context.raceResults = m_raceSession->Results();
+                m_context.menuPage = m_context.raceResults ? "raceResults" : "mainMenu";
                 LOG(INFO) << "Race finished, returning to main menu";
                 m_raceActive = false;
                 m_nextState = GameState::MainMenu;

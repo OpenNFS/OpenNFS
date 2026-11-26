@@ -236,6 +236,9 @@ namespace OpenNFS {
         LOG(DEBUG) << "Window Size: " << Config::get().windowSizeX << "x" << Config::get().windowSizeY;
 
         ImGui::CreateContext();
+        ImGui::GetIO().IniFilename = nullptr;
+        auto const &savedLayout = Config::get().debugWindowLayout;
+        if (!savedLayout.empty()) ImGui::LoadIniSettingsFromMemory(savedLayout.data(), savedLayout.size());
         ImPlot::CreateContext();
         ImGui_ImplGlfw_InitForOpenGL(window.get(), true);
         std::string const glVersion = "#version " + ONFS_GL_VERSION;

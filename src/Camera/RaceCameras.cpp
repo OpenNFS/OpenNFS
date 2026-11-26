@@ -4,13 +4,26 @@
 namespace OpenNFS {
     RaceCameras::RaceCameras(InputManager const &input, Track const &track)
         : m_inputManager(input), m_freeCamera(input, track.Assets().trackBlocks[0].position),
-          m_hermiteCamera(track.centerSpline, input), m_carCamera(input), m_canCamera(input) {
+          m_hermiteCamera(track.centerSpline, input), m_carCamera(input), m_canCamera(input), m_finishCamera(input) {
         if (track.Assets().nfsVersion == NFSVersion::NFS_3 || track.Assets().nfsVersion == NFSVersion::NFS_4)
             m_canCamera.Load(track.Assets().cameraAnimation, track.Assets().cameraAnimationTicksPerFrame);
+        m_finishCamera.Load(track.Assets().finishCameraAnimation, track.Assets().finishCameraAnimationTicksPerFrame);
     }
 
     void RaceCameras::Update(float deltaTime, float totalTime, std::shared_ptr<Car> const &player,
                              std::shared_ptr<Car> const &target, NFS3::RaceStartFrame const *intro) {
+        if (m_finishing) {
+            // The crossing was detected during this frame's simulation. Start
+            // at frame zero instead of charging that earlier time to the clip.
+            if (m_finishJustStarted) m_finishJustStarted = false;
+            else m_finishSeconds += std::max(0.f, deltaTime);
+            auto const origin = player->GetVehicleRigidBody()->getWorldTransform().getOrigin();
+            if (m_finishCamera.Available())
+                m_finishCamera.Sample(static_cast<unsigned>(m_finishSeconds * 64), false,
+                                      {origin.x(), origin.y(), origin.z()}, true);
+            else m_carCamera.FollowCar(player, deltaTime, false);
+            return;
+        }
         if (intro != nullptr) {
             m_canCamera.interiorVehicle = nullptr;
             m_carCamera.FollowCar(player, deltaTime, false);
@@ -57,6 +70,10 @@ namespace OpenNFS {
     }
 
     BaseCamera &RaceCameras::Active(ParamData const &parameters, bool intro) {
+        if (m_finishing) {
+            m_activeCameraMode = m_finishCamera.Available() ? CAN_FLYTHROUGH : FOLLOW_CAR;
+            return m_finishCamera.Available() ? static_cast<BaseCamera &>(m_finishCamera) : static_cast<BaseCamera &>(m_carCamera);
+        }
         if (intro) {
             m_activeCameraMode = m_canCamera.Available() ? CAN_FLYTHROUGH : FOLLOW_CAR;
             return m_canCamera.Available() ? static_cast<BaseCamera &>(m_canCamera) : static_cast<BaseCamera &>(m_carCamera);

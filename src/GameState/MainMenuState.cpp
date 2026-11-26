@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 #include "../Menu/MenuCatalog.h"
+#include "../Menu/RaceResultsPage.h"
 #include "../Race/VehicleSelection.h"
 #include "../UI/UIShape.h"
 #include "../Audio/AudioOutput.h"
@@ -38,12 +39,14 @@ namespace OpenNFS {
         m_pendingPage.clear();
         m_callbacks = {
             {"onPlay", [this] { m_pendingPage = "mainMenu"; }},
+            {"onRaceAgain", [this] { m_nextState = GameState::RaceLoad; }},
             {"onRaceMode", [this] { m_context.hotPursuit = m_uiManager->GetSelection("raceMode") == 1; RefreshSummary(); }},
             {"onQuickRace", [this] { m_pendingPage = "raceSetup"; }},
             {"onOnePlayer", [this] { m_pendingPage = "raceSetup"; }},
             {"onMultiplayer", [this] { m_pendingPage = "multiplayer"; }},
             {"onTheme", [this] {
                 m_context.classicMenu = m_uiManager->GetSelection("theme") == 1;
+                Config::get().classicMenu = m_context.classicMenu;
                 if (m_context.classicMenu) m_context.hotPursuit = false;
                 m_pendingPage = "settings";
             }},
@@ -63,7 +66,11 @@ namespace OpenNFS {
                     m_context.loadedAssets.carTag == NFSVersion::NFS_3 ? PhysicsModel::NFS3_PC : PhysicsModel::NFS4_PC;
                 RefreshSummary();
             }},
-            {"onTransmission", [this] { Config::get().race.automaticTransmission = m_uiManager->GetSelection("transmission") == 1; }},
+            {"onTransmission", [this] {
+                auto &config = Config::get();
+                config.race.automaticTransmission = m_uiManager->GetSelection("transmission") == 1;
+                config.SavePreferences();
+            }},
             {"onRaceHud", [this] {
                 int const choice = m_uiManager->GetSelection("raceHud");
                 Config::get().display.SetHudChoice(choice);
@@ -106,6 +113,8 @@ namespace OpenNFS {
     }
 
     void MainMenuState::RefreshSummary() {
+        if (m_context.menuPage == "raceResults" && m_context.raceResults)
+            PopulateRaceResults(*m_uiManager, *m_context.raceResults);
         m_uiManager->SetValue("musicVolume", static_cast<float>(Config::get().audio.musicVolume));
         m_uiManager->SetValue("effectsVolume", Config::get().audio.effectsVolume);
         m_uiManager->SetOptions("weather", {"Weather: Off", "Weather: On"}, Config::get().race.raceWeather ? 1 : 0);

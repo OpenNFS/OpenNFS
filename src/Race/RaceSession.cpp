@@ -56,6 +56,7 @@ namespace OpenNFS {
             for (std::size_t i = 0; i < road.size(); ++i)
                 m_roadDistances.push_back(m_roadDistances.back() + glm::distance(road[i].position, road[(i + 1) % road.size()].position));
             m_fieldTiming = std::make_unique<RaceFieldTiming>(m_roadDistances.back());
+            m_circuitTiming = std::make_unique<CircuitTiming>(m_roadDistances.back(), 2);
         }
         m_fieldSeconds += std::max(0.f, deltaTime);
         std::vector<double> distances;
@@ -65,7 +66,12 @@ namespace OpenNFS {
             auto const position = racer->vehicle->carBodyModel.position;
             float closest = std::numeric_limits<float>::max();
             double distance = 0.;
-            for (std::size_t i = 0; i < road.size(); ++i) {
+            // Use the controller's road neighbourhood so an overlapping section
+            // (e.g. Aquatica) cannot move timing onto a different part of the lap.
+            for (int neighbour = -4; neighbour <= 4; ++neighbour) {
+                int row = (int(racer->RoadRow()) + neighbour) % int(road.size());
+                if (row < 0) row += int(road.size());
+                auto const i = std::size_t(row);
                 auto const edge = road[(i + 1) % road.size()].position - road[i].position;
                 float const lengthSquared = glm::dot(edge, edge);
                 if (lengthSquared < .001f)
@@ -84,6 +90,20 @@ namespace OpenNFS {
             colours.push_back({colour.r, colour.g, colour.b});
         }
         m_fieldTiming->Update(m_fieldSeconds, distances, names, colours);
+        m_circuitTiming->Update(m_fieldSeconds, distances);
+        m_results.racers.clear();
+        for (unsigned index = 0; index < m_racerManager.racers.size(); ++index) {
+            auto const original = m_racerManager.Standing(index);
+            m_results.racers.push_back({names[index], index == 0,
+                original ? *original : m_circuitTiming->Standing(index),
+                original ? m_racerManager.LapTicks(index) : m_circuitTiming->LapTicks(index)});
+        }
+        if (!m_finishing && !m_results.racers.empty() && m_results.racers.front().standing.finished) {
+            m_finishing = true;
+            m_playerAgent->FinishRace();
+            m_cameras.BeginFinish();
+            LOG(INFO) << "Player finished; playing track finish camera";
+        }
     }
 
     void RaceSession::SetPaused(bool paused) {
@@ -103,7 +123,7 @@ namespace OpenNFS {
         // A paused frame still renders and processes UI, but contributes no time
         // to physics, AI, race rules, CAN, weather or track animation.
         if (m_paused) deltaTime = 0.f;
-        if (!m_paused && m_inputManager.cycleCamera) {
+        if (!m_paused && !m_finishing && m_inputManager.cycleCamera) {
             m_cameras.Driving().CycleView();
             m_userParams.attachCamToCar = true;
             m_userParams.attachCamToHermite = false;
@@ -113,11 +133,13 @@ namespace OpenNFS {
         if (m_inputManager.mapZoom)
             m_renderer.ZoomMap(m_inputManager.mapZoom);
         float simulationTime = deltaTime;
+        float raceTime = deltaTime;
         if (m_originalStart) {
             bool const waiting = m_startSequence.Waiting();
             simulationTime = m_startSequence.Advance(deltaTime, [this](NFS3::StartSignalEvent const &event) {
                 m_audio->PlayCountdown(event.soundIndex);
             });
+            raceTime = simulationTime;
             if (waiting && !m_startSequence.Waiting()) {
                 m_userParams.attachCamToHermite = false;
                 m_userParams.attachCamToCar = true;
@@ -139,7 +161,7 @@ namespace OpenNFS {
         } else
             m_physicsManager.UpdateTrackPresentation(deltaTime);
         if (!m_paused && !m_playerAgent->vehicle->GetNFS3Simulation()) m_audio->UpdatePlayerEngineAudio();
-        _UpdateRaceField(m_originalStart && m_startSequence.Waiting() ? 0.f : simulationTime);
+        _UpdateRaceField(raceTime);
         m_physicsManager.InterpolateVehicleMeshes();
 
         // Select and update the camera after the car pose for this frame.
@@ -147,6 +169,7 @@ namespace OpenNFS {
         if (!m_paused) m_cameras.Update(deltaTime, m_totalTime, m_playerAgent->vehicle,
             m_racerManager.racers.at(m_renderer.GetCameraTargetVehicleID())->vehicle,
             m_originalStart && m_startSequence.Waiting() ? &m_startSequence.Frame() : nullptr);
+        if (m_cameras.FinishComplete()) m_finished = true;
 
         // Set the active camera dependent upon user input and update Frustum
         activeCamera.UpdateFrustum();
@@ -178,7 +201,8 @@ namespace OpenNFS {
         }
         m_assetChanged = m_renderer.Render(m_totalTime, deltaTime, activeCamera, m_cameras.Spline(), m_orbitalManager.GetActiveGlobalLight(),
                                            m_userParams, m_loadedAssets, m_racerManager.racers, m_targetedEntity, &m_skidMarkSystem,
-                                           m_racerManager.PlayerStanding(), m_originalStart ? &m_startSequence.Frame() : nullptr,
+                                           m_results.racers.empty() ? std::nullopt : std::optional{m_results.racers.front().standing},
+                                           m_originalStart ? &m_startSequence.Frame() : nullptr,
                                            cameraContact, m_fieldTiming ? m_fieldTiming->Field() : std::span<RaceFieldEntry const>{}, &m_particles);
 
         if (!m_paused) m_audio->UpdateWeather(m_renderer.RainIntensity(), m_renderer.WeatherSounds());

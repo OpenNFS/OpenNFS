@@ -17,12 +17,20 @@ namespace OpenNFS {
         CameraMode Mode() const { return m_activeCameraMode; }
         CarCamera &Driving() { return m_carCamera; }
         HermiteCamera &Spline() { return m_hermiteCamera; }
+        void BeginFinish() { m_finishing = m_finishJustStarted = true; m_finishSeconds = 0; }
+        bool FinishComplete() const {
+            return m_finishing && m_finishSeconds >= (m_finishCamera.Available() ? m_finishCamera.EndTick() / 64.0 : 3.0);
+        }
       private:
         InputManager const &m_inputManager;
         FreeCamera m_freeCamera;
         HermiteCamera m_hermiteCamera;
         CarCamera m_carCamera;
         NFS3::CanCamera m_canCamera;
+        NFS3::CanCamera m_finishCamera;
+        bool m_finishing{};
+        bool m_finishJustStarted{};
+        double m_finishSeconds{};
         CameraMode m_activeCameraMode{FREE_LOOK};
     };
 }

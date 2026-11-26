@@ -1,10 +1,30 @@
 #include "Config.h"
+#include "Preferences.h"
 
 #include <argparse/argparse.hpp>
 
 namespace OpenNFS {
-    void Config::ParseFile(std::ifstream &inStream) {
-        CHECK_F(false, "Config load from file not implemented! (yet)");
+    void Config::LoadPreferences() {
+        try {
+            static_cast<UserSettings &>(*this) = Preferences::Load(Preferences::Path(), std::filesystem::current_path());
+            // Persist defaults/migrations once; legacy files then cease to be authoritative.
+            SavePreferences();
+        } catch (std::exception const &error) {
+            LOG(WARNING) << "Could not load preferences: " << error.what();
+        }
+    }
+
+    void Config::SavePreferences() const {
+        auto const snapshot = Preferences::Snapshot(*this);
+        auto const serialized = snapshot.dump();
+        if (serialized == m_lastPreferencesSnapshot) return;
+        // Failed writes are reported once per changed snapshot, not every frame.
+        m_lastPreferencesSnapshot = serialized;
+        try {
+            Preferences::Save(Preferences::Path(), snapshot);
+        } catch (std::exception const &error) {
+            LOG(WARNING) << "Could not save preferences: " << error.what();
+        }
     }
 
     void Config::InitFromCommandLine(int const argc, char **argv) {

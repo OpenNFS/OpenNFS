@@ -20,7 +20,7 @@ namespace OpenNFS::NFS3 {
         void UpdateDrivingDirection(VehicleParameters const &p, VehicleState &s, DriverInput &input, int tick) {
             constexpr int kDirectionAssistStartTick = 572;
             constexpr float kDirectionChangeSpeed = .5f;
-            if (!p.automatic || tick < kDirectionAssistStartTick) { s.reversePedals = false; return; }
+            if (!p.automatic || !p.directionAssist || tick < kDirectionAssistStartTick) { s.reversePedals = false; return; }
             auto &g = s.powertrain;
             if (g.gear != 0) s.reversePedals = false;
             if (g.requestedGear != g.gear) { s.reversePedals = false; return; }

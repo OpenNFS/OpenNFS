@@ -77,7 +77,7 @@ namespace OpenNFS {
     static constexpr uint32_t DEFAULT_NUM_RACERS{0};
 
     /* --------------- ONFS Runtime parameters here -----------------*/
-    class Config {
+    class Config : public UserSettings {
       public:
         Config() = default;
         Config(Config const &) = delete;
@@ -88,7 +88,8 @@ namespace OpenNFS {
             return instance;
         }
 
-        static void ParseFile(std::ifstream &inStream);
+        void LoadPreferences();
+        void SavePreferences() const;
         void InitFromCommandLine(int argc, char **argv);
 
         // Runtime settings and command-line asset selection
@@ -98,9 +99,6 @@ namespace OpenNFS {
         std::string carTag{};
         std::string trackTag{};
         using HudTheme = OpenNFS::HudTheme;
-        AudioSettings audio;
-        DisplaySettings display;
-        RaceSetup race;
         bool ui{true};
         /* ------- Render Params ------- */
         float fov{DEFAULT_FOV};
@@ -111,6 +109,8 @@ namespace OpenNFS {
         // Easy state pass-around
         uint32_t windowSizeX{};
         uint32_t windowSizeY{};
+      private:
+        mutable std::string m_lastPreferencesSnapshot;
     };
 
     struct ParamData {

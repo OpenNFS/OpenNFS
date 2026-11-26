@@ -15,6 +15,8 @@
 #include "NFS3/RaceStartSequence.h"
 #include "OrbitalManager.h"
 #include "RaceField.h"
+#include "RaceResults.h"
+#include "CircuitTiming.h"
 #include "../UI/RacePauseMenu.h"
 #include "RacerManager.h"
 #include "SkidMarkSystem.h"
@@ -35,6 +37,9 @@ namespace OpenNFS {
         [[nodiscard]] unsigned ActiveParticleCount() const { return m_particles.ActiveCount(); }
         [[nodiscard]] bool IsFinished() const;
         [[nodiscard]] bool AssetChanged() const;
+        [[nodiscard]] std::optional<RaceResults> Results() const {
+            return m_finishing && m_finished ? std::optional{m_results} : std::nullopt;
+        }
         [[nodiscard]] AssetData const &GetLoadedAssets() const {
             return m_loadedAssets;
         }
@@ -68,6 +73,9 @@ namespace OpenNFS {
         float m_totalTime{0};
         bool m_assetChanged{false};
         std::unique_ptr<RaceFieldTiming> m_fieldTiming;
+        std::unique_ptr<CircuitTiming> m_circuitTiming;
+        RaceResults m_results;
+        bool m_finishing{};
         std::vector<double> m_roadDistances;
         double m_fieldSeconds{};
         NFS3::RaceStartSequence m_startSequence;

@@ -93,6 +93,7 @@ namespace OpenNFS {
         Car(LibOpenNFS::Car const &car, GLuint textureArrayID, std::string const &_assetPath); // Multitextured car
         ~Car() override;
         void ApplyControls(VehicleControls const &controls) override;
+        void DisableAutomaticReverse();
         RaceTelemetry Telemetry() const override;
         PhysicsModel Model() const override { return physicsModel; }
         void BeginStep() override;

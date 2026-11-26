@@ -27,6 +27,12 @@ namespace OpenNFS {
         [[nodiscard]] std::optional<RaceStanding> PlayerStanding() const {
             return m_nfs4Rules ? std::optional{m_nfs4Rules->Standing(0)} : std::nullopt;
         }
+        [[nodiscard]] std::optional<RaceStanding> Standing(unsigned index) const {
+            return m_nfs4Rules ? std::optional{m_nfs4Rules->Standing(index)} : std::nullopt;
+        }
+        [[nodiscard]] std::vector<int> LapTicks(unsigned index) const {
+            return m_nfs4Rules ? m_nfs4Rules->LapTicks(index) : std::vector<int>{};
+        }
 
         std::vector<std::shared_ptr<CarAgent>> racers;
 

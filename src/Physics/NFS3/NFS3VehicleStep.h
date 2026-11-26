@@ -20,6 +20,7 @@ namespace OpenNFS::NFS3 {
         float turningCircleRadius{};
         bool abs{};
         bool automatic{};
+        bool directionAssist{true};
     };
 
     struct VehicleState {

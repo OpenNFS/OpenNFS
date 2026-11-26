@@ -3,12 +3,15 @@
 #include "Physics/PhysicsModels.h"
 #include "Physics/PhysicsCompatibility.h"
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace OpenNFS {
     enum class HudTheme { Automatic, HotPursuit, HighStakes };
     struct AudioSettings {
         double musicVolume{.35};
         float effectsVolume{1.f};
+        std::vector<std::string> excludedMenuSongs;
     };
     struct DisplaySettings {
         HudTheme hudTheme{HudTheme::Automatic};
@@ -26,7 +29,7 @@ namespace OpenNFS {
     struct RaceSetup {
         std::uint32_t nRacers{};
         OpponentSettings opponents;
-        bool automaticTransmission{}, raceWeather{}, raceNight{};
+        bool automaticTransmission{true}, raceWeather{}, raceNight{};
         bool preferOriginalPhysics{true};
         PhysicsModel physicsModel{PhysicsModel::NFS3_PC};
         void ResolvePhysics(NFSVersion car, NFSVersion track) {
@@ -35,5 +38,12 @@ namespace OpenNFS {
             for (auto model : {PhysicsModel::NFS3_PC, PhysicsModel::NFS4_PC})
                 if (CheckPhysicsCompatibility(model, car, track).supported) physicsModel = model;
         }
+    };
+    struct UserSettings {
+        AudioSettings audio;
+        DisplaySettings display;
+        RaceSetup race;
+        bool classicMenu{};
+        std::string debugWindowLayout;
     };
 }

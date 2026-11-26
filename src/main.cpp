@@ -13,6 +13,7 @@
 #include "Renderer/Renderer.h"
 #include "Util/Logger.h"
 #include "UI/UIAssets.h"
+#include "Audio/AudioOutput.h"
 
 using namespace std::filesystem;
 using namespace OpenNFS;
@@ -44,7 +45,9 @@ class OpenNFSEngine {
                 .loadedAssets = {get_enum(Config::get().carTag), Config::get().car, get_enum(Config::get().trackTag), Config::get().track}};
 
             CHECK_F(context.loadedAssets.trackTag != NFSVersion::UNKNOWN, "Unknown track type!");
-            context.menuMusic = std::make_shared<MenuMusic>(RESOURCE_PATH, "menu-music-excluded.txt");
+            context.classicMenu = Config::get().classicMenu;
+            context.menuMusic = std::make_shared<MenuMusic>(RESOURCE_PATH, Config::get().audio.excludedMenuSongs);
+            AudioOutput::SetEffectsVolume(Config::get().audio.effectsVolume);
 
             // Create and register game states
             GameStateManager stateManager;
@@ -60,6 +63,7 @@ class OpenNFSEngine {
             // Main game loop
             double lastTime = glfwGetTime();
             std::string lastMusicError;
+            float preferencesSeconds = 0;
 
             while (!stateManager.ShouldExit() && !glfwWindowShouldClose(window.get())) {
                 // Calculate delta time
@@ -82,11 +86,25 @@ class OpenNFSEngine {
 
                 Renderer::EndFrame();
 
+                // One shared save path also covers changes from pause/debug UI.
+                // Polling is cheap: unchanged snapshots never touch the filesystem.
+                if (ImGui::GetIO().WantSaveIniSettings) {
+                    Config::get().debugWindowLayout = ImGui::SaveIniSettingsToMemory();
+                    ImGui::GetIO().WantSaveIniSettings = false;
+                }
+                preferencesSeconds += deltaTime;
+                if (preferencesSeconds >= .5f) {
+                    Config::get().SavePreferences();
+                    preferencesSeconds = 0;
+                }
+
                 // Swap buffers
                 glfwSwapBuffers(window.get());
                 glfwPollEvents();
             }
             LOG(INFO) << "Exiting OpenNFS";
+            Config::get().debugWindowLayout = ImGui::SaveIniSettingsToMemory();
+            Config::get().SavePreferences();
 
         } // Destroy states and shared UI assets while the GL context is current.
 
@@ -110,6 +128,7 @@ class OpenNFSEngine {
 int main(int const argc, char **argv) {
     // Init the logger first, as used everywhere in ONFS
     auto const logger{std::make_shared<Logger>()};
+    Config::get().LoadPreferences();
     Config::get().InitFromCommandLine(argc, argv);
 
     // Pass through our g3log streams as callbacks to LibOpenNFS. This looks strange, but we define a lambda that

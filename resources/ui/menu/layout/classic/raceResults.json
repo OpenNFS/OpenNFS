@@ -1,0 +1,547 @@
+{
+  "extends": "theme.json",
+  "elements": [
+    {
+      "type": "textfield",
+      "id": "title",
+      "text": "RACE RESULTS",
+      "position": {
+        "x": 38,
+        "y": 420
+      },
+      "style": "title"
+    },
+    {
+      "type": "textfield",
+      "id": "resultSummary",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 390
+      },
+      "style": "small"
+    },
+    {
+      "type": "textfield",
+      "id": "headingPosition",
+      "text": "POS",
+      "position": {
+        "x": 38,
+        "y": 345
+      },
+      "style": "small"
+    },
+    {
+      "type": "textfield",
+      "id": "headingName",
+      "text": "RACER",
+      "position": {
+        "x": 80,
+        "y": 345
+      },
+      "style": "small"
+    },
+    {
+      "type": "textfield",
+      "id": "headingLaps",
+      "text": "LAPS",
+      "position": {
+        "x": 285,
+        "y": 345
+      },
+      "style": "small"
+    },
+    {
+      "type": "textfield",
+      "id": "headingBest",
+      "text": "BEST LAP",
+      "position": {
+        "x": 385,
+        "y": 345
+      },
+      "style": "small"
+    },
+    {
+      "type": "textfield",
+      "id": "headingTotal",
+      "text": "TOTAL TIME",
+      "position": {
+        "x": 500,
+        "y": 345
+      },
+      "style": "small"
+    },
+    {
+      "type": "textfield",
+      "id": "result0Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 315
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result0Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 315
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result0Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 315
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result0Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 315
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result0Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 315
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result1Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 291
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result1Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 291
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result1Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 291
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result1Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 291
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result1Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 291
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result2Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 267
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result2Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 267
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result2Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 267
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result2Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 267
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result2Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 267
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result3Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 243
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result3Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 243
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result3Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 243
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result3Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 243
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result3Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 243
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result4Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 219
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result4Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 219
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result4Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 219
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result4Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 219
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result4Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 219
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result5Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 195
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result5Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 195
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result5Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 195
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result5Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 195
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result5Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 195
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result6Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 171
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result6Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 171
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result6Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 171
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result6Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 171
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result6Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 171
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result7Position",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 147
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result7Name",
+      "text": "",
+      "position": {
+        "x": 80,
+        "y": 147
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result7Laps",
+      "text": "",
+      "position": {
+        "x": 285,
+        "y": 147
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result7Best",
+      "text": "",
+      "position": {
+        "x": 385,
+        "y": 147
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "result7Total",
+      "text": "",
+      "position": {
+        "x": 500,
+        "y": 147
+      },
+      "style": "label",
+      "scale": 0.8
+    },
+    {
+      "type": "textfield",
+      "id": "resultLaps",
+      "text": "",
+      "position": {
+        "x": 38,
+        "y": 104
+      },
+      "style": "small"
+    },
+    {
+      "type": "button",
+      "id": "raceAgain",
+      "text": "Race again",
+      "onClick": "onRaceAgain",
+      "style": "button",
+      "position": {
+        "x": 38,
+        "y": 55
+      }
+    },
+    {
+      "type": "button",
+      "id": "returnMenu",
+      "text": "Main menu",
+      "onClick": "onPlay",
+      "style": "button",
+      "position": {
+        "x": 230,
+        "y": 55
+      }
+    }
+  ]
+}

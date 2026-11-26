@@ -1,13 +1,11 @@
 #include "MenuMusic.h"
-#include <fstream>
+#include <algorithm>
 #include <set>
 
 namespace OpenNFS {
-    MenuMusic::MenuMusic(std::filesystem::path const &resources, std::filesystem::path settings)
-        : m_settings(std::move(settings)) {
-        std::set<std::string> excluded;
-        std::ifstream input(m_settings);
-        for (std::string line; std::getline(input,line);) excluded.insert(line);
+    MenuMusic::MenuMusic(std::filesystem::path const &resources, std::vector<std::string> &excludedSongs)
+        : m_excludedSongs(excludedSongs) {
+        std::set<std::string> const excluded(excludedSongs.begin(), excludedSongs.end());
         auto add=[&](std::string id, std::string title, std::filesystem::path path) {
             if (std::filesystem::is_regular_file(path))
                 m_songs.push_back({id,std::move(title),std::move(path),!excluded.contains(id)});
@@ -28,9 +26,9 @@ namespace OpenNFS {
         m_player.reset();
         m_failed=false;
         m_error.clear();
-        std::ofstream output(m_settings);
-        for (auto const &entry:m_songs) if (!entry.eligible) output<<entry.id<<'\n';
-        if (!output) m_error="Could not save menu music settings";
+        auto const &id = m_songs[song].id;
+        std::erase(m_excludedSongs, id);
+        if (!eligible) m_excludedSongs.push_back(id);
     }
 
     void MenuMusic::Update(bool inMenu, bool muted, float volume) {

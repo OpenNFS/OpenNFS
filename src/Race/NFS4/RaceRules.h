@@ -67,6 +67,10 @@ namespace OpenNFS::NFS4 {
             if (result.finished && result.lastLapTicks) result.currentLapTicks = *result.lastLapTicks;
             return result;
         }
+        [[nodiscard]] std::vector<int> LapTicks(unsigned index) const {
+            auto const &statistics = m_racers.at(index).statistics;
+            return {statistics.lapTimes.begin(), statistics.lapTimes.begin() + std::min(statistics.recordedLaps, 8)};
+        }
       private:
         int m_lapCount{}, m_tick{}, m_startTick{};
         bool m_initialized{};

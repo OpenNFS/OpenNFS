@@ -1,4 +1,10 @@
 add_executable(VehicleRenderPoseTests VehicleRenderPoseTests.cpp)
+add_executable(PreferencesTests PreferencesTests.cpp)
+add_executable(CircuitTimingTests CircuitTimingTests.cpp)
+add_test(NAME CircuitTimingTests COMMAND CircuitTimingTests)
+target_include_directories(PreferencesTests PRIVATE ../../include ../../lib/LibOpenNFS)
+target_link_libraries(PreferencesTests PRIVATE LibOpenNFS)
+add_test(NAME PreferencesTests COMMAND PreferencesTests)
 add_executable(VehicleParticleTests VehicleParticleTests.cpp ../../src/Race/VehicleParticles.cpp)
 target_link_libraries(VehicleParticleTests PRIVATE LibOpenNFS)
 add_test(NAME VehicleParticleTests COMMAND VehicleParticleTests)
@@ -95,6 +101,7 @@ add_executable(SkidMarkTests SkidMarkTests.cpp)
 target_link_libraries(SkidMarkTests PRIVATE LibOpenNFS)
 add_test(NAME SkidMarkTests COMMAND SkidMarkTests)
 add_executable(SkidMarkRenderProbe ../../tools/SkidMarkRenderProbe.cpp
+    ../../src/Physics/AABB.cpp ../../src/Physics/Frustum.cpp
     ../../src/Renderer/SkidMarkRenderer.cpp ../../src/Renderer/Shaders/SkidMarkShader.cpp
     ../../src/Renderer/Shaders/BaseShader.cpp ../../src/Renderer/Shaders/ShaderSet.cpp)
 target_link_libraries(SkidMarkRenderProbe PRIVATE LibOpenNFS libglew_static glfw g3log LinearMath ${OPENGL_LIBRARIES})

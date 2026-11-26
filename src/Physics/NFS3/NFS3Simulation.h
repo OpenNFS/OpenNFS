@@ -22,6 +22,7 @@ namespace OpenNFS::NFS3 {
                    bool includeCountdown = false);
         void Reset(Vector3 const &position, Matrix3 const &basis);
         void SetWeather(Weather weather) { m_environment.weather = weather; }
+        void DisableAutomaticReverse() { m_parameters.directionAssist = false; }
         void Tick(DriverInput const &input, int requestedGear, bool handbrake);
         void BeginTick(DriverInput const &input, int requestedGear, bool handbrake);
         void ResolveRoadCollisions();
