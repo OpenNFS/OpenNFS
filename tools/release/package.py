@@ -34,6 +34,7 @@ def mac_libraries(binary):
     """Keep OS frameworks external; relocate Homebrew/other non-system dylibs."""
     pending = [binary]
     copied = {}
+    frameworks = binary.parent.parent / "Frameworks"
     while pending:
         target = pending.pop()
         dependencies = run("otool", "-L", str(target)).splitlines()[1:]
@@ -46,7 +47,7 @@ def mac_libraries(binary):
                 continue
             if not source.is_absolute() or not source.is_file():
                 raise RuntimeError(f"Unresolved runtime dependency: {name}")
-            destination = binary.parent / source.name
+            destination = frameworks / source.name
             if source.name in copied and copied[source.name] != source:
                 raise RuntimeError(f"Conflicting dylib names: {source.name}")
             if source.name not in copied:
@@ -55,9 +56,10 @@ def mac_libraries(binary):
                 destination.chmod(0o755)
                 run("install_name_tool", "-id", "@loader_path/" + source.name, str(destination))
                 pending.append(destination)
-            run("install_name_tool", "-change", name, "@loader_path/" + source.name, str(target))
+            prefix = "@executable_path/../Frameworks/" if target == binary else "@loader_path/"
+            run("install_name_tool", "-change", name, prefix + source.name, str(target))
     for library in copied:
-        run("codesign", "--force", "--sign", "-", str(binary.parent / library))
+        run("codesign", "--force", "--sign", "-", str(frameworks / library))
     run("codesign", "--force", "--sign", "-", str(binary))
 
 
@@ -71,7 +73,8 @@ def package(args):
         stage = Path(temporary) / name
         stage.mkdir()
         content = stage / "OpenNFS.app/Contents/Resources" if mac else stage
-        binary = content / "bin" / ("OpenNFS.exe" if windows else "OpenNFS")
+        binary = (stage / "OpenNFS.app/Contents/MacOS/OpenNFS" if mac else
+                  content / "bin" / ("OpenNFS.exe" if windows else "OpenNFS"))
         copy(args.binary, binary)
         binary.chmod(0o755)
         tracked = run("git", "ls-files", "-z", "resources", "shaders", cwd=ROOT).split("\0")
@@ -99,24 +102,12 @@ def package(args):
             write(launcher, '@echo off\ncd /d "%~dp0bin"\nOpenNFS.exe %*\nexit /b %errorlevel%\n')
         elif mac:
             mac_libraries(binary)
-            launcher = stage / "OpenNFS.app/Contents/MacOS/OpenNFS"
-            write(launcher, '''#!/bin/sh
-set -eu
-bundle=$(CDPATH= cd -- "$(dirname -- "$0")/../Resources" && pwd)
-data="$HOME/Library/Application Support/OpenNFS"
-mkdir -p "$data/runtime" "$data/resources"
-ln -sfn "$bundle/shaders" "$data/shaders"
-for directory in asset misc ui; do
-    ln -sfn "$bundle/resources/$directory" "$data/resources/$directory"
-done
-cd "$data/runtime"
-exec "$bundle/bin/OpenNFS" "$@"
-''', executable=True)
+            launcher = binary
             plist = launcher.parent.parent / "Info.plist"
             plist.write_bytes(plistlib.dumps({"CFBundleName": "OpenNFS", "CFBundleIdentifier": "org.opennfs.OpenNFS",
                 "CFBundleExecutable": "OpenNFS", "CFBundlePackageType": "APPL", "CFBundleVersion": "0.4",
                 "CFBundleShortVersionString": "0.4", "LSMinimumSystemVersion": "15.0", "NSHighResolutionCapable": True}))
-            run("codesign", "--force", "--deep", "--sign", "-", str(stage / "OpenNFS.app"))
+            run("codesign", "--force", "--sign", "-", str(stage / "OpenNFS.app"))
         else:
             dependencies = run("ldd", str(binary))
             if "not found" in dependencies:
