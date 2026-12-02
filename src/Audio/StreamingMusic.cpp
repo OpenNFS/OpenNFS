@@ -2,6 +2,7 @@
 #include "AudioOutput.h"
 #include "PcmQueue.h"
 #include <Shared/Audio/EaAudioStream.h>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -20,12 +21,13 @@ namespace OpenNFS {
         std::atomic<std::uint64_t> playedFrames{};
         mutable std::mutex errorMutex;
         std::string error;
-        std::jthread worker;
+        std::atomic<bool> stopping{};
+        std::thread worker;
         std::unique_ptr<AudioOutput> output;
 
         ~Playback() {
             output.reset();
-            worker.request_stop();
+            stopping.store(true, std::memory_order_relaxed);
             if (worker.joinable()) worker.join();
         }
 
@@ -85,9 +87,9 @@ namespace OpenNFS {
         SetVolume(volume);
         while (p.Fill()) {} // Prime before the first device callback.
         p.output=std::make_unique<AudioOutput>(p,p.stream->Format().sampleRate,AudioOutput::Category::Music);
-        p.worker=std::jthread([&p](std::stop_token stop) {
+        p.worker=std::thread([&p] {
             try {
-                while (!stop.stop_requested()) {
+                while (!p.stopping.load(std::memory_order_relaxed)) {
                     if (!p.Fill()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 }
             } catch (std::exception const &exception) {

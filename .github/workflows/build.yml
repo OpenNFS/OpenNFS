@@ -27,17 +27,17 @@ jobs:
           - runner: windows-2022
             platform: windows-x64
             binary: bin/Release/OpenNFS.exe
-          - runner: macos-15
+          - runner: macos-26
             platform: macos-arm64
             binary: bin/OpenNFS
           - runner: macos-15-intel
             platform: macos-x64
             binary: bin/OpenNFS
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.12'
       - name: Install Linux dependencies
@@ -80,14 +80,14 @@ jobs:
         if: runner.os == 'Windows'
         run: python tools/release/package.py --binary "${{ matrix.binary }}" --platform "${{ matrix.platform }}" --output dist --runtime-list bin/release-runtime.txt
       - name: Upload packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: OpenNFS-${{ matrix.platform }}
           path: dist/*
           if-no-files-found: error
       - name: Upload test failure details
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: test-logs-${{ matrix.platform }}
           path: |
@@ -103,7 +103,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: OpenNFS-*
           merge-multiple: true
