@@ -64,7 +64,13 @@ jobs:
           -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON
           -DONFS_BUILD_TOOLS=OFF -DONFS_BUILD_GRAPHICS_TESTS=OFF -DONFS_BUILD_ORACLE_BRIDGES=OFF
       - name: Build
-        run: cmake --build bin --config Release --parallel 4
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build bin --config Release --parallel 4 2>&1 | tee build.log
+      - name: Annotate compiler failures
+        if: failure()
+        run: python tools/release/report_failure.py build.log
       - name: Test
         run: ctest --test-dir bin -C Release --output-on-failure --timeout 120
       - name: Package and test extracted launcher
@@ -84,7 +90,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-logs-${{ matrix.platform }}
-          path: bin/Testing/Temporary/
+          path: |
+            build.log
+            bin/Testing/Temporary/
           if-no-files-found: ignore
 
   release:
