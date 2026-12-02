@@ -22,6 +22,7 @@ out float clipSpaceZ;
 uniform mat4 projectionMatrix, viewMatrix, transformationMatrix;
 uniform vec3 lightPosition[MAX_CAR_CONTRIB_LIGHTS];
 uniform bool showroom;
+uniform float depthBiasMetres;
 
 void main(){
     vec4 worldPosition = transformationMatrix * vec4(vertexPosition_modelspace, 1.0);
@@ -40,6 +41,10 @@ void main(){
 
     // Output position of the vertex, in clip space : MVP * position
     gl_Position = projectionMatrix * viewSpacePos;
+    if (depthBiasMetres > 0.0 && -viewSpacePos.z > depthBiasMetres) {
+        vec4 biasedClip = projectionMatrix * (viewSpacePos + vec4(0, 0, depthBiasMetres, 0));
+        gl_Position.z = biasedClip.z / biasedClip.w * gl_Position.w;
+    }
 
     surfaceNormal = (transformationMatrix * vec4(normal, 0.0)).xyz;
 

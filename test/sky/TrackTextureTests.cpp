@@ -1,10 +1,31 @@
 #include <Shared/FSH/FshFile.h>
+#include <NFS2/TextureTransparency.h>
 #include <array>
 #include <iostream>
 
 int main(int argc, char **argv) {
     try {
         auto require=[](bool ok, char const *message) { if (!ok) throw std::runtime_error(message); };
+        std::vector<uint8_t> colourKeys{0,248,0,255, 0,251,0,255, 0,255,0,255, 0,236,0,255, 8,251,8,255};
+        LibOpenNFS::NFS2::ApplyTrackColourKey(colourKeys, NFSVersion::NFS_2_SE);
+        require(colourKeys[3] == 0 && colourKeys[7] == 0 && colourKeys[11] == 0 &&
+                colourKeys[15] == 255 && colourKeys[19] == 255, "SE green keys leave ordinary foliage opaque");
+        require(colourKeys[1] == 0 && colourKeys[5] == 0, "Invisible keys cannot bleed green through filtering");
+        // Proving Grounds uses index 255 despite supplying only 128 colours.
+        // An unchecked lookup aborted in Debug and read stale memory in Release.
+        using namespace LibOpenNFS::Shared;
+        FshTexture indexed("short-palette", 3, 1, PixelFormat::Indexed8Bit);
+        indexed.GetPalette().Resize(128);
+        indexed.GetPalette()[127] = Colour(10, 20, 30, 255);
+        indexed.RawData() = {127, 128, 255};
+        auto const indexedPixels = indexed.ToARGB32();
+        require(indexedPixels[0] == 0xff0a141e && indexedPixels[1] == 0 && indexedPixels[2] == 0,
+                "short 8-bit palettes preserve valid colours and make missing entries transparent");
+        FshTexture indexed4("short-palette", 2, 1, PixelFormat::Indexed4Bit);
+        indexed4.GetPalette().Resize(1);
+        indexed4.GetPalette()[0] = Colour(10, 20, 30, 255);
+        indexed4.RawData() = {0xf0, 0};
+        require(indexed4.ToARGB32() == std::vector<uint32_t>{0xff0a141e, 0}, "short 4-bit palette is bounded too");
         // Separate groups of variants, unrelated text and repeated names match
         // the converted-track layout; mirrored entries are not adjacent pairs.
         std::array<std::string,7> tags{"<nonmirrored>","<nonmirrored>","<mirrored>","<mirrored>","<additive>","", "A1"};

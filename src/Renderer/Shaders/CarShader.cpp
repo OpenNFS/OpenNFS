@@ -14,6 +14,10 @@ namespace OpenNFS {
         loadUint(showroomLocation, enabled);
     }
 
+    void CarShader::loadDepthBias(float metres) const {
+        loadFloat(depthBiasLocation, metres);
+    }
+
     void CarShader::loadCarColour(glm::vec4 const colour, glm::vec4 const colour_secondary) const {
         loadVec4(colourLocation, colour);
         loadVec4(colourSecondaryLocation, colour_secondary);
@@ -135,6 +139,7 @@ namespace OpenNFS {
         cascadePlaneDistancesLocation = getUniformLocation("cascadePlaneDistances");
         shadowMapArrayLocation = getUniformLocation("shadowMapArray");
         showroomLocation = getUniformLocation("showroom");
+        depthBiasLocation = getUniformLocation("depthBiasMetres");
     }
 
     void CarShader::customCleanup() {

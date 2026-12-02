@@ -11,8 +11,12 @@
 #include "../src/Physics/NFS3/NFS3Simulation.h"
 #include "../src/Renderer/Renderer.h"
 #include "../src/Menu/MenuCatalog.h"
+#include "../src/Menu/TrackPreviewCache.h"
+#include "../src/GameState/TrackSelectionState.h"
+#include "../src/Race/VehicleSelection.h"
 #include "../src/GameState/MainMenuState.h"
 #include <Shared/ParticleAssets.h>
+#include <Shared/FSH/FshArchive.h>
 #include <backends/imgui_impl_opengl3.h>
 #include <chrono>
 #include <fstream>
@@ -288,6 +292,9 @@ static void ValidateTrackEffects(OpenNFS::Track &track, PhysicsManager &physics)
             entity->Update();
             if ((entity->RigidBody()->getWorldTransform().getOrigin() - start).length() < .1f)
                 throw std::runtime_error("Dynamic prop did not respond to contact");
+            if (glm::distance(entity->Model().position,
+                OpenNFS::Utils::bulletToGlm(entity->RigidBody()->getWorldTransform().getOrigin())) > .001f)
+                throw std::runtime_error("Visible prop did not follow its collision body");
             std::cout << "Validated " << animated << " animated meshes at 60/144 Hz and dynamic prop contact\n";
             return;
         }
@@ -298,6 +305,20 @@ int main(int argc, char **argv) {
         if (argc < 7 || argc > 9)
             throw std::runtime_error("Usage: RaceSceneProbe 2|se|2ps1|3|ps1|4 track car road-row day|night output-prefix [map-mode|grazing|grid|paint|cameraN|textures|bullet|fallback-ai|fallback-ai3] [car-version] (2/se/PS1 default to an NFS4 car; fallback-ai3 uses NFS3)");
         auto logger = std::make_shared<Logger>();
+        if (argc >= 8 && std::string(argv[7]) == "texture-audit") {
+            LibOpenNFS::Shared::FshArchive archive;
+            if (!archive.Load(argv[2])) throw std::runtime_error(archive.LastError());
+            std::map<uint32_t, unsigned> colours;
+            for (auto const &texture : archive.Textures()) {
+                auto const pixels = texture.ToRGBA();
+                for (size_t p = 0; p < pixels.size(); p += 4)
+                    if (pixels[p+1] > 200 && pixels[p] < 20 && pixels[p+2] < 20)
+                        ++colours[pixels[p] | pixels[p+1] << 8 | pixels[p+2] << 16];
+            }
+            for (auto [colour, count] : colours) std::cout << std::hex << colour << std::dec << ": " << count << '\n';
+            return 0;
+        }
+
         auto const version = std::string(argv[1]) == "2ps1" ? NFSVersion::NFS_2_PS1 : std::string(argv[1]) == "ps1" ? NFSVersion::NFS_3_PS1 : std::string(argv[1]) == "4" ? NFSVersion::NFS_4 :
             std::string(argv[1]) == "2" ? NFSVersion::NFS_2 : std::string(argv[1]) == "se" ? NFSVersion::NFS_2_SE : NFSVersion::NFS_3;
         bool const bulletProbe = argc >= 8 && std::string(argv[7]) == "bullet";
@@ -339,9 +360,83 @@ int main(int argc, char **argv) {
         ImGui::CreateContext(); ImPlot::CreateContext(); ImGui::GetIO().IniFilename = nullptr;
         ImGui_ImplGlfw_InitForOpenGL(window.get(), true); ImGui_ImplOpenGL3_Init("#version 330 core");
         {
+            if (argc >= 8 && std::string(argv[7]).starts_with("car-select")) {
+                auto car = CarLoader::LoadCar(carVersion, argv[3]);
+                if (!car->assetData.metadata.colours.empty()) car->SetColour(car->assetData.metadata.colours.front());
+                if (std::string(argv[7]) == "car-select-no-bias") car->assetData.metadata.wheelDepthBiasMetres = 0;
+                if (std::string(argv[7]) == "car-select-wheels") car->carBodyModel.enabled = false;
+                VehicleSelection selection(window, {}, car);
+                for (int frame = 0; frame < 2; ++frame) {
+                    Renderer::NewFrame();
+                    glClearColor(.15f, .18f, .22f, 1);
+                    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                    if (std::string(argv[7]) == "car-select-cull") { glEnable(GL_CULL_FACE); glCullFace(GL_BACK); }
+                    else glDisable(GL_CULL_FACE);
+                    selection.Update(frame == 0 ? std::stof(argv[4]) : 0.f, float(width) / height, false, 0);
+                    Renderer::EndFrame();
+                }
+                std::vector<unsigned char> pixels(width * height * 3);
+                glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                std::ofstream output(std::string(argv[6]) + ".ppm", std::ios::binary);
+                output << "P6\n" << width << ' ' << height << "\n255\n";
+                for (int row = height - 1; row >= 0; --row)
+                    output.write(reinterpret_cast<char const *>(pixels.data() + row * width * 3), width * 3);
+                if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Car selection GL error");
+                return 0;
+            }
+            if (argc >= 8 && std::string(argv[7]) == "track-select") {
+                GameContext context;
+                context.window = window; context.logger = logger;
+                NfsAssetList installed; installed.tag = version; installed.tracks = {argv[2]};
+                context.installedNFS = {installed};
+                context.loadedAssets.trackTag = version; context.loadedAssets.track = argv[2];
+                auto const name = TrackMenuValue(version, argv[2], "name", argv[2]);
+                std::cout << "Track selection: " << name << '\n';
+                if (version != NFSVersion::NFS_4 && name == argv[2]) throw std::runtime_error("Track name missing");
+                for (bool classic : {false, true}) {
+                    context.classicMenu = classic;
+                    TrackSelectionState selection(context);
+                    selection.OnEnter();
+                    for (int frame = 0; frame < 10; ++frame) {
+                        Renderer::NewFrame(); selection.OnUpdate(.1f); Renderer::EndFrame();
+                    }
+                    if (glGetError() != GL_NO_ERROR) throw std::runtime_error("Selection preview GL error");
+                    std::vector<unsigned char> pixels(width * height * 3);
+                    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+                    std::ofstream output(std::string(argv[6]) + (classic ? "-classic.ppm" : "-modern.ppm"), std::ios::binary);
+                    output << "P6\n" << width << ' ' << height << "\n255\n";
+                    for (int row = height - 1; row >= 0; --row)
+                        output.write(reinterpret_cast<char const *>(pixels.data() + row * width * 3), width * 3);
+                    selection.OnExit();
+                }
+                return 0;
+            }
             LibOpenNFS::Shared::TrackConditions conditions;
             conditions.night = night;
             auto track = TrackLoader::Load(version, argv[2], conditions);
+            if (argc >= 8 && std::string(argv[7]) == "props") {
+                PhysicsManager physics(track);
+                unsigned solid{}, dynamic{};
+                std::vector<std::pair<Entity *, btVector3>> solidPositions;
+                for (auto const &block : track->perTrackblockEntities) for (auto const &entity : block) {
+                    if (!entity->Collidable() || entity->Type() == LibOpenNFS::EntityType::ROAD) continue;
+                    if (!entity->RigidBody()->isInWorld()) throw std::runtime_error("Collidable prop missing from physics world");
+                    if (entity->Dynamic()) ++dynamic;
+                    else {
+                        ++solid;
+                        if (entity->RigidBody()->getInvMass() != 0) throw std::runtime_error("Solid prop has mass");
+                        solidPositions.emplace_back(entity.get(), entity->RigidBody()->getWorldTransform().getOrigin());
+                    }
+                }
+                if (!solid || !dynamic) throw std::runtime_error("Probe track needs both solid and knockable props");
+                ValidateTrackEffects(*track, physics);
+                for (auto const &[entity, position] : solidPositions)
+                    if (entity->RigidBody()->getWorldTransform().getOrigin() != position)
+                        throw std::runtime_error("Solid prop moved during contact simulation");
+                std::cout << "Registered " << solid << " solid and " << dynamic << " knockable props\n";
+                return 0;
+            }
+
             if (argc >= 8 && std::string(argv[7]) == "finish-session") {
                 ValidateRaceFinish(window, logger, track, carVersion, argv[3], argv[6]);
                 return 0;

@@ -10,6 +10,7 @@ namespace OpenNFS {
     struct TrackPreview {
         UIResource scene{0, 1280, 720};
         UIResource route{0, 512, 512};
+        std::vector<glm::vec3> routePoints;
     };
 
     // Capture original geometry once, then release the large track and keep only thumbnails.

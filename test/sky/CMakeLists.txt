@@ -34,3 +34,7 @@ add_executable(GeoCarTests GeoCarTests.cpp)
 target_link_libraries(GeoCarTests PRIVATE LibOpenNFS)
 
 add_test(NAME GeoCarTests COMMAND GeoCarTests)
+
+add_executable(TrackObjectTests TrackObjectTests.cpp)
+target_link_libraries(TrackObjectTests PRIVATE LibOpenNFS)
+add_test(NAME TrackObjectTests COMMAND TrackObjectTests)

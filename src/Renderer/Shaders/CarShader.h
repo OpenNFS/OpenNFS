@@ -15,6 +15,7 @@ namespace OpenNFS {
         explicit CarShader();
 
         void setShowroom(bool enabled) const;
+        void loadDepthBias(float metres) const;
         void loadPaintPalette(glm::vec4 codes, glm::vec4 interior, glm::vec4 driver) const;
         void loadCarColour(glm::vec4 colour, glm::vec4 colour_secondary = {0.0, 0.0, 0.0, 0.0}) const;
         void loadCarTexture(GLuint textureID) const;
@@ -59,6 +60,7 @@ namespace OpenNFS {
         GLint cascadePlaneDistancesLocation;
         GLint shadowMapArrayLocation;
         GLint showroomLocation;
+        GLint depthBiasLocation;
 
         GLuint envMapTextureID = 0;
     };

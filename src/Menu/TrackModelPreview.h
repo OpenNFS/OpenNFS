@@ -77,34 +77,35 @@ namespace OpenNFS {
                     return false;
                 ReadMesh(file);
             }
-            if (m_vertices.empty())
-                return false;
-            glm::vec3 low = m_vertices.front().position, high = low;
-            for (auto const &vertex : m_vertices) {
-                low = glm::min(low, vertex.position);
-                high = glm::max(high, vertex.position);
-            }
-            float const extent = glm::length(high - low);
-            if (!std::isfinite(extent) || !(extent > 0.f))
-                return false;
-            for (auto &vertex : m_vertices)
-                vertex.position = (vertex.position - (low + high) * .5f) * (2.f / extent);
             int width, height;
             m_texture = ImageLoader::LoadImage(directory + "/" + texture, &width, &height, GL_CLAMP_TO_EDGE, GL_LINEAR);
-            if (!m_vao) {
-                glGenVertexArrays(1, &m_vao);
-                glGenBuffers(1, &m_buffer);
+            return UploadMesh();
+        }
+
+        // Tracks without a front-end model get a rotating route with real elevation.
+        bool LoadRoute(std::vector<glm::vec3> const &points) {
+            m_vertices.clear();
+            m_angle = 0.f;
+            if (points.size() < 2) return false;
+            glm::vec3 low = points.front(), high = low;
+            for (auto point : points) { low = glm::min(low, point); high = glm::max(high, point); }
+            float const halfWidth = glm::length(high - low) * .004f;
+            for (size_t i = 0; i < points.size(); ++i) {
+                auto const a = points[i], b = points[(i + 1) % points.size()];
+                auto side = glm::cross(b - a, glm::vec3(0, 1, 0));
+                if (glm::length(side) < .0001f) continue;
+                side = glm::normalize(side) * halfWidth;
+                for (auto point : {a - side, a + side, b + side, a - side, b + side, b - side})
+                    m_vertices.push_back({point, {.5f, .5f}});
             }
-            glBindVertexArray(m_vao);
-            glBindBuffer(GL_ARRAY_BUFFER, m_buffer);
-            glBufferData(GL_ARRAY_BUFFER, m_vertices.size() * sizeof(Vertex), m_vertices.data(), GL_STATIC_DRAW);
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
-            glEnableVertexAttribArray(0);
-            glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void *>(sizeof(glm::vec3)));
-            glEnableVertexAttribArray(1);
-            glBindVertexArray(0);
-            glBindBuffer(GL_ARRAY_BUFFER, 0);
-            return true;
+            glDeleteTextures(1, &m_texture);
+            glGenTextures(1, &m_texture);
+            glBindTexture(GL_TEXTURE_2D, m_texture);
+            unsigned char const colour[]{120, 200, 255, 255};
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, colour);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            return UploadMesh();
         }
 
         UIResource Render(float elapsed) {
@@ -190,6 +191,35 @@ namespace OpenNFS {
         }
 
       private:
+        bool UploadMesh() {
+            if (m_vertices.empty())
+                return false;
+            glm::vec3 low = m_vertices.front().position, high = low;
+            for (auto const &vertex : m_vertices) {
+                low = glm::min(low, vertex.position);
+                high = glm::max(high, vertex.position);
+            }
+            float const extent = glm::length(high - low);
+            if (!std::isfinite(extent) || !(extent > 0.f))
+                return false;
+            for (auto &vertex : m_vertices)
+                vertex.position = (vertex.position - (low + high) * .5f) * (2.f / extent);
+            if (!m_vao) {
+                glGenVertexArrays(1, &m_vao);
+                glGenBuffers(1, &m_buffer);
+            }
+            glBindVertexArray(m_vao);
+            glBindBuffer(GL_ARRAY_BUFFER, m_buffer);
+            glBufferData(GL_ARRAY_BUFFER, m_vertices.size() * sizeof(Vertex), m_vertices.data(), GL_STATIC_DRAW);
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), reinterpret_cast<void *>(sizeof(glm::vec3)));
+            glEnableVertexAttribArray(1);
+            glBindVertexArray(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            return true;
+        }
+
         struct Vertex {
             glm::vec3 position;
             glm::vec2 uv;

@@ -16,6 +16,7 @@ namespace OpenNFS {
         m_carShader.use();
         m_carShader.loadFog(showroom ? FogParameters{} : fog);
         m_carShader.setShowroom(showroom);
+        m_carShader.loadDepthBias(0.f);
 
         // This shader state doesn't change during a car renderpass
         m_carShader.loadProjectionViewMatrices(camera.projectionMatrix, camera.viewMatrix);
@@ -69,6 +70,7 @@ namespace OpenNFS {
             misc_model.Render();
         }
 
+        m_carShader.loadDepthBias(car->assetData.metadata.wheelDepthBiasMetres);
         m_carShader.loadTransformationMatrix(car->leftFrontWheelModel.ModelMatrix);
         m_carShader.loadSpecular(car->leftFrontWheelModel.specularDamper, 0, 0);
         car->leftFrontWheelModel.Render();
@@ -85,6 +87,7 @@ namespace OpenNFS {
         m_carShader.loadSpecular(car->rightRearWheelModel.specularDamper, 0, 0);
         car->rightRearWheelModel.Render();
 
+        m_carShader.loadDepthBias(0.f);
         m_carShader.loadTransformationMatrix(car->carBodyModel.ModelMatrix);
         m_carShader.loadSpecular(car->carBodyModel.specularDamper, car->carBodyModel.specularReflectivity,
                                  car->carBodyModel.envReflectivity);

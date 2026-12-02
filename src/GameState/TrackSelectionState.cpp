@@ -1,5 +1,6 @@
 #include "TrackSelectionState.h"
 #include "../Menu/MenuCatalog.h"
+#include "../Menu/TrackPreviewCache.h"
 #include <algorithm>
 #include "../UI/UIImage.h"
 
@@ -71,11 +72,22 @@ namespace OpenNFS {
         if (available) {
             try {
                 auto model = std::make_unique<TrackModelPreview>();
-                if (model->Load(selection.trackTag, selection.track)) {
+                bool const originalModel = model->Load(selection.trackTag, selection.track);
+                if (preview.empty() || !originalModel) {
+                    if (!m_context.trackPreviews) m_context.trackPreviews = std::make_shared<TrackPreviewCache>();
+                    auto const &generated = m_context.trackPreviews->Get(selection.trackTag, selection.track, m_inputManager);
+                    if (preview.empty()) {
+                        auto scene = std::dynamic_pointer_cast<UIImage>(m_uiManager->GetElementWithID("trackPreview"));
+                        if (scene) { scene->resource = generated.scene; scene->visible = true; }
+                        m_uiManager->SetText("previewHint", "");
+                    }
+                    if (!originalModel) model->LoadRoute(generated.routePoints);
+                }
+                if (model->TriangleCount()) {
                     m_modelPreview = std::move(model);
                     auto route = std::dynamic_pointer_cast<UIImage>(m_uiManager->GetElementWithID("routePreview"));
                     if (route) { route->resource = m_modelPreview->Render(0); route->visible = true; }
-                    m_uiManager->SetText("routeLabel", "3D TRACK");
+                    m_uiManager->SetText("routeLabel", originalModel ? "3D TRACK" : "3D ROUTE");
                 }
             } catch (std::exception const &error) {
                 LOG(WARNING) << "Track model preview unavailable: " << error.what();

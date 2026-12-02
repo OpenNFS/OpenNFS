@@ -49,6 +49,8 @@ namespace OpenNFS {
                 stbi_write_png(path.string().c_str(), 1920, 810, 4, sheet.data(), 1920 * 4);
         }
         TrackPreview result;
+        for (auto const &road : track->Assets().virtualRoad)
+            result.routePoints.push_back(road.position);
         Capture(*track, key, input, result.scene);
         MakeRoute(*track, result.route);
         return previews.emplace(key, result).first->second;
@@ -106,6 +108,10 @@ namespace OpenNFS {
         camera.projectionMatrix = glm::perspective(glm::radians(58.0f), float(image.width) / image.height, 0.05f, 600.0f);
         camera.UpdateFrustum();
 
+        GLboolean depthMask;
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+        bool const depthTest = glIsEnabled(GL_DEPTH_TEST), scissor = glIsEnabled(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
         GLint framebuffer, viewport[4];
         GLfloat clear[4];
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
@@ -133,7 +139,7 @@ namespace OpenNFS {
         BaseCamera skyCamera = camera;
         skyCamera.viewMatrix = glm::mat4(glm::mat3(camera.viewMatrix));
         skyCamera.projectionMatrix = glm::perspective(glm::radians(58.0f), float(image.width) / image.height, 0.05f, 6000.0f);
-        SkyRenderer sky;
+        SkyRenderer sky(track.Assets().sky);
         sky.Render(skyCamera, &light, 0, 0.65f);
         ParamData params;
         params.useClassicGraphics = true;
@@ -157,6 +163,9 @@ namespace OpenNFS {
         glDeleteRenderbuffers(1, &depth);
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         glClearColor(clear[0], clear[1], clear[2], clear[3]);
+        glDepthMask(depthMask);
+        if (!depthTest) glDisable(GL_DEPTH_TEST);
+        if (scissor) glEnable(GL_SCISSOR_TEST);
     }
 
     void TrackPreviewCache::MakeRoute(Track const &track, UIResource &image) {

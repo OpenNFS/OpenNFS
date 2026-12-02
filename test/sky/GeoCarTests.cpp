@@ -24,6 +24,11 @@ static void MaterialFixture() {
     Require(material.data[0] == 132 && material.data[1] == 132 && material.data[3] == NFS2::PrimaryPaintAlpha,
             "Quantized green ramp becomes neutral selectable paint");
     Require(material.data[7] == 0, "Transparent pixels stay transparent");
+    paint.RawData() = {24, 180, 16, 255, 24, 180, 16, 0};
+    material = NFS2::DecodeCarTexture(paint, 0);
+    Require(material.data[0] == 180 && material.data[2] == 180 && material.data[3] == NFS2::PrimaryPaintAlpha,
+            "Isdera's unequal quantized red/blue paint channels are recoloured");
+    Require(material.data[7] == 0, "Quantized paint preserves cut-outs");
     Require(NFS2::PaintSelector(0x018701) == NFS2::PrimaryPaintAlpha && NFS2::PaintSelector(0x870101) == NFS2::SecondaryPaintAlpha &&
                 NFS2::PaintSelector(0x878787) == 0,
             "PS1 face materials distinguish primary, secondary and neutral");
