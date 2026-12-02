@@ -1,98 +1,111 @@
 name: Build
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
-  Linux:
-    runs-on: ubuntu-latest
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x64
+            binary: bin/OpenNFS
+          - runner: windows-2022
+            platform: windows-x64
+            binary: bin/Release/OpenNFS.exe
+          - runner: macos-15
+            platform: macos-arm64
+            binary: bin/OpenNFS
+          - runner: macos-15-intel
+            platform: macos-x64
+            binary: bin/OpenNFS
     steps:
-      - name: Install dependencies
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake libgl-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev libxkbcommon-dev
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
+          sudo apt-get install -y ninja-build libgl-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+      - name: Configure Unix
+        if: runner.os != 'Windows'
+        run: >-
+          cmake -S . -B bin -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON
+          -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON
+          -DONFS_BUILD_TOOLS=OFF -DONFS_BUILD_GRAPHICS_TESTS=OFF -DONFS_BUILD_ORACLE_BRIDGES=OFF
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        run: >-
+          cmake -S . -B bin -A x64
+          -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON
+          -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON
+          -DONFS_BUILD_TOOLS=OFF -DONFS_BUILD_GRAPHICS_TESTS=OFF -DONFS_BUILD_ORACLE_BRIDGES=OFF
       - name: Build
-        run: |
-          cmake -B bin -DCMAKE_BUILD_TYPE=Release .
-          cmake --build bin --parallel 4
-      - name: Publish artifacts
+        run: cmake --build bin --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir bin -C Release --output-on-failure --timeout 120
+      - name: Package and test extracted launcher
+        if: runner.os != 'Windows'
+        run: python tools/release/package.py --binary "${{ matrix.binary }}" --platform "${{ matrix.platform }}" --output dist
+      - name: Package Windows and test extracted launcher
+        if: runner.os == 'Windows'
+        run: python tools/release/package.py --binary "${{ matrix.binary }}" --platform "${{ matrix.platform }}" --output dist --runtime-list bin/release-runtime.txt
+      - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
-          name: OpenNFS-Linux
-          path: |
-            bin/OpenNFS
-            resources
-            shaders
-            LICENSE
-            README.md
-
-  Windows:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Build
-        run: |
-          cmake -B bin -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=C:\vcpkg\scripts\buildsystems\vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows -A x64 .
-          cmake --build bin --config Release --parallel 4
-          cp LICENSE LICENSE.txt
-          cp bin\Release\OpenNFS.exe bin\
-      - name: Publish artifacts
+          name: OpenNFS-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+      - name: Upload test failure details
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: OpenNFS-Windows
-          path: |
-            bin/OpenNFS.exe
-            resources
-            shaders
-            LICENSE.txt
-            README.md
+          name: test-logs-${{ matrix.platform }}
+          path: bin/Testing/Temporary/
+          if-no-files-found: ignore
 
-  MacOS:
-    runs-on: macos-latest
+  release:
+    name: Publish release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          submodules: recursive
-      - name: Build
-        run: |
-          cmake -B bin -DCMAKE_BUILD_TYPE=Release .
-          cmake --build bin --config Release --parallel 3
-      - name: Publish artifacts
-        uses: actions/upload-artifact@v4
+          pattern: OpenNFS-*
+          merge-multiple: true
+          path: dist
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum --check *.sha256
+      - name: Publish packages
+        uses: softprops/action-gh-release@v2
         with:
-          name: OpenNFS-MacOS
-          path: |
-            bin/OpenNFS
-            resources
-            shaders
-            LICENSE
-            README.md
-
-  Release:
-    needs: [Linux, Windows, MacOS]
-    if: ${{ github.ref_type == 'tag' }}
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        build: [Linux, Windows, MacOS]
-    steps:
-    - uses: actions/download-artifact@v4
-    - name: Zip artifacts
-      run: |
-        zip -r OpenNFS-${{matrix.build}}.zip OpenNFS-${{matrix.build}}
-    - name: Release
-      uses: softprops/action-gh-release@v2
-      with:
-        files: OpenNFS-${{matrix.build}}.zip
-        prerelease: true
-        name: OpenNFS ${{ github.ref_name }}
-        tag_name: ${{ github.ref_name }}
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: dist/*
+          fail_on_unmatched_files: true
+          prerelease: true
+          name: OpenNFS ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}

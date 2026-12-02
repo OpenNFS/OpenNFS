@@ -96,3 +96,41 @@ context (4.3 for the texture-array test) and run serially. Their shader fixtures
 are copied into the build tree, so they do not require a game installation or a
 particular working directory. Run only these tests with `ctest -L graphics`.
 Both options and the comparison bridges default to off.
+
+## Release packages
+
+The Build workflow runs native tests and packages Windows x64, Linux x64,
+macOS Apple Silicon and macOS Intel builds. Packages are available as Actions
+artifacts on pushes, pull requests and manual runs. Pushing a tag publishes the
+same archives and SHA-256 checksums to a GitHub prerelease after every build passes.
+
+Windows uses a ZIP with the MSVC runtime and an `OpenNFS.cmd` launcher. Linux uses
+a tar.gz with an `OpenNFS.sh` launcher; it targets Ubuntu 24.04 or newer and needs
+OpenGL 3.3 drivers and X11 libraries. Both launchers select the packaged `bin`
+directory before starting the game. Extract the entire archive into a writable
+directory, then follow `START-HERE.txt` to install game assets.
+
+The macOS tar.gz contains an ad-hoc signed `OpenNFS.app`. Non-system dylibs are
+copied into the bundle and their load paths relocated. These builds are not
+Apple-notarized. The launcher keeps game data, caches and logs under
+`~/Library/Application Support/OpenNFS`, so moving the application into
+`/Applications` does not require writing into its bundle. Install game data in
+the Application Support `resources` directory. The bundled UI and shaders are
+linked there automatically on launch.
+
+`tools/release/package.py` copies only Git-tracked resources and shaders, plus
+licences and build provenance. It never packages installed NFS assets or caches.
+It extracts each finished archive into a path containing spaces and runs the
+launcher with `--help` from an unrelated working directory. This verifies runtime
+loading and argument forwarding without requiring proprietary assets or a display.
+Native tests run separately before packaging; the smoke test is not a graphics test.
+
+To package a local MSVC Release build:
+
+```powershell
+python tools/release/package.py --binary build/Release/OpenNFS.exe --platform windows-x64 --output dist --runtime-list build/release-runtime.txt
+```
+
+Use `--platform linux-x64`, `macos-arm64` or `macos-x64` on the corresponding
+native host, omitting `--runtime-list`. Release builds disable FreeType's optional
+compressed-font/image dependencies to avoid depending on build-machine libraries.

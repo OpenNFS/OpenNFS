@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.15)
 project(OpenNFS)
 
+# Release archives carry the redistributable MSVC runtime alongside the executable.
+if(MSVC)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    include(InstallRequiredSystemLibraries)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/release-runtime.txt"
+        CONTENT "$<JOIN:${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS},\n>\n")
+endif()
+
 option(ONFS_BUILD_TOOLS "Build asset, audio and rendering developer tools" OFF)
 option(ONFS_BUILD_GRAPHICS_TESTS "Build tests requiring an OpenGL context" OFF)
 option(ONFS_BUILD_ORACLE_BRIDGES "Build original-executable comparison bridges" OFF)
