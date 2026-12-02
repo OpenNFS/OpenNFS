@@ -8,14 +8,14 @@ import subprocess
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory',type=Path)
-    parser.add_argument('probe',type=Path)
+    parser.add_argument('audio_tool',type=Path,help='Path to AudioTool')
     parser.add_argument('--report',type=Path,required=True)
     args=parser.parse_args()
     banks=variants=pitch_curves=modulation_curves=0
     failures=[]
     for source in sorted(args.directory.rglob('*.bnk')):
         if source.name.startswith('._'): continue
-        result=subprocess.run([str(args.probe.resolve()),str(source)],capture_output=True,text=True)
+        result=subprocess.run([str(args.audio_tool.resolve()), "pitch",str(source)],capture_output=True,text=True)
         banks+=1
         if result.returncode:
             failures.append(dict(file=str(source),error=result.stderr.strip()))

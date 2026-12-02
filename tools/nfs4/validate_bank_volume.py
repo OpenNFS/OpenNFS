@@ -8,7 +8,7 @@ import subprocess
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    parser.add_argument('probe', type=Path)
+    parser.add_argument('audio_tool', type=Path, help='Path to AudioTool')
     parser.add_argument('--report', type=Path, required=True)
     args = parser.parse_args()
     report = dict(banks=0, variants=0, multi_point_envelopes=0, volume_curves=0, modulation_curves=0, failures=[])
@@ -16,7 +16,7 @@ def main():
         if path.name.startswith('._'):
             continue
         report['banks'] += 1
-        result = subprocess.run([str(args.probe.resolve()), str(path)], capture_output=True, text=True)
+        result = subprocess.run([str(args.audio_tool.resolve()), "volume", str(path)], capture_output=True, text=True)
         if result.returncode:
             report['failures'].append(dict(file=str(path), error=result.stderr.strip()))
             continue

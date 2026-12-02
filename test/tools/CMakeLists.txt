@@ -1,0 +1,2 @@
+add_executable(CommandLineTests CommandLineTests.cpp)
+add_test(NAME CommandLineTests COMMAND CommandLineTests)

@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.15)
 project(OpenNFS)
 
+option(ONFS_BUILD_TOOLS "Build asset, audio and rendering developer tools" OFF)
+option(ONFS_BUILD_GRAPHICS_TESTS "Build tests requiring an OpenGL context" OFF)
+option(ONFS_BUILD_ORACLE_BRIDGES "Build original-executable comparison bridges" OFF)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
 
@@ -141,10 +145,14 @@ set(SOURCE_FILES
         src/Race/VehicleSelection.cpp
         src/Menu/TrackPreviewCache.cpp)
 
-add_executable(OpenNFS ${SOURCE_FILES})
+list(REMOVE_ITEM SOURCE_FILES src/main.cpp resources/asset/icon.rc)
+list(REMOVE_DUPLICATES SOURCE_FILES)
+add_library(OpenNFSRuntime STATIC ${SOURCE_FILES})
+add_executable(OpenNFS src/main.cpp resources/asset/icon.rc)
 add_subdirectory(src/Physics/NFS3)
 add_subdirectory(src/Physics/NFS4)
-target_link_libraries(OpenNFS NFS3Handling NFS4Handling)
+target_link_libraries(OpenNFSRuntime PUBLIC NFS3Handling NFS4Handling)
+target_link_libraries(OpenNFS PRIVATE OpenNFSRuntime)
 
 #[[IMGUI]]
 include_directories(include/imgui)
@@ -222,32 +230,34 @@ endif ()
 
 #[[Google Test Framework Configuration]]
 set(gtest_force_shared_crt ON CACHE BOOL "Prevent overriding the parent project's compiler/linker setting")
-add_subdirectory(lib/googletest)
+# Build only the Google Test components used by our test targets.
+add_subdirectory(lib/googletest EXCLUDE_FROM_ALL)
 enable_testing()
 add_subdirectory(test/nfs3)
 add_subdirectory(test/nfs4)
 add_subdirectory(test/sky)
 add_subdirectory(test/audio)
 add_subdirectory(test/render)
+add_subdirectory(test/tools)
 include_directories(lib/googletest/googletest/include)
 # Add test cpp files
 file(GLOB TEST_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp)
-list(REMOVE_ITEM SOURCE_FILES "src/main.cpp")
-# Explicit real-asset scene probe; avoid recompiling the engine for normal builds.
-add_executable(RaceSceneProbe EXCLUDE_FROM_ALL tools/RaceSceneProbe.cpp ${SOURCE_FILES})
-target_link_libraries(RaceSceneProbe ${ONFS_LIBRARIES} NFS3Handling NFS4Handling)
 
 # From list of files we'll create tests test_name.cpp -> test_name
 foreach (_test_file ${TEST_SRC_FILES})
     get_filename_component(_test_name ${_test_file} NAME_WE)
-    add_executable(${_test_name} ${_test_file} ${SOURCE_FILES})
-    target_link_libraries(${_test_name} gtest gtest_main ${ONFS_LIBRARIES} NFS3Handling NFS4Handling ${CMAKE_THREAD_LIBS_INIT})
+    add_executable(${_test_name} ${_test_file})
+    target_link_libraries(${_test_name} OpenNFSRuntime gtest gtest_main ${CMAKE_THREAD_LIBS_INIT})
     add_test(${_test_name} ${_test_name})
     set_tests_properties(${_test_name} PROPERTIES TIMEOUT 10)
 endforeach ()
 
 #[[Link Up Ting]]
-target_link_libraries(OpenNFS ${ONFS_LIBRARIES})
+target_link_libraries(OpenNFSRuntime PUBLIC ${ONFS_LIBRARIES})
 
-add_executable(NFS3RaceFieldProbe EXCLUDE_FROM_ALL tools/NFS3RaceFieldProbe.cpp ${SOURCE_FILES})
-target_link_libraries(NFS3RaceFieldProbe ${ONFS_LIBRARIES} NFS3Handling NFS4Handling)
+if(ONFS_BUILD_GRAPHICS_TESTS)
+    add_subdirectory(test/graphics)
+endif()
+if(ONFS_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()

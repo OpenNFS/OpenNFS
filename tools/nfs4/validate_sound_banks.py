@@ -12,7 +12,7 @@ import wave
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory',type=Path)
-    parser.add_argument('probe',type=Path)
+    parser.add_argument('audio_tool',type=Path,help='Path to AudioTool')
     parser.add_argument('vgmstream',type=Path)
     parser.add_argument('--report',type=Path,required=True)
     args=parser.parse_args()
@@ -24,7 +24,7 @@ def main():
         if source.name.startswith('._'): continue # macOS resource-fork sidecars are not banks.
         with tempfile.TemporaryDirectory(prefix='opennfs-bank-') as temporary:
             output=Path(temporary)
-            result=subprocess.run([str(args.probe.resolve()),str(source),str(output)],capture_output=True,text=True)
+            result=subprocess.run([str(args.audio_tool.resolve()), "bank",str(source),str(output)],capture_output=True,text=True)
             if result.returncode:
                 failures.append(dict(file=str(source),error=result.stderr.strip()))
                 continue

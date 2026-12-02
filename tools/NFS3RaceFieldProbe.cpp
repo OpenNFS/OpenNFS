@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
                         if (state == RacerState::RESETTING && previousState[index] != state) ++resets[index];
                         previousState[index] = state;
                         unsigned const row = simulation.Contact().row;
-                        unsigned const count = track->virtualRoad.size();
+                        unsigned const count = static_cast<unsigned>(track->Assets().virtualRoad.size());
                         unsigned const delta = (row + count - previousRow[index]) % count;
                         if (ticks > 1 && delta < count / 2) forwardRows[index] += delta;
                         previousRow[index] = row;

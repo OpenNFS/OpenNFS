@@ -11,7 +11,7 @@ import tempfile
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory',type=Path)
-    parser.add_argument('probe',type=Path)
+    parser.add_argument('audio_tool',type=Path,help='Path to AudioTool')
     parser.add_argument('--ffmpeg',default='ffmpeg')
     parser.add_argument('--report',type=Path,required=True)
     args=parser.parse_args()
@@ -41,7 +41,7 @@ def main():
             reference_source.write_bytes(comparison)
             pcm=temporary/'native.pcm'
             reference=temporary/'reference.pcm'
-            decoded=subprocess.run([str(args.probe.resolve()),str(source),str(pcm)],capture_output=True,text=True,check=True)
+            decoded=subprocess.run([str(args.audio_tool.resolve()), "decode",str(source),str(pcm)],capture_output=True,text=True,check=True)
             subprocess.run([args.ffmpeg,'-v','error','-xerror','-i',str(reference_source),
                             '-f','s16le','-acodec','pcm_s16le','-y',str(reference)],capture_output=True,check=True)
             actual=pcm.read_bytes()
