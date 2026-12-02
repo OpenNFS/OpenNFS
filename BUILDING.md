@@ -110,7 +110,8 @@ OpenGL 3.3 drivers and X11 libraries. Both launchers select the packaged `bin`
 directory before starting the game. Extract the entire archive into a writable
 directory, then follow `START-HERE.txt` to install game assets.
 
-The macOS tar.gz contains an ad-hoc signed `OpenNFS.app`. Non-system dylibs are
+The macOS tar.gz targets macOS 15 or newer and contains an ad-hoc signed
+`OpenNFS.app`. Non-system dylibs are
 copied into the bundle and their load paths relocated. These builds are not
 Apple-notarized. The launcher keeps game data, caches and logs under
 `~/Library/Application Support/OpenNFS`, so moving the application into

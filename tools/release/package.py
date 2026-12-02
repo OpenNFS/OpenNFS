@@ -83,7 +83,7 @@ def package(args):
         licences = ["lib/LibOpenNFS/LICENSE", "lib/miniaudio/LICENSE", "lib/g3log/LICENSE",
                     "lib/glfw/LICENSE.md", "lib/glew-cmake/LICENSE.txt", "lib/bullet3/LICENSE.txt",
                     "lib/freetype2/LICENSE.TXT", "lib/freetype2/docs/FTL.TXT", "lib/freetype2/docs/GPLv2.TXT",
-                    "lib/LibOpenNFS/lib/utk/COPYING", "include/imgui/LICENSE.txt",
+                    "lib/LibOpenNFS/lib/utk/COPYING", "lib/LibOpenNFS/lib/glm/copying.txt", "include/imgui/LICENSE.txt",
                     "include/implot/LICENSE", "include/tinyobjloader/LICENSE", "include/ImGuiColorTextEdit/LICENSE"]
         for relative in licences:
             copy(ROOT / relative, stage / "licences" / relative)
@@ -115,7 +115,7 @@ exec "$bundle/bin/OpenNFS" "$@"
             plist = launcher.parent.parent / "Info.plist"
             plist.write_bytes(plistlib.dumps({"CFBundleName": "OpenNFS", "CFBundleIdentifier": "org.opennfs.OpenNFS",
                 "CFBundleExecutable": "OpenNFS", "CFBundlePackageType": "APPL", "CFBundleVersion": "0.4",
-                "CFBundleShortVersionString": "0.4", "NSHighResolutionCapable": True}))
+                "CFBundleShortVersionString": "0.4", "LSMinimumSystemVersion": "15.0", "NSHighResolutionCapable": True}))
             run("codesign", "--force", "--deep", "--sign", "-", str(stage / "OpenNFS.app"))
         else:
             dependencies = run("ldd", str(binary))
@@ -136,7 +136,7 @@ See BUILDING.md for the supported asset layout.
 Launch {"OpenNFS.app" if mac else launcher.name}; it sets the working directory automatically.
 Linux: Ubuntu 24.04 or newer, OpenGL 3.3 drivers and the X11 runtime libraries are required.
 Windows: Windows 10/11 x64 with OpenGL 3.3 drivers; the MSVC runtime is included.
-macOS: this is an ad-hoc signed build, not notarized with an Apple developer certificate.
+macOS: macOS 15 or newer; ad-hoc signed, not notarized with an Apple developer certificate.
 Game caches and logs are writable; keep portable Windows/Linux folders in your user directory.
 On macOS, game assets/caches live in Application Support, outside the application bundle.
 ''')
@@ -160,6 +160,8 @@ On macOS, game assets/caches live in Application Support, outside the applicatio
             with tarfile.open(archive) as source:
                 source.extractall(extracted, filter="data")
         test_launcher = extracted / name / launcher.relative_to(stage)
+        if mac:
+            run("codesign", "--verify", "--deep", "--strict", str(extracted / name / "OpenNFS.app"))
         environment = os.environ.copy()
         environment.update(HOME=str(Path(temporary) / "home"), LOCALAPPDATA=str(Path(temporary) / "settings"),
                            XDG_CONFIG_HOME=str(Path(temporary) / "settings"))
