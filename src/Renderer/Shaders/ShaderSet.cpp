@@ -251,13 +251,27 @@ void ShaderSet::UpdatePrograms() {
 
             constexpr size_t MAX_LOG_LENGTH = 512;
             char linkerLogBuffer[MAX_LOG_LENGTH];
-            snprintf(linkerLogBuffer, MAX_LOG_LENGTH, "");
+            linkerLogBuffer[0] = '\0';
+            size_t used = 0;
+            auto appendToLog = [&](std::string const &text) {
+                if (used >= MAX_LOG_LENGTH - 1) {
+                    return; // no room left for another character plus the NUL
+                }
+                int const written = snprintf(linkerLogBuffer + used, MAX_LOG_LENGTH - used, "%s", text.c_str());
+                if (written > 0) {
+                    used += (size_t)written;
+                }
+                // snprintf returns the would-be length; clamp so truncation can't push the offset past the buffer.
+                if (used > MAX_LOG_LENGTH - 1) {
+                    used = MAX_LOG_LENGTH - 1;
+                }
+            };
 
             for (ShaderNameTypePair const *shader : program.first) {
                 if (shader != program.first.front()) {
-                    snprintf(linkerLogBuffer + strlen(linkerLogBuffer), MAX_LOG_LENGTH, ", ");
+                    appendToLog(", ");
                 }
-                snprintf(linkerLogBuffer + strlen(linkerLogBuffer), MAX_LOG_LENGTH, "%s", shader->Name.c_str());
+                appendToLog(shader->Name);
             }
 
             if (!status) {
